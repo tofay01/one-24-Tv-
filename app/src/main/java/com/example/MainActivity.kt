@@ -1,0 +1,480 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.example.di.AppContainer
+import com.example.domain.model.MediaContentType
+import com.example.ui.navigation.AccountRoute
+import com.example.ui.navigation.CatalogRoute
+import com.example.ui.navigation.DashboardRoute
+import com.example.ui.navigation.FavoritesRoute
+import com.example.ui.navigation.LoginRoute
+import com.example.ui.navigation.MovieDetailRoute
+import com.example.ui.navigation.PlayerRoute
+import com.example.ui.navigation.SeriesDetailRoute
+import com.example.ui.navigation.SettingsRoute
+import com.example.ui.navigation.SplashRoute
+import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.CatalogScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.LoginScreen
+import com.example.ui.screens.MovieDetailScreen
+import com.example.ui.screens.PlayerScreen
+import com.example.ui.screens.SeriesDetailScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SplashIntroScreen
+import com.example.ui.theme.ObsidianBackground
+import com.example.ui.theme.One24TvTheme
+import com.example.ui.viewmodel.CatalogViewModel
+import com.example.ui.viewmodel.MainViewModel
+import com.example.ui.viewmodel.MovieDetailViewModel
+import com.example.ui.viewmodel.PlayerViewModel
+import com.example.ui.viewmodel.SeriesDetailViewModel
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
+        )
+        val container = AppContainer.get(applicationContext)
+        setContent {
+            One24TvTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = ObsidianBackground
+                ) {
+                    One24TvApp(container = container)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun One24TvApp(container: AppContainer) {
+    val navController = rememberNavController()
+    val mainViewModel: MainViewModel = viewModel(
+        factory = MainViewModel.Factory(container.iptvRepository)
+    )
+    val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+    val splashDest by mainViewModel.splashDest.collectAsStateWithLifecycle()
+    val authState by mainViewModel.authState.collectAsStateWithLifecycle()
+    val liveCount by mainViewModel.liveCount.collectAsStateWithLifecycle()
+    val vodCount by mainViewModel.vodCount.collectAsStateWithLifecycle()
+    val seriesCount by mainViewModel.seriesCount.collectAsStateWithLifecycle()
+    val favorites by mainViewModel.favorites.collectAsStateWithLifecycle()
+    val watchHistory by mainViewModel.watchHistory.collectAsStateWithLifecycle()
+    val liveCategories by mainViewModel.liveCategories.collectAsStateWithLifecycle()
+    val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
+    val refreshMessage by mainViewModel.refreshMessage.collectAsStateWithLifecycle()
+
+    var autoPlayedOnce by rememberSaveable { mutableStateOf(false) }
+
+    val refreshSuccessText = stringResource(R.string.refresh_success)
+    val refreshErrorText = stringResource(R.string.error_connection_failed)
+
+    NavHost(
+        navController = navController,
+        startDestination = SplashRoute
+    ) {
+        composable<SplashRoute> {
+            SplashIntroScreen(
+                destination = splashDest,
+                onNavigateToLogin = {
+                    navController.navigate(LoginRoute) {
+                        popUpTo<SplashRoute> { inclusive = true }
+                    }
+                },
+                onNavigateToDashboard = {
+                    navController.navigate(DashboardRoute) {
+                        popUpTo<SplashRoute> { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable<LoginRoute> {
+            LoginScreen(
+                savedCredentials = settings.credentials,
+                authState = authState,
+                onLoginClick = { profile, host, user, pass ->
+                    mainViewModel.login(profile, host, user, pass)
+                },
+                onLoginSuccess = {
+                    mainViewModel.resetAuthState()
+                    navController.navigate(DashboardRoute) {
+                        popUpTo<LoginRoute> { inclusive = true }
+                    }
+                },
+                onClearError = { mainViewModel.resetAuthState() }
+            )
+        }
+
+        composable<DashboardRoute> {
+            LaunchedEffect(settings.autoPlayLastChannel, settings.lastChannelId) {
+                if (!autoPlayedOnce &&
+                    settings.autoPlayLastChannel &&
+                    settings.lastChannelId.isNotBlank() &&
+                    settings.lastChannelName.isNotBlank()
+                ) {
+                    autoPlayedOnce = true
+                    navController.navigate(
+                        PlayerRoute(
+                            contentType = MediaContentType.LIVE,
+                            streamId = settings.lastChannelId,
+                            title = settings.lastChannelName,
+                            icon = settings.lastChannelIcon
+                        )
+                    )
+                }
+            }
+
+            DashboardScreen(
+                settings = settings,
+                liveCount = liveCount,
+                vodCount = vodCount,
+                seriesCount = seriesCount,
+                favoritesCount = favorites.size,
+                historyCount = watchHistory.size,
+                isRefreshing = isRefreshing,
+                refreshMessage = refreshMessage,
+                onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
+                onOpenCatalog = { type ->
+                    navController.navigate(CatalogRoute(contentType = type))
+                },
+                onOpenFavorites = {
+                    navController.navigate(FavoritesRoute)
+                },
+                onOpenAccount = {
+                    navController.navigate(AccountRoute)
+                },
+                onOpenSettings = {
+                    navController.navigate(SettingsRoute)
+                },
+                onRefreshClick = {
+                    mainViewModel.refreshContent(refreshSuccessText, refreshErrorText)
+                },
+                onResumeLastChannel = {
+                    if (settings.lastChannelId.isNotBlank()) {
+                        navController.navigate(
+                            PlayerRoute(
+                                contentType = MediaContentType.LIVE,
+                                streamId = settings.lastChannelId,
+                                title = settings.lastChannelName,
+                                icon = settings.lastChannelIcon
+                            )
+                        )
+                    }
+                },
+                onLogoutConfirm = {
+                    mainViewModel.logout {
+                        navController.navigate(LoginRoute) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable<CatalogRoute> { entry ->
+            val route = entry.toRoute<CatalogRoute>()
+            val catalogVm: CatalogViewModel = viewModel(
+                factory = CatalogViewModel.Factory(container.iptvRepository, route.contentType)
+            )
+            val uiState by catalogVm.uiState.collectAsStateWithLifecycle()
+
+            CatalogScreen(
+                contentType = route.contentType,
+                uiState = uiState,
+                onBack = { navController.popBackStack() },
+                onSelectCategory = { id, obj -> catalogVm.selectCategory(id, obj) },
+                onVerifyPin = { pin -> catalogVm.verifyPinAndUnlock(pin) },
+                onDismissPinDialog = { catalogVm.dismissPinDialog() },
+                onSearchChange = { catalogVm.updateSearchQuery(it) },
+                onSortChange = { catalogVm.updateSortOrder(it) },
+                onToggleFavorite = { catalogVm.toggleFavorite(it) },
+                onItemClick = { item ->
+                    when (item.type) {
+                        MediaContentType.LIVE -> {
+                            navController.navigate(
+                                PlayerRoute(
+                                    contentType = MediaContentType.LIVE,
+                                    streamId = item.id,
+                                    title = item.name,
+                                    icon = item.icon,
+                                    categoryId = item.categoryId,
+                                    containerExtension = item.containerExtension,
+                                    directSource = item.directSource
+                                )
+                            )
+                        }
+                        MediaContentType.VOD -> {
+                            navController.navigate(
+                                MovieDetailRoute(
+                                    vodId = item.id,
+                                    name = item.name,
+                                    icon = item.icon,
+                                    categoryId = item.categoryId,
+                                    containerExtension = item.containerExtension,
+                                    directSource = item.directSource,
+                                    rating = item.rating
+                                )
+                            )
+                        }
+                        MediaContentType.SERIES -> {
+                            navController.navigate(
+                                SeriesDetailRoute(
+                                    seriesId = item.id,
+                                    name = item.name,
+                                    icon = item.icon,
+                                    categoryId = item.categoryId,
+                                    rating = item.rating
+                                )
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        composable<MovieDetailRoute> { entry ->
+            val route = entry.toRoute<MovieDetailRoute>()
+            val vm: MovieDetailViewModel = viewModel(
+                factory = MovieDetailViewModel.Factory(
+                    repository = container.iptvRepository,
+                    vodId = route.vodId,
+                    fallbackName = route.name,
+                    fallbackIcon = route.icon,
+                    categoryId = route.categoryId,
+                    containerExtension = route.containerExtension,
+                    directSource = route.directSource,
+                    rating = route.rating
+                )
+            )
+            val detail by vm.detail.collectAsStateWithLifecycle()
+            val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+            val isFavorite by vm.isFavorite.collectAsStateWithLifecycle()
+            val savedPositionMs by vm.savedPositionMs.collectAsStateWithLifecycle()
+
+            MovieDetailScreen(
+                detail = detail,
+                isLoading = isLoading,
+                isFavorite = isFavorite,
+                savedPositionMs = savedPositionMs,
+                onBack = { navController.popBackStack() },
+                onToggleFavorite = { vm.toggleFavorite() },
+                onPlay = {
+                    navController.navigate(
+                        PlayerRoute(
+                            contentType = MediaContentType.VOD,
+                            streamId = detail.vodId,
+                            title = detail.name,
+                            icon = detail.cover,
+                            categoryId = route.categoryId,
+                            containerExtension = detail.containerExtension,
+                            directSource = detail.directSource
+                        )
+                    )
+                }
+            )
+        }
+
+        composable<SeriesDetailRoute> { entry ->
+            val route = entry.toRoute<SeriesDetailRoute>()
+            val vm: SeriesDetailViewModel = viewModel(
+                factory = SeriesDetailViewModel.Factory(
+                    repository = container.iptvRepository,
+                    seriesId = route.seriesId,
+                    fallbackName = route.name,
+                    fallbackIcon = route.icon,
+                    categoryId = route.categoryId,
+                    rating = route.rating
+                )
+            )
+            val detail by vm.detail.collectAsStateWithLifecycle()
+            val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+            val selectedSeason by vm.selectedSeason.collectAsStateWithLifecycle()
+            val isFavorite by vm.isFavorite.collectAsStateWithLifecycle()
+            val episodeProgress by vm.episodeProgressMap.collectAsStateWithLifecycle()
+
+            SeriesDetailScreen(
+                detail = detail,
+                isLoading = isLoading,
+                selectedSeason = selectedSeason,
+                isFavorite = isFavorite,
+                episodeProgressMap = episodeProgress,
+                onBack = { navController.popBackStack() },
+                onSelectSeason = { vm.selectSeason(it) },
+                onToggleFavorite = { vm.toggleFavorite() },
+                onPlayEpisode = { ep ->
+                    navController.navigate(
+                        PlayerRoute(
+                            contentType = MediaContentType.SERIES,
+                            streamId = ep.id,
+                            title = "${detail.name} - ${ep.title}",
+                            icon = ep.cover.ifBlank { detail.cover },
+                            categoryId = route.categoryId,
+                            containerExtension = ep.containerExtension,
+                            directSource = ep.directSource,
+                            seriesId = detail.seriesId,
+                            seasonNum = ep.seasonNum,
+                            episodeNum = ep.episodeNum
+                        )
+                    )
+                }
+            )
+        }
+
+        composable<FavoritesRoute> {
+            FavoritesScreen(
+                favorites = favorites,
+                watchHistory = watchHistory,
+                onBack = { navController.popBackStack() },
+                onFavoriteClick = { item ->
+                    when (item.type) {
+                        MediaContentType.LIVE -> navController.navigate(
+                            PlayerRoute(
+                                contentType = MediaContentType.LIVE,
+                                streamId = item.id,
+                                title = item.name,
+                                icon = item.icon,
+                                categoryId = item.categoryId,
+                                directSource = item.directSource
+                            )
+                        )
+                        MediaContentType.VOD -> navController.navigate(
+                            MovieDetailRoute(
+                                vodId = item.id,
+                                name = item.name,
+                                icon = item.icon,
+                                categoryId = item.categoryId,
+                                containerExtension = item.containerExtension,
+                                directSource = item.directSource,
+                                rating = item.rating
+                            )
+                        )
+                        MediaContentType.SERIES -> navController.navigate(
+                            SeriesDetailRoute(
+                                seriesId = item.id,
+                                name = item.name,
+                                icon = item.icon,
+                                categoryId = item.categoryId,
+                                rating = item.rating
+                            )
+                        )
+                    }
+                },
+                onToggleFavorite = { mainViewModel.toggleFavorite(it) },
+                onHistoryClick = { hist ->
+                    navController.navigate(
+                        PlayerRoute(
+                            contentType = hist.type,
+                            streamId = hist.id,
+                            title = hist.name,
+                            icon = hist.icon,
+                            containerExtension = hist.containerExtension,
+                            directSource = hist.directSource,
+                            seriesId = hist.seriesId,
+                            seasonNum = hist.seasonNum,
+                            episodeNum = hist.episodeNum
+                        )
+                    )
+                },
+                onRemoveHistory = { mainViewModel.removeWatchHistory(it) }
+            )
+        }
+
+        composable<AccountRoute> {
+            AccountScreen(
+                settings = settings,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<SettingsRoute> {
+            SettingsScreen(
+                settings = settings,
+                liveCategories = liveCategories,
+                isRefreshing = isRefreshing,
+                onBack = { navController.popBackStack() },
+                onStreamFormatChange = { mainViewModel.setStreamFormat(it) },
+                onTimeFormat24hChange = { mainViewModel.setTimeFormat24h(it) },
+                onAutoPlayLastChange = { mainViewModel.setAutoPlayLastChannel(it) },
+                onParentalEnabledChange = { mainViewModel.setParentalEnabled(it) },
+                onParentalPinChange = { mainViewModel.setParentalPin(it) },
+                onToggleCategoryLock = { mainViewModel.toggleCategoryLock(it) },
+                onClearCacheRefresh = {
+                    mainViewModel.clearCacheAndRefresh(refreshSuccessText, refreshErrorText)
+                },
+                onLogoutConfirm = {
+                    mainViewModel.logout {
+                        navController.navigate(LoginRoute) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable<PlayerRoute> { entry ->
+            val route = entry.toRoute<PlayerRoute>()
+            val playerVm: PlayerViewModel = viewModel(
+                factory = PlayerViewModel.Factory(
+                    repository = container.iptvRepository,
+                    contentType = route.contentType,
+                    streamId = route.streamId,
+                    title = route.title,
+                    icon = route.icon,
+                    categoryId = route.categoryId,
+                    containerExtension = route.containerExtension,
+                    directSource = route.directSource,
+                    seriesId = route.seriesId,
+                    seasonNum = route.seasonNum,
+                    episodeNum = route.episodeNum
+                )
+            )
+            val activeMedia by playerVm.activeMedia.collectAsStateWithLifecycle()
+            val epgPrograms by playerVm.epgPrograms.collectAsStateWithLifecycle()
+            val liveChannels by playerVm.liveChannels.collectAsStateWithLifecycle()
+            val resumePromptPos by playerVm.resumePromptPositionMs.collectAsStateWithLifecycle()
+            val nextEpisode by playerVm.nextEpisode.collectAsStateWithLifecycle()
+
+            PlayerScreen(
+                activeMedia = activeMedia,
+                epgPrograms = epgPrograms,
+                liveChannels = liveChannels,
+                resumePromptPositionMs = resumePromptPos,
+                nextEpisode = nextEpisode,
+                onBack = { navController.popBackStack() },
+                onSwitchChannel = { playerVm.switchLiveChannel(it) },
+                onPlayNextEpisode = { playerVm.playNextEpisode() },
+                onDismissResumePrompt = { playerVm.dismissResumePrompt() },
+                onSaveProgress = { pos, dur -> playerVm.saveProgress(pos, dur) }
+            )
+        }
+    }
+}

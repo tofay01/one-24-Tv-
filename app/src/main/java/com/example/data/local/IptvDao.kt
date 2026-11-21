@@ -1,0 +1,88 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface IptvDao {
+
+    @Query("SELECT * FROM cached_categories WHERE serverKey = :serverKey AND contentType = :type ORDER BY sortOrder ASC")
+    fun observeCategories(serverKey: String, type: String): Flow<List<CachedCategoryEntity>>
+
+    @Query("SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type ORDER BY streamNumber ASC")
+    fun observeChannels(serverKey: String, type: String): Flow<List<CachedChannelEntity>>
+
+    @Query("SELECT COUNT(*) FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type")
+    fun observeChannelCount(serverKey: String, type: String): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM cached_categories WHERE serverKey = :serverKey AND contentType = :type")
+    fun observeCategoryCount(serverKey: String, type: String): Flow<Int>
+
+    @Query("SELECT * FROM favorites WHERE serverKey = :serverKey ORDER BY addedAt DESC")
+    fun observeFavorites(serverKey: String): Flow<List<FavoriteEntity>>
+
+    @Query("SELECT * FROM favorites WHERE serverKey = :serverKey AND contentType = :type ORDER BY addedAt DESC")
+    fun observeFavoritesByType(serverKey: String, type: String): Flow<List<FavoriteEntity>>
+
+    @Query("SELECT * FROM watch_history WHERE serverKey = :serverKey ORDER BY updatedAt DESC")
+    fun observeWatchHistory(serverKey: String): Flow<List<WatchHistoryEntity>>
+
+    @Query("SELECT * FROM watch_history WHERE compositeKey = :key LIMIT 1")
+    suspend fun getWatchHistoryByKey(key: String): WatchHistoryEntity?
+
+    @Query("SELECT categoryId FROM locked_categories WHERE serverKey = :serverKey AND contentType = :type")
+    fun observeLockedCategoryIds(serverKey: String, type: String): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategories(categories: List<CachedCategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChannels(channels: List<CachedChannelEntity>)
+
+    @Query("DELETE FROM cached_categories WHERE serverKey = :serverKey AND contentType = :type")
+    suspend fun deleteCategories(serverKey: String, type: String)
+
+    @Query("DELETE FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type")
+    suspend fun deleteChannels(serverKey: String, type: String)
+
+    @Transaction
+    suspend fun replaceContent(
+        serverKey: String,
+        type: String,
+        categories: List<CachedCategoryEntity>,
+        channels: List<CachedChannelEntity>
+    ) {
+        deleteCategories(serverKey, type)
+        deleteChannels(serverKey, type)
+        if (categories.isNotEmpty()) insertCategories(categories)
+        if (channels.isNotEmpty()) insertChannels(channels)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFavorite(favorite: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE compositeKey = :key")
+    suspend fun deleteFavorite(key: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWatchHistory(entry: WatchHistoryEntity)
+
+    @Query("DELETE FROM watch_history WHERE compositeKey = :key")
+    suspend fun deleteWatchHistory(key: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun lockCategory(entity: LockedCategoryEntity)
+
+    @Query("DELETE FROM locked_categories WHERE compositeKey = :key")
+    suspend fun unlockCategory(key: String)
+
+    @Query("DELETE FROM cached_categories WHERE serverKey = :serverKey")
+    suspend fun clearCachedCategories(serverKey: String)
+
+    @Query("DELETE FROM cached_channels WHERE serverKey = :serverKey")
+    suspend fun clearCachedChannels(serverKey: String)
+}

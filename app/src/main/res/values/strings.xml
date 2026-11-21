@@ -1,0 +1,124 @@
+<resources>
+    <string name="app_name">ONE 24 TV</string>
+
+    <!-- Brand & Login -->
+    <string name="brand_subtitle">البث التلفزيوني المباشر والأفلام والمسلسلات</string>
+    <string name="login_title">تسجيل الدخول</string>
+    <string name="login_desc">أدخل اسم المستخدم وكلمة المرور للدخول إلى خادم ONE 24 TV</string>
+    <string name="profile_name_label">اسم الحساب (اختياري)</string>
+    <string name="profile_name_hint">مثال: اشتراكي الرئيسي</string>
+    <string name="host_url_label">رابط الخادم (Host URL)</string>
+    <string name="host_url_hint">http://20272028.com:2095</string>
+    <string name="username_label">اسم المستخدم</string>
+    <string name="password_label">كلمة المرور</string>
+    <string name="login_button">تسجيل الدخول</string>
+    <string name="connecting">جاري الاتصال بالخادم...</string>
+    <string name="error_empty_fields">يرجى إدخال اسم المستخدم وكلمة المرور</string>
+    <string name="error_invalid_credentials">بيانات الدخول غير صحيحة أو الحساب غير مفعل</string>
+    <string name="error_account_expired">انتهت صلاحية الاشتراك على هذا الخادم</string>
+    <string name="error_connection_failed">تعذر الاتصال بالخادم، تأكد من الاتصال بالإنترنت</string>
+    <string name="show_password">إظهار كلمة المرور</string>
+    <string name="hide_password">إخفاء كلمة المرور</string>
+    <string name="skip_intro">تخطي</string>
+    <string name="server_options_toggle">إعدادات الخادم المتقدمة</string>
+    <string name="server_bound_badge">الخادم متصل: 20272028.com:2095</string>
+
+    <!-- Dashboard -->
+    <string name="section_live_tv">البث المباشر</string>
+    <string name="section_movies">الأفلام</string>
+    <string name="section_series">المسلسلات</string>
+    <string name="section_epg">دليل البرامج</string>
+    <string name="section_favorites">المفضلة</string>
+    <string name="section_continue_watching">متابعة المشاهدة</string>
+    <string name="section_account">معلومات الحساب</string>
+    <string name="section_settings">الإعدادات</string>
+    <string name="action_refresh">تحديث القنوات</string>
+    <string name="refreshing_content">جاري تحديث القنوات والأفلام والمسلسلات...</string>
+    <string name="refresh_success">تم تحديث المحتوى بنجاح</string>
+    <string name="continue_last_channel">استئناف آخر قناة</string>
+    <string name="status_active">نشط</string>
+    <string name="status_expired">منتهي</string>
+    <string name="dashboard_logout">تسجيل الخروج</string>
+
+    <!-- Browsing & Filtering -->
+    <string name="category_all">الكل</string>
+    <string name="category_favorites">المفضلة</string>
+    <string name="category_recent">المضافة حديثاً</string>
+    <string name="search_hint">بحث...</string>
+    <string name="sort_default">الترتيب الافتراضي</string>
+    <string name="sort_az">أبجدي (أ - ي)</string>
+    <string name="sort_za">أبجدي (ي - أ)</string>
+    <string name="sort_newest">الأحدث أولاً</string>
+    <string name="empty_list_title">لا يوجد محتوى</string>
+    <string name="empty_list_subtitle">جرّب اختيار فئة أخرى أو تغيير كلمة البحث أو تحديث القنوات</string>
+    <string name="back">رجوع</string>
+    <string name="clear_search">مسح البحث</string>
+    <string name="favorite_toggle">المفضلة</string>
+
+    <!-- Details -->
+    <string name="play_now">تشغيل الآن</string>
+    <string name="resume_from">استئناف المشاهدة</string>
+    <string name="add_favorite">إضافة للمفضلة</string>
+    <string name="remove_favorite">إزالة من المفضلة</string>
+    <string name="season_label">الموسم %1$d</string>
+    <string name="episode_label">الحلقة %1$d</string>
+    <string name="episodes_count">%1$d حلقة</string>
+    <string name="director_label">المخرج</string>
+    <string name="cast_label">طاقم التمثيل</string>
+    <string name="genre_label">التصنيف</string>
+    <string name="release_label">سنة الإصدار</string>
+    <string name="no_description">لا يتوفر وصف لهذا العمل.</string>
+
+    <!-- Player -->
+    <string name="player_resume_title">استئناف المشاهدة</string>
+    <string name="player_resume_message">هل تريد المتابعة من %1$s أم البدء من الأول؟</string>
+    <string name="player_resume_yes">متابعة</string>
+    <string name="player_restart">من البداية</string>
+    <string name="player_next_episode">الحلقة التالية</string>
+    <string name="player_tracks">الصوت والترجمة</string>
+    <string name="player_aspect">أبعاد الشاشة</string>
+    <string name="player_channels">القنوات</string>
+    <string name="player_epg">دليل البرامج (EPG)</string>
+    <string name="player_no_epg">لا تتوفر بيانات دليل برامج لهذه القناة</string>
+    <string name="player_error_title">تعذر تشغيل البث</string>
+    <string name="player_retry">إعادة المحاولة</string>
+    <string name="player_switch_format">تبديل الصيغة</string>
+    <string name="audio_tracks">مسارات الصوت</string>
+    <string name="subtitle_tracks">الترجمة</string>
+    <string name="track_off">إيقاف</string>
+    <string name="live_badge">مباشر</string>
+
+    <!-- Account & Settings -->
+    <string name="account_status">حالة الحساب</string>
+    <string name="account_expiry">تاريخ الانتهاء</string>
+    <string name="account_connections">الاتصالات النشطة</string>
+    <string name="account_created">تاريخ الإنشاء</string>
+    <string name="account_host">عنوان الخادم</string>
+    <string name="account_timezone">المنطقة الزمنية</string>
+    <string name="account_trial">حساب تجريبي</string>
+    <string name="yes_label">نعم</string>
+    <string name="no_label">لا</string>
+    <string name="unlimited_label">غير محدود</string>
+
+    <string name="setting_stream_format">صيغة البث المباشر</string>
+    <string name="setting_time_format">تنسيق الساعة (24 ساعة)</string>
+    <string name="setting_autoplay_last">تشغيل آخر قناة تلقائياً</string>
+    <string name="setting_parental_control">الرقابة الأبوية (قفل الفئات)</string>
+    <string name="setting_change_pin">تغيير رمز القفل (PIN)</string>
+    <string name="setting_edit_server">تعديل بيانات الخادم / تسجيل الخروج</string>
+    <string name="setting_clear_cache">مسح الذاكرة المؤقتة وإعادة التحميل</string>
+    <string name="logout_confirm_title">تسجيل الخروج</string>
+    <string name="logout_confirm_msg">سيتم مسح جلسة الخادم الحالية للعودة إلى شاشة تسجيل الدخول. هل أنت متأكد؟</string>
+    <string name="confirm">تأكيد</string>
+    <string name="cancel">إلغاء</string>
+
+    <!-- Parental PIN -->
+    <string name="pin_enter_title">فئة مقفلة</string>
+    <string name="pin_enter_desc">أدخل رمز الرقابة الأبوية لفتح هذه الفئة (الافتراضي: 0000)</string>
+    <string name="pin_wrong">رمز PIN غير صحيح</string>
+    <string name="pin_new_label">الرمز الجديد (4 أرقام)</string>
+    <string name="pin_old_label">الرمز الحالي</string>
+    <string name="save">حفظ</string>
+    <string name="lock_category">قفل الفئة</string>
+    <string name="unlock_category">إلغاء قفل الفئة</string>
+</resources>

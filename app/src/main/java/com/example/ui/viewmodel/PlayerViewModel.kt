@@ -1,0 +1,259 @@
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.UserSettings
+import com.example.data.repository.IptvRepository
+import com.example.domain.model.ChannelItem
+import com.example.domain.model.EpgProgram
+import com.example.domain.model.EpisodeItem
+import com.example.domain.model.MediaContentType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ActiveMediaItem(
+    val contentType: MediaContentType,
+    val streamId: String,
+    val title: String,
+    val icon: String,
+    val categoryId: String,
+    val containerExtension: String,
+    val directSource: String,
+    val seriesId: String = "",
+    val seasonNum: Int = 0,
+    val episodeNum: Int = 0,
+    val primaryUrl: String = "",
+    val fallbackUrl: String = ""
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlayerViewModel(
+    private val repository: IptvRepository,
+    initialContentType: MediaContentType,
+    initialStreamId: String,
+    initialTitle: String,
+    initialIcon: String,
+    initialCategoryId: String,
+    initialExtension: String,
+    initialDirectSource: String,
+    initialSeriesId: String,
+    initialSeasonNum: Int,
+    initialEpisodeNum: Int
+) : ViewModel() {
+
+    private val _activeMedia = MutableStateFlow(
+        ActiveMediaItem(
+            contentType = initialContentType,
+            streamId = initialStreamId,
+            title = initialTitle,
+            icon = initialIcon,
+            categoryId = initialCategoryId,
+            containerExtension = initialExtension,
+            directSource = initialDirectSource,
+            seriesId = initialSeriesId,
+            seasonNum = initialSeasonNum,
+            episodeNum = initialEpisodeNum
+        )
+    )
+    val activeMedia: StateFlow<ActiveMediaItem> = _activeMedia.asStateFlow()
+
+    private val _epgPrograms = MutableStateFlow<List<EpgProgram>>(emptyList())
+    val epgPrograms: StateFlow<List<EpgProgram>> = _epgPrograms.asStateFlow()
+
+    private val _resumePromptPositionMs = MutableStateFlow<Long?>(null)
+    val resumePromptPositionMs: StateFlow<Long?> = _resumePromptPositionMs.asStateFlow()
+
+    private val _nextEpisode = MutableStateFlow<EpisodeItem?>(null)
+    val nextEpisode: StateFlow<EpisodeItem?> = _nextEpisode.asStateFlow()
+
+    private val settings: StateFlow<UserSettings> = repository.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
+
+    val liveChannels: StateFlow<List<ChannelItem>> = settings.flatMapLatest { s ->
+        if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
+            flowOf(emptyList())
+        } else {
+            repository.observeChannels(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private var allSeriesEpisodes: Map<Int, List<EpisodeItem>> = emptyMap()
+
+    init {
+        prepareActiveMedia(_activeMedia.value)
+        if (initialContentType == MediaContentType.SERIES && initialSeriesId.isNotBlank()) {
+            loadSeriesEpisodes(initialSeriesId)
+        }
+    }
+
+    private fun prepareActiveMedia(item: ActiveMediaItem) {
+        viewModelScope.launch {
+            val s = repository.settingsFlow.first()
+            val urls = repository.buildPlaybackUrls(
+                credentials = s.credentials,
+                streamFormat = s.streamFormat,
+                type = item.contentType,
+                streamId = item.streamId,
+                directSource = item.directSource,
+                containerExtension = item.containerExtension
+            )
+            _activeMedia.value = item.copy(
+                primaryUrl = urls.primaryUrl,
+                fallbackUrl = urls.fallbackUrl
+            )
+
+            if (item.contentType == MediaContentType.LIVE) {
+                repository.saveWatchProgress(
+                    serverKey = repository.serverKeyFor(s.credentials),
+                    type = MediaContentType.LIVE,
+                    id = item.streamId,
+                    name = item.title,
+                    icon = item.icon,
+                    containerExtension = "",
+                    directSource = item.directSource,
+                    seriesId = "",
+                    seasonNum = 0,
+                    episodeNum = 0,
+                    positionMs = 0L,
+                    durationMs = 0L
+                )
+                _epgPrograms.value = repository.getShortEpg(item.streamId)
+            } else {
+                val savedPos = repository.getSavedPositionMs(
+                    serverKey = repository.serverKeyFor(s.credentials),
+                    type = item.contentType,
+                    id = item.streamId
+                )
+                if (savedPos > 15_000L) {
+                    _resumePromptPositionMs.value = savedPos
+                } else {
+                    _resumePromptPositionMs.value = null
+                }
+                updateNextEpisode(item.seasonNum, item.episodeNum)
+            }
+        }
+    }
+
+    private fun loadSeriesEpisodes(seriesId: String) {
+        viewModelScope.launch {
+            val info = repository.getSeriesInfo(seriesId, _activeMedia.value.title, _activeMedia.value.icon)
+            allSeriesEpisodes = info.episodesBySeason
+            val cur = _activeMedia.value
+            updateNextEpisode(cur.seasonNum, cur.episodeNum)
+        }
+    }
+
+    private fun updateNextEpisode(currentSeason: Int, currentEpisodeNum: Int) {
+        if (allSeriesEpisodes.isEmpty()) {
+            _nextEpisode.value = null
+            return
+        }
+        val currentList = allSeriesEpisodes[currentSeason].orEmpty()
+        val nextInSeason = currentList.firstOrNull { it.episodeNum > currentEpisodeNum }
+        if (nextInSeason != null) {
+            _nextEpisode.value = nextInSeason
+            return
+        }
+        val nextSeasonKey = allSeriesEpisodes.keys.firstOrNull { it > currentSeason }
+        _nextEpisode.value = nextSeasonKey?.let { allSeriesEpisodes[it]?.firstOrNull() }
+    }
+
+    fun switchLiveChannel(channel: ChannelItem) {
+        prepareActiveMedia(
+            ActiveMediaItem(
+                contentType = MediaContentType.LIVE,
+                streamId = channel.id,
+                title = channel.name,
+                icon = channel.icon,
+                categoryId = channel.categoryId,
+                containerExtension = channel.containerExtension,
+                directSource = channel.directSource
+            )
+        )
+    }
+
+    fun playNextEpisode() {
+        val next = _nextEpisode.value ?: return
+        val cur = _activeMedia.value
+        prepareActiveMedia(
+            ActiveMediaItem(
+                contentType = MediaContentType.SERIES,
+                streamId = next.id,
+                title = next.title,
+                icon = next.cover.ifBlank { cur.icon },
+                categoryId = cur.categoryId,
+                containerExtension = next.containerExtension,
+                directSource = next.directSource,
+                seriesId = cur.seriesId,
+                seasonNum = next.seasonNum,
+                episodeNum = next.episodeNum
+            )
+        )
+    }
+
+    fun dismissResumePrompt() {
+        _resumePromptPositionMs.value = null
+    }
+
+    fun saveProgress(positionMs: Long, durationMs: Long) {
+        val cur = _activeMedia.value
+        if (cur.contentType == MediaContentType.LIVE) return
+        viewModelScope.launch {
+            val s = repository.settingsFlow.first()
+            repository.saveWatchProgress(
+                serverKey = repository.serverKeyFor(s.credentials),
+                type = cur.contentType,
+                id = cur.streamId,
+                name = cur.title,
+                icon = cur.icon,
+                containerExtension = cur.containerExtension,
+                directSource = cur.directSource,
+                seriesId = cur.seriesId,
+                seasonNum = cur.seasonNum,
+                episodeNum = cur.episodeNum,
+                positionMs = positionMs,
+                durationMs = durationMs
+            )
+        }
+    }
+
+    class Factory(
+        private val repository: IptvRepository,
+        private val contentType: MediaContentType,
+        private val streamId: String,
+        private val title: String,
+        private val icon: String,
+        private val categoryId: String,
+        private val containerExtension: String,
+        private val directSource: String,
+        private val seriesId: String,
+        private val seasonNum: Int,
+        private val episodeNum: Int
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return PlayerViewModel(
+                repository,
+                contentType,
+                streamId,
+                title,
+                icon,
+                categoryId,
+                containerExtension,
+                directSource,
+                seriesId,
+                seasonNum,
+                episodeNum
+            ) as T
+        }
+    }
+}

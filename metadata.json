@@ -1,0 +1,6 @@
+{
+  "name": "ONE 24 TV",
+  "description": "Rebuilt ONE 24 TV IPTV streaming player with direct Xtream Codes Host, Username & Password login, Live TV with EPG, Movies (VOD), Series, Favorites, Watch History, and Media3 ExoPlayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
