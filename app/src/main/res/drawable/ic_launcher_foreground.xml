@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/one24_launcher_icon_1795293568934"
+        android:drawable="@drawable/img_one24_icon"
         android:gravity="center" />
 </layer-list>

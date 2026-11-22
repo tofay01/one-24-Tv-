@@ -212,7 +212,7 @@ fun SplashIntroScreen(
                         .border(2.dp, CrimsonPrimary.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.one24_launcher_icon_1795293568934),
+                        painter = painterResource(id = R.drawable.img_one24_icon),
                         contentDescription = stringResource(R.string.app_name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

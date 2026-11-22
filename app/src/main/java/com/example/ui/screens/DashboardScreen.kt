@@ -1,18 +1,21 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,23 +23,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,49 +52,54 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
-import com.example.ui.components.FormatUtils
-import com.example.ui.components.One24BrandMark
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldLive
-import com.example.ui.theme.ErrorContainer
-import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.SkyInfo
 import com.example.ui.theme.TextSecondary
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val ClassicBlackBg = Color(0xFF04060A)
+private val NeonCyanCore = Color(0xFF7BE3FF)
+private val NeonCyanMid = Color(0xFF00AEFF)
+private val NeonBlueGlow = Color(0xFF0066FF)
+private val MintSettingsGreen = Color(0xFF23B59B)
 
 @Composable
 fun DashboardScreen(
@@ -117,15 +121,7 @@ fun DashboardScreen(
     onLogoutConfirm: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showLogoutDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(15_000L)
-        }
-    }
 
     LaunchedEffect(refreshMessage) {
         if (refreshMessage != null) {
@@ -159,146 +155,347 @@ fun DashboardScreen(
         )
     }
 
-    val clockFormatted = remember(nowMillis, settings.timeFormat24h) {
-        val pattern = if (settings.timeFormat24h) "HH:mm" else "hh:mm a"
-        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(nowMillis))
-    }
-    val dateFormatted = remember(nowMillis) {
-        SimpleDateFormat("EEE, MMM dd, yyyy", Locale.ENGLISH).format(Date(nowMillis))
-    }
     val unlimitedText = stringResource(R.string.unlimited_label)
     val expDateFormatted = remember(settings.accountDetails.expDateEpoch, unlimitedText) {
-        FormatUtils.formatEpochDate(settings.accountDetails.expDateEpoch, unlimitedText)
+        val epoch = settings.accountDetails.expDateEpoch
+        if (epoch <= 0L) {
+            unlimitedText
+        } else {
+            runCatching {
+                val sdf = SimpleDateFormat("MMMM dd, yyyy", Locale.forLanguageTag("ar"))
+                sdf.format(Date(epoch * 1000L))
+            }.getOrDefault(unlimitedText)
+        }
     }
 
     Scaffold(
-        containerColor = ObsidianBackground,
+        containerColor = ClassicBlackBg,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF0A1424), ClassicBlackBg),
+                        radius = 1200f
+                    )
+                )
                 .padding(innerPadding)
         ) {
-            // Subtle classic dark-cinema backdrop matching Splash/Login aesthetic
-            Image(
-                painter = painterResource(id = R.drawable.one24_hero_banner_1795293568087),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.16f)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF071126).copy(alpha = 0.85f),
-                                ObsidianBackground.copy(alpha = 0.94f),
-                                ObsidianBackground
-                            )
-                        )
-                    )
-            )
-
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val isWide = maxWidth >= 600.dp
-                // Use 6-unit grid on wide screens (3 hero cards * 2 cols; 4 secondary cards or Row)
-                val columns = if (isWide) 6 else 2
+                val isWide = maxWidth >= 520.dp
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Classic XCIPTV Top Bar: Logo + Live Clock/Date + Utility Icons
-                    item(span = { GridItemSpan(columns) }) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    // 1. Classic Top Bar (subtle user left, centered white oNe 24 logo, 3 circular buttons right)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
                         ) {
-                            One24BrandMark(compact = true)
+                            // Top-left subtle user label
+                            Text(
+                                text = settings.credentials.profileName.ifBlank { settings.credentials.username },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary.copy(alpha = 0.75f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .widthIn(max = 110.dp)
+                            )
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
-                                    modifier = Modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.End,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Text(
-                                            text = clockFormatted,
-                                            fontFamily = OutfitFontFamily,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = Color.White
-                                        )
-                                        if (isWide) {
-                                            Text(
-                                                text = dateFormatted,
-                                                fontFamily = OutfitFontFamily,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary
-                                            )
-                                        }
-                                    }
-                                }
+                            // Top-center bold white "oNe 24" logo
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.align(Alignment.Center)
+                            ) {
+                                Text(
+                                    text = "oNe",
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = if (isWide) 28.sp else 23.sp,
+                                    color = Color.White,
+                                    letterSpacing = (-0.5).sp
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "24",
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = if (isWide) 25.sp else 21.sp,
+                                    color = Color.White
+                                )
+                            }
 
-                                Spacer(modifier = Modifier.width(4.dp))
+                            // Top-right 3 signature circular icon buttons
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            ) {
+                                TopCircleActionButton(
+                                    icon = Icons.Filled.AccessTime,
+                                    contentDescription = stringResource(R.string.section_continue_watching),
+                                    ringColor = Color(0xFFDC3545),
+                                    fillColor = Color(0xFF280D11),
+                                    iconTint = Color.White,
+                                    testTag = "dashboard_history_button",
+                                    onClick = onOpenFavorites
+                                )
 
-                                IconButton(
-                                    onClick = onRefreshClick,
-                                    enabled = !isRefreshing,
+                                TopCircleActionButton(
+                                    icon = Icons.Filled.AccountCircle,
+                                    contentDescription = stringResource(R.string.section_account),
+                                    ringColor = Color(0xFFF3D58D),
+                                    fillColor = Color(0xFF2D2411),
+                                    iconTint = Color(0xFFFDE68A),
+                                    testTag = "dashboard_account_pill",
+                                    onClick = onOpenAccount
+                                )
+
+                                Box(
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("dashboard_refresh_button")
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF261E0A))
+                                        .border(2.dp, Color(0xFFFBBF24), CircleShape)
+                                        .clickable(enabled = !isRefreshing, onClick = onRefreshClick)
+                                        .testTag("dashboard_refresh_button"),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     if (isRefreshing) {
                                         CircularProgressIndicator(
                                             strokeWidth = 2.dp,
-                                            color = AmberGold,
-                                            modifier = Modifier.size(20.dp)
+                                            color = Color(0xFFFBBF24),
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     } else {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = stringResource(R.string.action_refresh),
-                                            tint = Color.White
+                                            tint = Color(0xFFFBBF24),
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
 
-                                IconButton(
-                                    onClick = onOpenAccount,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("dashboard_account_pill")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AccountCircle,
-                                        contentDescription = stringResource(R.string.section_account),
-                                        tint = SkyInfo
-                                    )
+                    // Refresh progress strip
+                    AnimatedVisibility(visible = isRefreshing) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ObsidianCard)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.refreshing_content),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AmberGold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = NeonCyanMid
+                            )
+                        }
+                    }
+
+                    // 2. Signature Glowing Blue Wave Frame enclosing the 3 Iconic Cards
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GlowingBlueWaveFrame(
+                            modifier = Modifier
+                                .matchParentSize()
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (isWide) 32.dp else 16.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                if (isWide) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .widthIn(max = 760.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ClassicIllustratedTile(
+                                            title = stringResource(R.string.section_live_tv),
+                                            drawableRes = R.drawable.img_tile_live_tv_1795347237019,
+                                            accentColor = Color(0xFF48A8B3),
+                                            count = liveCount,
+                                            testTag = "card_live_tv",
+                                            onClick = { onOpenCatalog(MediaContentType.LIVE) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(0.95f)
+                                        )
+                                        ClassicIllustratedTile(
+                                            title = stringResource(R.string.section_movies),
+                                            drawableRes = R.drawable.img_tile_movies_1795347236951,
+                                            accentColor = Color(0xFFE8C149),
+                                            count = vodCount,
+                                            testTag = "card_movies",
+                                            onClick = { onOpenCatalog(MediaContentType.VOD) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(0.95f)
+                                        )
+                                        ClassicIllustratedTile(
+                                            title = stringResource(R.string.section_series),
+                                            drawableRes = R.drawable.img_tile_series_1795347238759,
+                                            accentColor = Color(0xFFC1362C),
+                                            count = seriesCount,
+                                            testTag = "card_series",
+                                            onClick = { onOpenCatalog(MediaContentType.SERIES) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(0.95f)
+                                        )
+                                    }
+                                } else {
+                                    // Portrait phone: crisp 2-over-1 layout inside the glowing blue frame
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            ClassicIllustratedTile(
+                                                title = stringResource(R.string.section_live_tv),
+                                                drawableRes = R.drawable.img_tile_live_tv_1795347237019,
+                                                accentColor = Color(0xFF48A8B3),
+                                                count = liveCount,
+                                                testTag = "card_live_tv",
+                                                onClick = { onOpenCatalog(MediaContentType.LIVE) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(0.95f)
+                                            )
+                                            ClassicIllustratedTile(
+                                                title = stringResource(R.string.section_movies),
+                                                drawableRes = R.drawable.img_tile_movies_1795347236951,
+                                                accentColor = Color(0xFFE8C149),
+                                                count = vodCount,
+                                                testTag = "card_movies",
+                                                onClick = { onOpenCatalog(MediaContentType.VOD) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(0.95f)
+                                            )
+                                        }
+                                        ClassicIllustratedTile(
+                                            title = stringResource(R.string.section_series),
+                                            drawableRes = R.drawable.img_tile_series_1795347238759,
+                                            accentColor = Color(0xFFC1362C),
+                                            count = seriesCount,
+                                            testTag = "card_series",
+                                            onClick = { onOpenCatalog(MediaContentType.SERIES) },
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.5f)
+                                                .aspectRatio(0.95f)
+                                        )
+                                    }
                                 }
+                            }
 
+                            if (settings.lastChannelId.isNotBlank() && settings.lastChannelName.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
+                                    modifier = Modifier
+                                        .widthIn(max = 460.dp)
+                                        .border(1.dp, NeonCyanMid.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(onClick = onResumeLastChannel)
+                                        .testTag("dashboard_resume_last_channel")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (settings.lastChannelIcon.isNotBlank()) {
+                                            AsyncImage(
+                                                model = settings.lastChannelIcon,
+                                                contentDescription = settings.lastChannelName,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        Text(
+                                            text = "${stringResource(R.string.continue_last_channel)}: ${settings.lastChannelName}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = stringResource(R.string.play_now),
+                                            tint = NeonCyanCore,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Classic Bottom Bar (Favorites/Logout left, Expire center, Mint Green Settings right)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.align(Alignment.CenterStart)
+                            ) {
                                 IconButton(
-                                    onClick = onOpenSettings,
+                                    onClick = onOpenFavorites,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .testTag("dashboard_settings_button")
+                                        .testTag("card_favorites")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Settings,
-                                        contentDescription = stringResource(R.string.section_settings),
-                                        tint = Color.White
+                                        imageVector = Icons.Filled.Favorite,
+                                        contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
+                                        tint = Color(0xFFF43F5E),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
@@ -311,300 +508,44 @@ fun DashboardScreen(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Logout,
                                         contentDescription = stringResource(R.string.dashboard_logout),
-                                        tint = CrimsonPrimary
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    // Refresh progress banner
-                    if (isRefreshing) {
-                        item(span = { GridItemSpan(columns) }) {
-                            AnimatedVisibility(visible = isRefreshing) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(ObsidianCard)
-                                        .padding(12.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.refreshing_content),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = AmberGold
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    LinearProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        color = CrimsonPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 3 Iconic Classic Hero Tiles: LIVE TV, MOVIES, SERIES
-                    item(span = { GridItemSpan(2) }) {
-                        ClassicHeroTile(
-                            title = stringResource(R.string.section_live_tv),
-                            subtitle = "LIVE TV",
-                            countText = "$liveCount",
-                            icon = Icons.Filled.LiveTv,
-                            accentColor = CrimsonPrimary,
-                            gradientColors = listOf(Color(0xFF0E2954), Color(0xFF3E0A14)),
-                            testTag = "card_live_tv",
-                            onClick = { onOpenCatalog(MediaContentType.LIVE) },
-                            modifier = Modifier.height(if (isWide) 186.dp else 148.dp)
-                        )
-                    }
-
-                    item(span = { GridItemSpan(if (isWide) 2 else 1) }) {
-                        ClassicHeroTile(
-                            title = stringResource(R.string.section_movies),
-                            subtitle = "MOVIES",
-                            countText = "$vodCount",
-                            icon = Icons.Filled.Movie,
-                            accentColor = AmberGold,
-                            gradientColors = listOf(Color(0xFF0E2954), Color(0xFF362409)),
-                            testTag = "card_movies",
-                            onClick = { onOpenCatalog(MediaContentType.VOD) },
-                            modifier = Modifier.height(if (isWide) 186.dp else 148.dp)
-                        )
-                    }
-
-                    item(span = { GridItemSpan(if (isWide) 2 else 1) }) {
-                        ClassicHeroTile(
-                            title = stringResource(R.string.section_series),
-                            subtitle = "SERIES",
-                            countText = "$seriesCount",
-                            icon = Icons.Filled.Tv,
-                            accentColor = SkyInfo,
-                            gradientColors = listOf(Color(0xFF0E2954), Color(0xFF0B2F4A)),
-                            testTag = "card_series",
-                            onClick = { onOpenCatalog(MediaContentType.SERIES) },
-                            modifier = Modifier.height(if (isWide) 186.dp else 148.dp)
-                        )
-                    }
-
-                    // Resume Last Channel Strip (if user previously watched a channel)
-                    if (settings.lastChannelId.isNotBlank() && settings.lastChannelName.isNotBlank()) {
-                        item(span = { GridItemSpan(columns) }) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
+                            Text(
+                                text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, CrimsonPrimary.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(onClick = onResumeLastChannel)
-                                    .testTag("dashboard_resume_last_channel")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (settings.lastChannelIcon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = settings.lastChannelIcon,
-                                            contentDescription = settings.lastChannelName,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Color.Black.copy(alpha = 0.35f))
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.continue_last_channel),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = AmberGold
-                                        )
-                                        Text(
-                                            text = settings.lastChannelName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(CrimsonPrimary),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = stringResource(R.string.play_now),
-                                            tint = Color.White
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                                    .align(Alignment.Center)
+                                    .clickable(onClick = onOpenAccount)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("card_account")
+                            )
 
-                    // Classic Secondary Action Strip (EPG, Favorites, Continue Watching, Account)
-                    item(span = { GridItemSpan(columns) }) {
-                        if (isWide) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                ClassicUtilityTile(
-                                    title = stringResource(R.string.section_epg),
-                                    badge = "EPG",
-                                    icon = Icons.Filled.CalendarMonth,
-                                    accentColor = SkyInfo,
-                                    testTag = "card_epg",
-                                    onClick = { onOpenCatalog(MediaContentType.LIVE) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ClassicUtilityTile(
-                                    title = stringResource(R.string.section_favorites),
-                                    badge = "$favoritesCount",
-                                    icon = Icons.Filled.Favorite,
-                                    accentColor = Color(0xFFF43F5E),
-                                    testTag = "card_favorites",
-                                    onClick = onOpenFavorites,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ClassicUtilityTile(
-                                    title = stringResource(R.string.section_continue_watching),
-                                    badge = "$historyCount",
-                                    icon = Icons.Filled.History,
-                                    accentColor = AmberGold,
-                                    testTag = "card_continue_watching",
-                                    onClick = onOpenFavorites,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ClassicUtilityTile(
-                                    title = stringResource(R.string.section_account),
-                                    badge = "${settings.accountDetails.activeCons}/${settings.accountDetails.maxConnections}",
-                                    icon = Icons.Filled.AccountCircle,
-                                    accentColor = EmeraldLive,
-                                    testTag = "card_account",
-                                    onClick = onOpenAccount,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    ClassicUtilityTile(
-                                        title = stringResource(R.string.section_epg),
-                                        badge = "EPG",
-                                        icon = Icons.Filled.CalendarMonth,
-                                        accentColor = SkyInfo,
-                                        testTag = "card_epg",
-                                        onClick = { onOpenCatalog(MediaContentType.LIVE) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ClassicUtilityTile(
-                                        title = stringResource(R.string.section_favorites),
-                                        badge = "$favoritesCount",
-                                        icon = Icons.Filled.Favorite,
-                                        accentColor = Color(0xFFF43F5E),
-                                        testTag = "card_favorites",
-                                        onClick = onOpenFavorites,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    ClassicUtilityTile(
-                                        title = stringResource(R.string.section_continue_watching),
-                                        badge = "$historyCount",
-                                        icon = Icons.Filled.History,
-                                        accentColor = AmberGold,
-                                        testTag = "card_continue_watching",
-                                        onClick = onOpenFavorites,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ClassicUtilityTile(
-                                        title = stringResource(R.string.section_account),
-                                        badge = "${settings.accountDetails.activeCons}/${settings.accountDetails.maxConnections}",
-                                        icon = Icons.Filled.AccountCircle,
-                                        accentColor = EmeraldLive,
-                                        testTag = "card_account",
-                                        onClick = onOpenAccount,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Classic Footer Status Strip (matching txt_expire in CategoriesActivity)
-                    item(span = { GridItemSpan(columns) }) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = ObsidianCard.copy(alpha = 0.88f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
-                                .clickable(onClick = onOpenAccount)
-                        ) {
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .align(Alignment.CenterEnd)
+                                    .minimumInteractiveComponentSize()
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(MintSettingsGreen)
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                    .clickable(onClick = onOpenSettings)
+                                    .testTag("dashboard_settings_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = settings.credentials.profileName.ifBlank { settings.credentials.username },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${stringResource(R.string.account_expiry)}: $expDateFormatted",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                }
-
-                                val isActive = settings.accountDetails.isActive
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (isActive) EmeraldContainer else ErrorContainer
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isActive) EmeraldLive else ErrorRed)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isActive) {
-                                                stringResource(R.string.status_active)
-                                            } else {
-                                                stringResource(R.string.status_expired)
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isActive) EmeraldLive else ErrorRed
-                                        )
-                                    }
-                                }
+                                Icon(
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = stringResource(R.string.section_settings),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
                         }
                     }
@@ -615,79 +556,105 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun ClassicHeroTile(
-    title: String,
-    subtitle: String,
-    countText: String,
+private fun TopCircleActionButton(
     icon: ImageVector,
-    accentColor: Color,
-    gradientColors: List<Color>,
+    contentDescription: String,
+    ringColor: Color,
+    fillColor: Color,
+    iconTint: Color,
     testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(colors = gradientColors))
-            .border(1.5.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(fillColor)
+            .border(2.dp, ringColor, CircleShape)
             .clickable(onClick = onClick)
-            .padding(16.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+@Composable
+private fun ClassicIllustratedTile(
+    title: String,
+    drawableRes: Int,
+    accentColor: Color,
+    count: Int,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.04f else 1f, label = "tile_scale")
+
+    Box(
+        modifier = modifier
+            .scale(scale)
+            .clip(RoundedCornerShape(8.dp))
+            .background(accentColor)
+            .border(
+                width = if (isFocused) 3.dp else 1.5.dp,
+                color = if (isFocused) Color.White else ObsidianBorder.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(8.dp)
+            )
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (count > 0) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.58f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(accentColor.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accentColor,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.Black.copy(alpha = 0.4f)
-                ) {
-                    Text(
-                        text = countText,
-                        fontFamily = OutfitFontFamily,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accentColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Column {
                 Text(
-                    text = subtitle,
+                    text = "$count",
                     fontFamily = OutfitFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = accentColor.copy(alpha = 0.9f),
-                    fontWeight = FontWeight.SemiBold
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                 )
+            }
+        }
+
+        // Signature dark semi-transparent caption bar at bottom
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.68f))
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     color = Color.White,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -695,55 +662,87 @@ private fun ClassicHeroTile(
 }
 
 @Composable
-private fun ClassicUtilityTile(
-    title: String,
-    badge: String,
-    icon: ImageVector,
-    accentColor: Color,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = ObsidianCard.copy(alpha = 0.92f),
-        modifier = modifier
-            .height(92.dp)
-            .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = badge,
-                    fontFamily = OutfitFontFamily,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accentColor
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+private fun GlowingBlueWaveFrame(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        // Top glowing curve: stays higher in the center, curves down near left/right edges
+        val topPath = Path().apply {
+            moveTo(0f, h * 0.24f)
+            cubicTo(
+                w * 0.14f, h * 0.24f,
+                w * 0.16f, h * 0.04f,
+                w * 0.30f, h * 0.04f
+            )
+            lineTo(w * 0.70f, h * 0.04f)
+            cubicTo(
+                w * 0.84f, h * 0.04f,
+                w * 0.86f, h * 0.24f,
+                w, h * 0.24f
+            )
+        }
+
+        // Bottom glowing curve: symmetric mirror below the 3 cards
+        val bottomPath = Path().apply {
+            moveTo(0f, h * 0.76f)
+            cubicTo(
+                w * 0.14f, h * 0.76f,
+                w * 0.16f, h * 0.96f,
+                w * 0.30f, h * 0.96f
+            )
+            lineTo(w * 0.70f, h * 0.96f)
+            cubicTo(
+                w * 0.84f, h * 0.96f,
+                w * 0.86f, h * 0.76f,
+                w, h * 0.76f
+            )
+        }
+
+        val glowBrush = Brush.horizontalGradient(
+            colors = listOf(
+                NeonBlueGlow.copy(alpha = 0.08f),
+                NeonBlueGlow.copy(alpha = 0.45f),
+                NeonCyanMid.copy(alpha = 0.55f),
+                NeonBlueGlow.copy(alpha = 0.45f),
+                NeonBlueGlow.copy(alpha = 0.08f)
+            )
+        )
+        val midBrush = Brush.horizontalGradient(
+            colors = listOf(
+                NeonBlueGlow.copy(alpha = 0.15f),
+                NeonCyanMid,
+                NeonCyanCore,
+                NeonCyanMid,
+                NeonBlueGlow.copy(alpha = 0.15f)
+            )
+        )
+        val coreBrush = Brush.horizontalGradient(
+            colors = listOf(
+                Color.Transparent,
+                NeonCyanCore,
+                Color.White.copy(alpha = 0.92f),
+                NeonCyanCore,
+                Color.Transparent
+            )
+        )
+
+        listOf(topPath, bottomPath).forEach { path ->
+            drawPath(
+                path = path,
+                brush = glowBrush,
+                style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = path,
+                brush = midBrush,
+                style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = path,
+                brush = coreBrush,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             )
         }
     }

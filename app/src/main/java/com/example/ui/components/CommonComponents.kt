@@ -65,43 +65,34 @@ fun One24BrandMark(
     ) {
         Box(
             modifier = Modifier
-                .size(if (compact) 40.dp else 52.dp)
+                .size(if (compact) 40.dp else 54.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.one24_launcher_icon_1795293568934),
+                painter = painterResource(id = R.drawable.img_one24_icon),
                 contentDescription = stringResource(R.string.app_name),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "ONE ",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "24",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = CrimsonPrimary
-                )
-                Text(
-                    text = " TV",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = AmberGold
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "oNe ",
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                color = Color.White
+            )
+            Text(
+                text = "24",
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                color = CrimsonPrimary
+            )
         }
     }
 }

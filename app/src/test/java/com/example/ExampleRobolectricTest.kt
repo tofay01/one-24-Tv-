@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -30,7 +29,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun mainActivity_playsSplashIntro_thenDisplaysUsernamePasswordLoginWithPreboundHost() {
+    fun mainActivity_playsSplashIntro_thenDisplaysCleanUsernamePasswordLogin() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             runCatching {
                 composeRule.onNodeWithTag("splash_skip_button").fetchSemanticsNode()
@@ -50,20 +49,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("login_submit_button")
             .performScrollTo()
             .assertIsDisplayed()
-
-        composeRule.onNodeWithTag("login_toggle_server_button")
-            .performScrollTo()
-            .performClick()
-
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag("login_host_input").fetchSemanticsNode()
-                true
-            }.getOrDefault(false)
-        }
-        composeRule.onNodeWithTag("login_host_input")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertTextContains("http://20272028.com:2095")
+        composeRule.onNodeWithTag("login_toggle_server_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_host_input").assertDoesNotExist()
     }
 }
