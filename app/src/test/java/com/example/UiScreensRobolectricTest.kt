@@ -1,9 +1,13 @@
 package com.example
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.example.data.local.UserSettings
 import com.example.domain.model.AccountDetails
 import com.example.domain.model.CategoryItem
@@ -12,7 +16,9 @@ import com.example.domain.model.MediaContentType
 import com.example.domain.model.ServerCredentials
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.PlayerScreen
 import com.example.ui.theme.One24TvTheme
+import com.example.ui.viewmodel.ActiveMediaItem
 import com.example.ui.viewmodel.CatalogUiState
 import org.junit.Rule
 import org.junit.Test
@@ -151,5 +157,62 @@ class UiScreensRobolectricTest {
 
         composeRule.onNodeWithTag("category_chip_Action Movies").assertIsDisplayed()
         composeRule.onNodeWithTag("poster_card_202").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_tapShowsChannels_andLeftKeyShowsPackages() {
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.LIVE,
+            streamId = "101",
+            title = "beIN:Sport1.4K",
+            icon = "",
+            categoryId = "cat_bein",
+            containerExtension = "",
+            directSource = ""
+        )
+        val categories = listOf(
+            CategoryItem(categoryId = "cat_bein", categoryName = "BEIN SPORT", type = MediaContentType.LIVE)
+        )
+        val channels = listOf(
+            ChannelItem(
+                id = "101",
+                name = "beIN:Sport1.4K",
+                icon = "",
+                type = MediaContentType.LIVE,
+                categoryId = "cat_bein",
+                streamNumber = 1
+            )
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = categories,
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("player_root").performClick()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_channel_row_101").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_package_row_cat_bein").assertIsDisplayed()
     }
 }

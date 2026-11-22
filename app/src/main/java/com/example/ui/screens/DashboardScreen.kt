@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.BiasAlignment
-
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,7 +62,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -86,22 +86,19 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
-import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val ClassicBlackBg = Color(0xFF04060A)
-private val NeonCyanCore = Color(0xFF7BE3FF)
-private val NeonCyanMid = Color(0xFF00AEFF)
-private val NeonBlueGlow = Color(0xFF0066FF)
-private val MintSettingsGreen = Color(0xFF23B59B)
+private val LuxuryBgDeep = Color(0xFF070301)
+private val LuxuryBgWarm = Color(0xFF211004)
+private val GoldHighlight = Color(0xFFFFE59E)
+private val GoldPrimary = Color(0xFFF5B951)
+private val GoldBronze = Color(0xFFC87B24)
+private val GoldDeep = Color(0xFF5C2F08)
+private val BronzeCardSurface = Color(0xFF1E1106)
 
 @Composable
 fun DashboardScreen(
@@ -171,7 +168,7 @@ fun DashboardScreen(
     }
 
     Scaffold(
-        containerColor = ClassicBlackBg,
+        containerColor = LuxuryBgDeep,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
@@ -180,25 +177,31 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0xFF0A1424), ClassicBlackBg),
-                        radius = 1200f
+                        colors = listOf(LuxuryBgWarm, Color(0xFF110702), LuxuryBgDeep),
+                        radius = 1350f
                     )
                 )
-                .padding(innerPadding)
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // Luxury gold sweeping ribbons & golden dust particles across entire screen
+            LuxuryGoldWavesBackground(modifier = Modifier.fillMaxSize())
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
                 val containerHeight = maxHeight
                 val isWide = maxWidth >= 520.dp
                 val tileSize = if (isWide) {
                     minOf(
-                        (maxWidth * 0.54f - 28.dp) / 3f,
-                        containerHeight * 0.35f,
-                        142.dp
-                    ).coerceAtLeast(86.dp)
+                        (maxWidth * 0.58f - 32.dp) / 3f,
+                        containerHeight * 0.42f,
+                        152.dp
+                    ).coerceAtLeast(92.dp)
                 } else {
-                    ((maxWidth - 48.dp) / 3f).coerceIn(84.dp, 114.dp)
+                    ((maxWidth - 44.dp) / 3f).coerceIn(88.dp, 118.dp)
                 }
-                val tileSpacing = if (isWide) 14.dp else 9.dp
+                val tileSpacing = if (isWide) 18.dp else 10.dp
 
                 Column(
                     modifier = Modifier
@@ -209,26 +212,25 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // 1. Classic Top Bar (subtle user left, centered white oNe 24 logo, 3 circular buttons right)
+                    // 1. Luxury Top Bar (username left, white oNe + gold 24 centered, 3 gold circles right)
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
                         ) {
-                            // Top-left subtle user label
                             Text(
                                 text = settings.credentials.profileName.ifBlank { settings.credentials.username },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary.copy(alpha = 0.75f),
+                                color = Color.White.copy(alpha = 0.84f),
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
-                                    .widthIn(max = 110.dp)
+                                    .widthIn(max = 115.dp)
                             )
 
-                            // Top-center bold white "oNe 24" logo
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.align(Alignment.Center)
@@ -237,52 +239,51 @@ fun DashboardScreen(
                                     text = "oNe",
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Black,
-                                    fontSize = if (isWide) 26.sp else 22.sp,
+                                    fontSize = if (isWide) 28.sp else 23.sp,
                                     color = Color.White,
-                                    letterSpacing = (-0.5).sp
+                                    letterSpacing = (-0.8).sp
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "24",
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = if (isWide) 23.sp else 20.sp,
-                                    color = Color.White
+                                    fontSize = if (isWide) 26.sp else 21.sp,
+                                    color = GoldPrimary
                                 )
                             }
 
-                            // Top-right 3 signature circular icon buttons
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.align(Alignment.CenterEnd)
                             ) {
-                                TopCircleActionButton(
+                                GoldTopCircleButton(
                                     icon = Icons.Filled.AccessTime,
                                     contentDescription = stringResource(R.string.section_continue_watching),
-                                    ringColor = Color(0xFFDC3545),
-                                    fillColor = Color(0xFF280D11),
-                                    iconTint = Color.White,
+                                    brightStyle = true,
                                     testTag = "dashboard_history_button",
                                     onClick = onOpenFavorites
                                 )
 
-                                TopCircleActionButton(
+                                GoldTopCircleButton(
                                     icon = Icons.Filled.AccountCircle,
                                     contentDescription = stringResource(R.string.section_account),
-                                    ringColor = Color(0xFFF3D58D),
-                                    fillColor = Color(0xFF2D2411),
-                                    iconTint = Color(0xFFFDE68A),
+                                    brightStyle = false,
                                     testTag = "dashboard_account_pill",
                                     onClick = onOpenAccount
                                 )
 
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF261E0A))
-                                        .border(2.dp, Color(0xFFFBBF24), CircleShape)
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(Color(0xFF4A280A), Color(0xFF190C02))
+                                            )
+                                        )
+                                        .border(1.5.dp, GoldBronze, CircleShape)
                                         .clickable(enabled = !isRefreshing, onClick = onRefreshClick)
                                         .testTag("dashboard_refresh_button"),
                                     contentAlignment = Alignment.Center
@@ -290,15 +291,15 @@ fun DashboardScreen(
                                     if (isRefreshing) {
                                         CircularProgressIndicator(
                                             strokeWidth = 2.dp,
-                                            color = Color(0xFFFBBF24),
+                                            color = GoldPrimary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     } else {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = stringResource(R.string.action_refresh),
-                                            tint = Color(0xFFFBBF24),
-                                            modifier = Modifier.size(18.dp)
+                                            tint = GoldPrimary,
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }
@@ -306,133 +307,123 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Refresh progress strip
                     AnimatedVisibility(visible = isRefreshing) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 24.dp, vertical = 4.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(ObsidianCard)
+                                .background(BronzeCardSurface.copy(alpha = 0.92f))
+                                .border(1.dp, GoldBronze.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                 .padding(10.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.refreshing_content),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = AmberGold
+                                color = GoldHighlight
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = NeonCyanMid
+                                color = GoldPrimary,
+                                trackColor = GoldDeep
                             )
                         }
                     }
 
-                    // 2. Signature Glowing Blue Wave Frame enclosing the 3 compact Iconic Cards
-                    Box(
+                    // 2. Center 3 Compact Gold-Rimmed Illustrated Cards
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = if (isWide) 24.dp else 10.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        GlowingBlueWaveFrame(
-                            modifier = Modifier.matchParentSize()
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LuxuryCategoryTile(
+                                    title = stringResource(R.string.tile_live_tv),
+                                    drawableRes = R.drawable.img_gold_tile_tv,
+                                    backdropColor = Color(0xFF0E7A6D),
+                                    isCompact = !isWide,
+                                    defaultHighlight = false,
+                                    testTag = "card_live_tv",
+                                    onClick = { onOpenCatalog(MediaContentType.LIVE) },
+                                    modifier = Modifier.size(tileSize)
+                                )
+                                LuxuryCategoryTile(
+                                    title = stringResource(R.string.section_movies),
+                                    drawableRes = R.drawable.img_gold_tile_movies,
+                                    backdropColor = Color(0xFFD99526),
+                                    isCompact = !isWide,
+                                    defaultHighlight = true,
+                                    testTag = "card_movies",
+                                    onClick = { onOpenCatalog(MediaContentType.VOD) },
+                                    modifier = Modifier.size(tileSize)
+                                )
+                                LuxuryCategoryTile(
+                                    title = stringResource(R.string.section_series),
+                                    drawableRes = R.drawable.img_gold_tile_series,
+                                    backdropColor = Color(0xFFA82114),
+                                    isCompact = !isWide,
+                                    defaultHighlight = false,
+                                    testTag = "card_series",
+                                    onClick = { onOpenCatalog(MediaContentType.SERIES) },
+                                    modifier = Modifier.size(tileSize)
+                                )
+                            }
+                        }
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = if (isWide) 28.dp else 12.dp,
-                                    vertical = if (isWide) 34.dp else 30.dp
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        if (settings.lastChannelId.isNotBlank() && settings.lastChannelName.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = BronzeCardSurface.copy(alpha = 0.88f),
+                                modifier = Modifier
+                                    .widthIn(max = 380.dp)
+                                    .border(1.dp, GoldPrimary.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(onClick = onResumeLastChannel)
+                                    .testTag("dashboard_resume_last_channel")
+                            ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    ClassicIllustratedTile(
-                                        title = stringResource(R.string.section_live_tv),
-                                        drawableRes = R.drawable.img_tile_live_tv_1795347237019,
-                                        accentColor = Color(0xFF399BA5),
-                                        isCompact = !isWide,
-                                        testTag = "card_live_tv",
-                                        onClick = { onOpenCatalog(MediaContentType.LIVE) },
-                                        modifier = Modifier.size(tileSize)
-                                    )
-                                    ClassicIllustratedTile(
-                                        title = stringResource(R.string.section_movies),
-                                        drawableRes = R.drawable.img_tile_movies_1795347236951,
-                                        accentColor = Color(0xFFE6BA3C),
-                                        isCompact = !isWide,
-                                        testTag = "card_movies",
-                                        onClick = { onOpenCatalog(MediaContentType.VOD) },
-                                        modifier = Modifier.size(tileSize)
-                                    )
-                                    ClassicIllustratedTile(
-                                        title = stringResource(R.string.section_series),
-                                        drawableRes = R.drawable.img_tile_series_1795347238759,
-                                        accentColor = Color(0xFFBC3126),
-                                        isCompact = !isWide,
-                                        testTag = "card_series",
-                                        onClick = { onOpenCatalog(MediaContentType.SERIES) },
-                                        modifier = Modifier.size(tileSize)
-                                    )
-                                }
-                            }
-
-                            if (settings.lastChannelId.isNotBlank() && settings.lastChannelName.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
-                                    modifier = Modifier
-                                        .widthIn(max = 420.dp)
-                                        .border(1.dp, NeonCyanMid.copy(alpha = 0.45f), RoundedCornerShape(50))
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable(onClick = onResumeLastChannel)
-                                        .testTag("dashboard_resume_last_channel")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (settings.lastChannelIcon.isNotBlank()) {
-                                            AsyncImage(
-                                                model = settings.lastChannelIcon,
-                                                contentDescription = settings.lastChannelName,
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-                                        Text(
-                                            text = "${stringResource(R.string.continue_last_channel)}: ${settings.lastChannelName}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                    if (settings.lastChannelIcon.isNotBlank()) {
+                                        AsyncImage(
+                                            model = settings.lastChannelIcon,
+                                            contentDescription = settings.lastChannelName,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(RoundedCornerShape(5.dp))
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Icon(
-                                            imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = stringResource(R.string.play_now),
-                                            tint = NeonCyanCore,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
                                     }
+                                    Text(
+                                        text = "${stringResource(R.string.continue_last_channel)}: ${settings.lastChannelName}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = stringResource(R.string.play_now),
+                                        tint = GoldHighlight,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
                     }
 
-                    // 3. Classic Bottom Bar (Favorites/Logout left, Expire center, Mint Green Settings right)
+                    // 3. Luxury Bottom Bar (Favorites & Logout left, Gold-lined Expire center, Gold Settings cog right)
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
@@ -441,7 +432,7 @@ fun DashboardScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.align(Alignment.CenterStart)
                             ) {
                                 IconButton(
@@ -453,8 +444,8 @@ fun DashboardScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Favorite,
                                         contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
-                                        tint = Color(0xFFF43F5E),
-                                        modifier = Modifier.size(22.dp)
+                                        tint = GoldPrimary.copy(alpha = 0.9f),
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
 
@@ -467,34 +458,56 @@ fun DashboardScreen(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Logout,
                                         contentDescription = stringResource(R.string.dashboard_logout),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(21.dp)
+                                        tint = Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
 
-                            Text(
-                                text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            // Center Expire label flanked by golden hairline + dot endcaps
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .align(Alignment.Center)
+                                    .padding(horizontal = 72.dp)
+                                    .clip(RoundedCornerShape(50))
                                     .clickable(onClick = onOpenAccount)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
                                     .testTag("card_account")
-                            )
+                            ) {
+                                if (isWide) {
+                                    GoldLineWithDot(leftDot = false, modifier = Modifier.width(68.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                }
+                                Text(
+                                    text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (isWide) {
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    GoldLineWithDot(leftDot = true, modifier = Modifier.width(68.dp))
+                                }
+                            }
 
+                            // Bottom-right glossy golden circular Settings button
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .minimumInteractiveComponentSize()
                                     .size(44.dp)
+                                    .shadow(8.dp, CircleShape, ambientColor = GoldPrimary, spotColor = GoldPrimary)
                                     .clip(CircleShape)
-                                    .background(MintSettingsGreen)
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(GoldPrimary, GoldBronze, Color(0xFF6B3A0E))
+                                        )
+                                    )
+                                    .border(1.5.dp, GoldHighlight, CircleShape)
                                     .clickable(onClick = onOpenSettings)
                                     .testTag("dashboard_settings_button"),
                                 contentAlignment = Alignment.Center
@@ -515,21 +528,75 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun TopCircleActionButton(
+private fun GoldLineWithDot(
+    leftDot: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leftDot) {
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(GoldHighlight)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(GoldPrimary, Color.Transparent)
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, GoldPrimary)
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(GoldHighlight)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoldTopCircleButton(
     icon: ImageVector,
     contentDescription: String,
-    ringColor: Color,
-    fillColor: Color,
-    iconTint: Color,
+    brightStyle: Boolean,
     testTag: String,
     onClick: () -> Unit
 ) {
+    val bgBrush = if (brightStyle) {
+        Brush.radialGradient(colors = listOf(GoldPrimary, GoldBronze, Color(0xFF63340B)))
+    } else {
+        Brush.radialGradient(colors = listOf(Color(0xFF5A310B), Color(0xFF211104)))
+    }
     Box(
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(fillColor)
-            .border(2.dp, ringColor, CircleShape)
+            .background(bgBrush)
+            .border(
+                width = 1.5.dp,
+                color = if (brightStyle) GoldHighlight else GoldBronze,
+                shape = CircleShape
+            )
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -537,162 +604,247 @@ private fun TopCircleActionButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = iconTint,
+            tint = if (brightStyle) Color.White else GoldHighlight,
             modifier = Modifier.size(19.dp)
         )
     }
 }
 
 @Composable
-private fun ClassicIllustratedTile(
+private fun LuxuryCategoryTile(
     title: String,
     drawableRes: Int,
-    accentColor: Color,
+    backdropColor: Color,
     isCompact: Boolean,
+    defaultHighlight: Boolean,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (isFocused) 1.05f else 1f, label = "tile_scale")
+    val activeGlow = isFocused || defaultHighlight
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.05f else 1f, label = "gold_tile_scale")
+    val shape = RoundedCornerShape(12.dp)
 
-    Column(
+    Box(
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(6.dp))
-            .background(accentColor)
+            .then(
+                if (activeGlow) {
+                    Modifier.shadow(
+                        elevation = if (isFocused) 18.dp else 12.dp,
+                        shape = shape,
+                        ambientColor = GoldHighlight,
+                        spotColor = GoldPrimary
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .background(backdropColor)
             .border(
-                width = if (isFocused) 2.5.dp else 1.dp,
-                color = if (isFocused) Color.White else Color.Black.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(6.dp)
+                width = if (isFocused) 2.5.dp else if (defaultHighlight) 2.dp else 1.25.dp,
+                brush = Brush.linearGradient(
+                    colors = if (activeGlow) {
+                        listOf(GoldHighlight, GoldPrimary, GoldHighlight)
+                    } else {
+                        listOf(GoldPrimary.copy(alpha = 0.85f), GoldDeep, GoldBronze)
+                    }
+                ),
+                shape = shape
             )
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Box(
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .background(accentColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = drawableRes),
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                alignment = BiasAlignment(0f, -0.25f),
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+                .fillMaxSize()
+                .padding(bottom = if (isCompact) 24.dp else 30.dp)
+        )
 
-        // Signature dark semi-transparent caption bar at bottom
+        // Dark translucent glossy curved caption strip at the bottom
         Box(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color(0xFF0A0D12).copy(alpha = 0.78f))
-                .padding(horizontal = 4.dp, vertical = if (isCompact) 4.dp else 5.dp),
-            contentAlignment = Alignment.Center
+                .height(if (isCompact) 32.dp else 40.dp)
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Text(
-                    text = title,
-                    fontSize = if (isCompact) 10.sp else 12.sp,
-                    lineHeight = if (isCompact) 13.sp else 15.sp,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val curvePath = Path().apply {
+                    moveTo(0f, h * 0.16f)
+                    quadraticTo(w * 0.5f, -h * 0.14f, w, h * 0.16f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(
+                    path = curvePath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF3A200B).copy(alpha = 0.90f),
+                            Color(0xFF150A02).copy(alpha = 0.96f)
+                        )
+                    )
                 )
+                val rimPath = Path().apply {
+                    moveTo(0f, h * 0.16f)
+                    quadraticTo(w * 0.5f, -h * 0.14f, w, h * 0.16f)
+                }
+                drawPath(
+                    path = rimPath,
+                    color = GoldPrimary.copy(alpha = 0.55f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = title,
+                        fontSize = if (isCompact) 11.5.sp else 13.5.sp,
+                        lineHeight = if (isCompact) 14.sp else 16.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun GlowingBlueWaveFrame(modifier: Modifier = Modifier) {
+private fun LuxuryGoldWavesBackground(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Top glowing curve: stays higher in the center, curves down near left/right edges
-        val topPath = Path().apply {
-            moveTo(0f, h * 0.24f)
-            cubicTo(
-                w * 0.14f, h * 0.24f,
-                w * 0.16f, h * 0.04f,
-                w * 0.30f, h * 0.04f
-            )
-            lineTo(w * 0.70f, h * 0.04f)
-            cubicTo(
-                w * 0.84f, h * 0.04f,
-                w * 0.86f, h * 0.24f,
-                w, h * 0.24f
-            )
+        // Upper sweeping golden wave ribbon
+        val topRibbonFill = Path().apply {
+            moveTo(0f, h * 0.21f)
+            cubicTo(w * 0.20f, h * 0.08f, w * 0.36f, h * 0.25f, w * 0.54f, h * 0.18f)
+            cubicTo(w * 0.72f, h * 0.11f, w * 0.88f, h * 0.16f, w, h * 0.26f)
+            lineTo(w, h * 0.30f)
+            cubicTo(w * 0.84f, h * 0.20f, w * 0.70f, h * 0.16f, w * 0.52f, h * 0.23f)
+            cubicTo(w * 0.34f, h * 0.30f, w * 0.18f, h * 0.13f, 0f, h * 0.26f)
+            close()
         }
+        drawPath(
+            path = topRibbonFill,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    GoldDeep.copy(alpha = 0.28f),
+                    GoldBronze.copy(alpha = 0.38f),
+                    GoldPrimary.copy(alpha = 0.22f),
+                    GoldBronze.copy(alpha = 0.42f),
+                    GoldDeep.copy(alpha = 0.24f)
+                )
+            )
+        )
 
-        // Bottom glowing curve: symmetric mirror below the 3 cards
-        val bottomPath = Path().apply {
-            moveTo(0f, h * 0.76f)
-            cubicTo(
-                w * 0.14f, h * 0.76f,
-                w * 0.16f, h * 0.96f,
-                w * 0.30f, h * 0.96f
-            )
-            lineTo(w * 0.70f, h * 0.96f)
-            cubicTo(
-                w * 0.84f, h * 0.96f,
-                w * 0.86f, h * 0.76f,
-                w, h * 0.76f
-            )
+        val topStrokePath = Path().apply {
+            moveTo(0f, h * 0.21f)
+            cubicTo(w * 0.20f, h * 0.08f, w * 0.36f, h * 0.25f, w * 0.54f, h * 0.18f)
+            cubicTo(w * 0.72f, h * 0.11f, w * 0.88f, h * 0.16f, w, h * 0.26f)
         }
-
-        val glowBrush = Brush.horizontalGradient(
-            colors = listOf(
-                NeonBlueGlow.copy(alpha = 0.08f),
-                NeonBlueGlow.copy(alpha = 0.45f),
-                NeonCyanMid.copy(alpha = 0.55f),
-                NeonBlueGlow.copy(alpha = 0.45f),
-                NeonBlueGlow.copy(alpha = 0.08f)
-            )
-        )
-        val midBrush = Brush.horizontalGradient(
-            colors = listOf(
-                NeonBlueGlow.copy(alpha = 0.15f),
-                NeonCyanMid,
-                NeonCyanCore,
-                NeonCyanMid,
-                NeonBlueGlow.copy(alpha = 0.15f)
-            )
-        )
-        val coreBrush = Brush.horizontalGradient(
-            colors = listOf(
-                Color.Transparent,
-                NeonCyanCore,
-                Color.White.copy(alpha = 0.92f),
-                NeonCyanCore,
-                Color.Transparent
-            )
+        drawPath(
+            path = topStrokePath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    GoldBronze.copy(alpha = 0.4f),
+                    GoldHighlight.copy(alpha = 0.9f),
+                    GoldBronze.copy(alpha = 0.4f),
+                    GoldPrimary.copy(alpha = 0.8f),
+                    GoldBronze.copy(alpha = 0.3f)
+                )
+            ),
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        listOf(topPath, bottomPath).forEach { path ->
-            drawPath(
-                path = path,
-                brush = glowBrush,
-                style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+        // Lower sweeping golden silk waves framing bottom bar
+        val bottomRibbonFill = Path().apply {
+            moveTo(0f, h * 0.78f)
+            cubicTo(w * 0.24f, h * 0.90f, w * 0.44f, h * 0.82f, w * 0.68f, h * 0.79f)
+            cubicTo(w * 0.84f, h * 0.77f, w * 0.92f, h * 0.65f, w, h * 0.60f)
+            lineTo(w, h * 0.68f)
+            cubicTo(w * 0.90f, h * 0.74f, w * 0.80f, h * 0.84f, w * 0.62f, h * 0.86f)
+            cubicTo(w * 0.38f, h * 0.88f, w * 0.18f, h * 0.96f, 0f, h * 0.85f)
+            close()
+        }
+        drawPath(
+            path = bottomRibbonFill,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    GoldBronze.copy(alpha = 0.32f),
+                    GoldDeep.copy(alpha = 0.24f),
+                    GoldPrimary.copy(alpha = 0.38f),
+                    GoldBronze.copy(alpha = 0.46f)
+                )
             )
-            drawPath(
-                path = path,
-                brush = midBrush,
-                style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawPath(
-                path = path,
-                brush = coreBrush,
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        val bottomStroke1 = Path().apply {
+            moveTo(0f, h * 0.78f)
+            cubicTo(w * 0.24f, h * 0.90f, w * 0.44f, h * 0.82f, w * 0.68f, h * 0.79f)
+            cubicTo(w * 0.84f, h * 0.77f, w * 0.92f, h * 0.65f, w, h * 0.60f)
+        }
+        drawPath(
+            path = bottomStroke1,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    GoldPrimary.copy(alpha = 0.75f),
+                    GoldBronze.copy(alpha = 0.4f),
+                    GoldHighlight.copy(alpha = 0.92f),
+                    GoldPrimary.copy(alpha = 0.7f)
+                )
+            ),
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        val bottomStroke2 = Path().apply {
+            moveTo(0f, h * 0.89f)
+            cubicTo(w * 0.28f, h * 0.84f, w * 0.56f, h * 0.96f, w, h * 0.88f)
+        }
+        drawPath(
+            path = bottomStroke2,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    GoldBronze.copy(alpha = 0.3f),
+                    GoldHighlight.copy(alpha = 0.8f),
+                    GoldBronze.copy(alpha = 0.4f)
+                )
+            ),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Subtle golden glitter / dust dots on lower-left and upper-right
+        val dustOffsets = listOf(
+            Offset(0.05f, 0.54f), Offset(0.08f, 0.59f), Offset(0.11f, 0.63f), Offset(0.04f, 0.67f),
+            Offset(0.13f, 0.71f), Offset(0.07f, 0.74f), Offset(0.16f, 0.76f), Offset(0.09f, 0.49f),
+            Offset(0.86f, 0.26f), Offset(0.90f, 0.30f), Offset(0.94f, 0.34f), Offset(0.88f, 0.38f),
+            Offset(0.95f, 0.42f), Offset(0.82f, 0.22f), Offset(0.92f, 0.25f), Offset(0.96f, 0.48f)
+        )
+        dustOffsets.forEachIndexed { idx, rel ->
+            drawCircle(
+                color = if (idx % 2 == 0) GoldHighlight.copy(alpha = 0.48f) else GoldPrimary.copy(alpha = 0.35f),
+                radius = if (idx % 3 == 0) 2.dp.toPx() else 1.3.dp.toPx(),
+                center = Offset(w * rel.x, h * rel.y)
             )
         }
     }

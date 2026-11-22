@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSettings
 import com.example.data.repository.IptvRepository
+import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
 import com.example.domain.model.EpgProgram
 import com.example.domain.model.EpisodeItem
@@ -14,11 +15,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+const val LIVE_PKG_FAVORITE = "__pkg_fav__"
+const val LIVE_PKG_ALL = "__pkg_all__"
 
 data class ActiveMediaItem(
     val contentType: MediaContentType,
@@ -85,6 +90,45 @@ class PlayerViewModel(
             repository.observeChannels(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val liveCategories: StateFlow<List<CategoryItem>> = settings.flatMapLatest { s ->
+        if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
+            flowOf(emptyList())
+        } else {
+            repository.observeCategories(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _selectedPackageId = MutableStateFlow(
+        initialCategoryId.ifBlank { LIVE_PKG_ALL }
+    )
+    val selectedPackageId: StateFlow<String> = _selectedPackageId.asStateFlow()
+
+    private val _liveSearchQuery = MutableStateFlow("")
+    val liveSearchQuery: StateFlow<String> = _liveSearchQuery.asStateFlow()
+
+    val filteredLiveChannels: StateFlow<List<ChannelItem>> = combine(
+        liveChannels,
+        _selectedPackageId,
+        _liveSearchQuery
+    ) { channels, pkgId, query ->
+        val byPkg = when (pkgId) {
+            LIVE_PKG_ALL, "" -> channels
+            LIVE_PKG_FAVORITE -> channels.filter { it.isFavorite }
+            else -> channels.filter { it.categoryId == pkgId }
+        }
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) byPkg
+        else byPkg.filter { it.name.contains(trimmed, ignoreCase = true) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun selectPackage(packageId: String) {
+        _selectedPackageId.value = packageId
+    }
+
+    fun updateLiveSearchQuery(query: String) {
+        _liveSearchQuery.value = query
+    }
 
     private var allSeriesEpisodes: Map<Int, List<EpisodeItem>> = emptyMap()
 

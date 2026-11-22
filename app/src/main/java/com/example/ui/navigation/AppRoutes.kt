@@ -55,5 +55,6 @@ data class PlayerRoute(
     val directSource: String = "",
     val seriesId: String = "",
     val seasonNum: Int = 0,
-    val episodeNum: Int = 0
+    val episodeNum: Int = 0,
+    val initialShowChannels: Boolean = false
 )

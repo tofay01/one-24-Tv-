@@ -101,14 +101,14 @@ import com.example.ui.viewmodel.CATEGORY_FAVORITES
 import com.example.ui.viewmodel.CATEGORY_RECENT
 import com.example.ui.viewmodel.CatalogUiState
 
-private val CatalogBg = Color(0xFF04060A)
-private val CatalogHeaderBg = Color(0xFF070D18)
-private val CatalogSidebarBg = Color(0xFF080E1A)
-private val CatalogRowBg = Color(0xFF0D1422)
-private val CatalogSelectedBg = Color(0xFF0F3156)
-private val CatalogNeonCyan = Color(0xFF7BE3FF)
-private val CatalogNeonBlue = Color(0xFF00AEFF)
-private val CatalogDeepBlue = Color(0xFF0066FF)
+private val CatalogBg = Color(0xFF070402)
+private val CatalogHeaderBg = Color(0xFF120A04)
+private val CatalogSidebarBg = Color(0xFF0E0803)
+private val CatalogRowBg = Color(0xFF190E05)
+private val CatalogSelectedBg = Color(0xFFF57C00)
+private val CatalogNeonCyan = Color(0xFFFFE59E)
+private val CatalogNeonBlue = Color(0xFFF5B951)
+private val CatalogDeepBlue = Color(0xFFC87B24)
 
 @Composable
 fun CatalogScreen(
@@ -333,7 +333,7 @@ fun CatalogScreen(
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0xFF0A1424), CatalogBg),
+                        colors = listOf(Color(0xFF1F1004), CatalogBg),
                         radius = 1200f
                     )
                 )
@@ -450,7 +450,7 @@ private fun PackagesSidebar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0A1322))
+                .background(Color(0xFF160C04))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart
         ) {

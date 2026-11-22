@@ -96,6 +96,18 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val preferredLiveChannel: StateFlow<ChannelItem?> = settings
+        .flatMapLatest { s ->
+            if (!s.isLoggedIn) flowOf(null)
+            else kotlinx.coroutines.flow.combine(
+                flowOf(s.lastChannelId),
+                repository.observeChannels(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+            ) { lastId, channels ->
+                channels.firstOrNull { it.id == lastId } ?: channels.firstOrNull()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     init {
         checkInitialSession()
     }

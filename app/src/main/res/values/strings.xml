@@ -25,6 +25,7 @@
 
     <!-- Dashboard -->
     <string name="section_live_tv">التلفزيون المباشر</string>
+    <string name="tile_live_tv">التلفزيون</string>
     <string name="section_movies">مكتبة الأفلام</string>
     <string name="section_series">مكتبة المسلسلات</string>
     <string name="section_epg">دليل البرامج</string>

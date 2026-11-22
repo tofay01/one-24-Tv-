@@ -89,6 +89,7 @@ private fun One24TvApp(container: AppContainer) {
     val favorites by mainViewModel.favorites.collectAsStateWithLifecycle()
     val watchHistory by mainViewModel.watchHistory.collectAsStateWithLifecycle()
     val liveCategories by mainViewModel.liveCategories.collectAsStateWithLifecycle()
+    val preferredLiveChannel by mainViewModel.preferredLiveChannel.collectAsStateWithLifecycle()
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
     val refreshMessage by mainViewModel.refreshMessage.collectAsStateWithLifecycle()
 
@@ -164,7 +165,23 @@ private fun One24TvApp(container: AppContainer) {
                 refreshMessage = refreshMessage,
                 onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
                 onOpenCatalog = { type ->
-                    navController.navigate(CatalogRoute(contentType = type))
+                    val ch = preferredLiveChannel
+                    if (type == MediaContentType.LIVE && ch != null) {
+                        navController.navigate(
+                            PlayerRoute(
+                                contentType = MediaContentType.LIVE,
+                                streamId = ch.id,
+                                title = ch.name,
+                                icon = ch.icon,
+                                categoryId = ch.categoryId,
+                                containerExtension = ch.containerExtension,
+                                directSource = ch.directSource,
+                                initialShowChannels = true
+                            )
+                        )
+                    } else {
+                        navController.navigate(CatalogRoute(contentType = type))
+                    }
                 },
                 onOpenFavorites = {
                     navController.navigate(FavoritesRoute)
@@ -459,7 +476,10 @@ private fun One24TvApp(container: AppContainer) {
             )
             val activeMedia by playerVm.activeMedia.collectAsStateWithLifecycle()
             val epgPrograms by playerVm.epgPrograms.collectAsStateWithLifecycle()
-            val liveChannels by playerVm.liveChannels.collectAsStateWithLifecycle()
+            val liveChannels by playerVm.filteredLiveChannels.collectAsStateWithLifecycle()
+            val playerLiveCategories by playerVm.liveCategories.collectAsStateWithLifecycle()
+            val selectedPackageId by playerVm.selectedPackageId.collectAsStateWithLifecycle()
+            val liveSearchQuery by playerVm.liveSearchQuery.collectAsStateWithLifecycle()
             val resumePromptPos by playerVm.resumePromptPositionMs.collectAsStateWithLifecycle()
             val nextEpisode by playerVm.nextEpisode.collectAsStateWithLifecycle()
 
@@ -467,10 +487,16 @@ private fun One24TvApp(container: AppContainer) {
                 activeMedia = activeMedia,
                 epgPrograms = epgPrograms,
                 liveChannels = liveChannels,
+                liveCategories = playerLiveCategories,
+                selectedPackageId = selectedPackageId,
+                liveSearchQuery = liveSearchQuery,
+                initialShowChannels = route.initialShowChannels,
                 resumePromptPositionMs = resumePromptPos,
                 nextEpisode = nextEpisode,
                 onBack = { navController.popBackStack() },
                 onSwitchChannel = { playerVm.switchLiveChannel(it) },
+                onSelectPackage = { playerVm.selectPackage(it) },
+                onLiveSearchChange = { playerVm.updateLiveSearchQuery(it) },
                 onPlayNextEpisode = { playerVm.playNextEpisode() },
                 onDismissResumePrompt = { playerVm.dismissResumePrompt() },
                 onSaveProgress = { pos, dur -> playerVm.saveProgress(pos, dur) }
