@@ -55,6 +55,8 @@
     <string name="back">رجوع</string>
     <string name="clear_search">مسح البحث</string>
     <string name="favorite_toggle">المفضلة</string>
+    <string name="packages_label">الباقات</string>
+    <string name="search_button">بحث</string>
 
     <!-- Details -->
     <string name="play_now">تشغيل الآن</string>

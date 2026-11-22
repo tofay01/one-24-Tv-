@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.BiasAlignment
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -185,13 +187,25 @@ fun DashboardScreen(
                 .padding(innerPadding)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val containerHeight = maxHeight
                 val isWide = maxWidth >= 520.dp
+                val tileSize = if (isWide) {
+                    minOf(
+                        (maxWidth * 0.54f - 28.dp) / 3f,
+                        containerHeight * 0.35f,
+                        142.dp
+                    ).coerceAtLeast(86.dp)
+                } else {
+                    ((maxWidth - 48.dp) / 3f).coerceIn(84.dp, 114.dp)
+                }
+                val tileSpacing = if (isWide) 14.dp else 9.dp
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 10.dp),
+                        .heightIn(min = containerHeight)
+                        .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -223,7 +237,7 @@ fun DashboardScreen(
                                     text = "oNe",
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Black,
-                                    fontSize = if (isWide) 28.sp else 23.sp,
+                                    fontSize = if (isWide) 26.sp else 22.sp,
                                     color = Color.White,
                                     letterSpacing = (-0.5).sp
                                 )
@@ -232,7 +246,7 @@ fun DashboardScreen(
                                     text = "24",
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = if (isWide) 25.sp else 21.sp,
+                                    fontSize = if (isWide) 23.sp else 20.sp,
                                     color = Color.White
                                 )
                             }
@@ -265,7 +279,7 @@ fun DashboardScreen(
 
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Color(0xFF261E0A))
                                         .border(2.dp, Color(0xFFFBBF24), CircleShape)
@@ -277,14 +291,14 @@ fun DashboardScreen(
                                         CircularProgressIndicator(
                                             strokeWidth = 2.dp,
                                             color = Color(0xFFFBBF24),
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     } else {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = stringResource(R.string.action_refresh),
                                             tint = Color(0xFFFBBF24),
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -315,114 +329,59 @@ fun DashboardScreen(
                         }
                     }
 
-                    // 2. Signature Glowing Blue Wave Frame enclosing the 3 Iconic Cards
+                    // 2. Signature Glowing Blue Wave Frame enclosing the 3 compact Iconic Cards
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         GlowingBlueWaveFrame(
-                            modifier = Modifier
-                                .matchParentSize()
+                            modifier = Modifier.matchParentSize()
                         )
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = if (isWide) 32.dp else 16.dp, vertical = 28.dp),
+                                .padding(
+                                    horizontal = if (isWide) 28.dp else 12.dp,
+                                    vertical = if (isWide) 34.dp else 30.dp
+                                ),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                if (isWide) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .widthIn(max = 760.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        ClassicIllustratedTile(
-                                            title = stringResource(R.string.section_live_tv),
-                                            drawableRes = R.drawable.img_tile_live_tv_1795347237019,
-                                            accentColor = Color(0xFF48A8B3),
-                                            count = liveCount,
-                                            testTag = "card_live_tv",
-                                            onClick = { onOpenCatalog(MediaContentType.LIVE) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(0.95f)
-                                        )
-                                        ClassicIllustratedTile(
-                                            title = stringResource(R.string.section_movies),
-                                            drawableRes = R.drawable.img_tile_movies_1795347236951,
-                                            accentColor = Color(0xFFE8C149),
-                                            count = vodCount,
-                                            testTag = "card_movies",
-                                            onClick = { onOpenCatalog(MediaContentType.VOD) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(0.95f)
-                                        )
-                                        ClassicIllustratedTile(
-                                            title = stringResource(R.string.section_series),
-                                            drawableRes = R.drawable.img_tile_series_1795347238759,
-                                            accentColor = Color(0xFFC1362C),
-                                            count = seriesCount,
-                                            testTag = "card_series",
-                                            onClick = { onOpenCatalog(MediaContentType.SERIES) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(0.95f)
-                                        )
-                                    }
-                                } else {
-                                    // Portrait phone: crisp 2-over-1 layout inside the glowing blue frame
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            ClassicIllustratedTile(
-                                                title = stringResource(R.string.section_live_tv),
-                                                drawableRes = R.drawable.img_tile_live_tv_1795347237019,
-                                                accentColor = Color(0xFF48A8B3),
-                                                count = liveCount,
-                                                testTag = "card_live_tv",
-                                                onClick = { onOpenCatalog(MediaContentType.LIVE) },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .aspectRatio(0.95f)
-                                            )
-                                            ClassicIllustratedTile(
-                                                title = stringResource(R.string.section_movies),
-                                                drawableRes = R.drawable.img_tile_movies_1795347236951,
-                                                accentColor = Color(0xFFE8C149),
-                                                count = vodCount,
-                                                testTag = "card_movies",
-                                                onClick = { onOpenCatalog(MediaContentType.VOD) },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .aspectRatio(0.95f)
-                                            )
-                                        }
-                                        ClassicIllustratedTile(
-                                            title = stringResource(R.string.section_series),
-                                            drawableRes = R.drawable.img_tile_series_1795347238759,
-                                            accentColor = Color(0xFFC1362C),
-                                            count = seriesCount,
-                                            testTag = "card_series",
-                                            onClick = { onOpenCatalog(MediaContentType.SERIES) },
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.5f)
-                                                .aspectRatio(0.95f)
-                                        )
-                                    }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ClassicIllustratedTile(
+                                        title = stringResource(R.string.section_live_tv),
+                                        drawableRes = R.drawable.img_tile_live_tv_1795347237019,
+                                        accentColor = Color(0xFF399BA5),
+                                        isCompact = !isWide,
+                                        testTag = "card_live_tv",
+                                        onClick = { onOpenCatalog(MediaContentType.LIVE) },
+                                        modifier = Modifier.size(tileSize)
+                                    )
+                                    ClassicIllustratedTile(
+                                        title = stringResource(R.string.section_movies),
+                                        drawableRes = R.drawable.img_tile_movies_1795347236951,
+                                        accentColor = Color(0xFFE6BA3C),
+                                        isCompact = !isWide,
+                                        testTag = "card_movies",
+                                        onClick = { onOpenCatalog(MediaContentType.VOD) },
+                                        modifier = Modifier.size(tileSize)
+                                    )
+                                    ClassicIllustratedTile(
+                                        title = stringResource(R.string.section_series),
+                                        drawableRes = R.drawable.img_tile_series_1795347238759,
+                                        accentColor = Color(0xFFBC3126),
+                                        isCompact = !isWide,
+                                        testTag = "card_series",
+                                        onClick = { onOpenCatalog(MediaContentType.SERIES) },
+                                        modifier = Modifier.size(tileSize)
+                                    )
                                 }
                             }
 
@@ -431,14 +390,14 @@ fun DashboardScreen(
                                     shape = RoundedCornerShape(50),
                                     color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
                                     modifier = Modifier
-                                        .widthIn(max = 460.dp)
+                                        .widthIn(max = 420.dp)
                                         .border(1.dp, NeonCyanMid.copy(alpha = 0.45f), RoundedCornerShape(50))
                                         .clip(RoundedCornerShape(50))
                                         .clickable(onClick = onResumeLastChannel)
                                         .testTag("dashboard_resume_last_channel")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (settings.lastChannelIcon.isNotBlank()) {
@@ -447,7 +406,7 @@ fun DashboardScreen(
                                                 contentDescription = settings.lastChannelName,
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier
-                                                    .size(26.dp)
+                                                    .size(22.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
@@ -460,12 +419,12 @@ fun DashboardScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Icon(
                                             imageVector = Icons.Filled.PlayArrow,
                                             contentDescription = stringResource(R.string.play_now),
                                             tint = NeonCyanCore,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
@@ -589,69 +548,60 @@ private fun ClassicIllustratedTile(
     title: String,
     drawableRes: Int,
     accentColor: Color,
-    count: Int,
+    isCompact: Boolean,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (isFocused) 1.04f else 1f, label = "tile_scale")
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.05f else 1f, label = "tile_scale")
 
-    Box(
+    Column(
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(accentColor)
             .border(
-                width = if (isFocused) 3.dp else 1.5.dp,
-                color = if (isFocused) Color.White else ObsidianBorder.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(8.dp)
+                width = if (isFocused) 2.5.dp else 1.dp,
+                color = if (isFocused) Color.White else Color.Black.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(6.dp)
             )
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Image(
-            painter = painterResource(id = drawableRes),
-            contentDescription = title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        if (count > 0) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.58f),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-            ) {
-                Text(
-                    text = "$count",
-                    fontFamily = OutfitFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-            }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(accentColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = drawableRes),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0f, -0.25f),
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         // Signature dark semi-transparent caption bar at bottom
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.68f))
-                .padding(horizontal = 6.dp, vertical = 7.dp),
+                .background(Color(0xFF0A0D12).copy(alpha = 0.78f))
+                .padding(horizontal = 4.dp, vertical = if (isCompact) 4.dp else 5.dp),
             contentAlignment = Alignment.Center
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = if (isCompact) 10.sp else 12.sp,
+                    lineHeight = if (isCompact) 13.sp else 15.sp,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
