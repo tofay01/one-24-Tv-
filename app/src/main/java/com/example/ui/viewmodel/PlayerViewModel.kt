@@ -10,6 +10,7 @@ import com.example.domain.model.ChannelItem
 import com.example.domain.model.EpgProgram
 import com.example.domain.model.EpisodeItem
 import com.example.domain.model.MediaContentType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -120,7 +122,9 @@ class PlayerViewModel(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) byPkg
         else byPkg.filter { it.name.contains(trimmed, ignoreCase = true) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectPackage(packageId: String) {
         _selectedPackageId.value = packageId

@@ -28,7 +28,8 @@ data class UserSettings(
     val lastChannelId: String = "",
     val lastChannelName: String = "",
     val lastChannelIcon: String = "",
-    val lastContentUpdateMs: Long = 0L
+    val lastContentUpdateMs: Long = 0L,
+    val appLanguage: String = "ar"
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -59,6 +60,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_CHANNEL_NAME = stringPreferencesKey("last_channel_name")
         val LAST_CHANNEL_ICON = stringPreferencesKey("last_channel_icon")
         val LAST_UPDATE_MS = longPreferencesKey("last_content_update_ms")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -93,7 +95,8 @@ class UserPreferencesRepository(private val context: Context) {
             lastChannelId = prefs[Keys.LAST_CHANNEL_ID] ?: "",
             lastChannelName = prefs[Keys.LAST_CHANNEL_NAME] ?: "",
             lastChannelIcon = prefs[Keys.LAST_CHANNEL_ICON] ?: "",
-            lastContentUpdateMs = prefs[Keys.LAST_UPDATE_MS] ?: 0L
+            lastContentUpdateMs = prefs[Keys.LAST_UPDATE_MS] ?: 0L,
+            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "ar"
         )
     }
 
@@ -175,6 +178,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setParentalPin(pin: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.PARENTAL_PIN] = pin
+        }
+    }
+
+    suspend fun setAppLanguage(languageCode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE] = languageCode
         }
     }
 

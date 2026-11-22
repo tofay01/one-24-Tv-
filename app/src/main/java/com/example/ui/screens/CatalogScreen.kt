@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,9 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -81,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.CategoryItem
@@ -105,7 +111,9 @@ private val CatalogBg = Color(0xFF070402)
 private val CatalogHeaderBg = Color(0xFF120A04)
 private val CatalogSidebarBg = Color(0xFF0E0803)
 private val CatalogRowBg = Color(0xFF190E05)
-private val CatalogSelectedBg = Color(0xFFF57C00)
+private val CatalogSelectedBg = Color(0xFF9A4D00)
+private val CatalogFocusedBg = Color(0xFFFF6D00)
+private val CatalogFocusBorder = Color(0xFFFFE57F)
 private val CatalogNeonCyan = Color(0xFFFFE59E)
 private val CatalogNeonBlue = Color(0xFFF5B951)
 private val CatalogDeepBlue = Color(0xFFC87B24)
@@ -166,23 +174,18 @@ fun CatalogScreen(
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            tint = Color.White
-                        )
-                    }
+                    CatalogHeaderIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                        tint = Color.White,
+                        testTag = "catalog_back_button",
+                        onClick = onBack
+                    )
 
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 10.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp)
                         ) {
                             Text(
                                 text = "oNe",
@@ -197,7 +200,7 @@ fun CatalogScreen(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 16.sp,
-                                color = CatalogNeonCyan
+                                color = CatalogNeonBlue
                             )
                         }
                     }
@@ -222,7 +225,7 @@ fun CatalogScreen(
 
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = CatalogSelectedBg,
+                        color = CatalogSelectedBg.copy(alpha = 0.45f),
                         modifier = Modifier.border(1.dp, CatalogNeonBlue.copy(alpha = 0.6f), RoundedCornerShape(50))
                     ) {
                         Text(
@@ -235,37 +238,27 @@ fun CatalogScreen(
                         )
                     }
 
-                    IconButton(
+                    CatalogHeaderIconButton(
+                        icon = if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.search_button),
+                        tint = if (searchExpanded || uiState.searchQuery.isNotEmpty()) CatalogNeonCyan else Color.White,
+                        testTag = "catalog_search_toggle",
                         onClick = {
                             if (searchExpanded && uiState.searchQuery.isNotEmpty()) {
                                 onSearchChange("")
                             }
                             searchExpanded = !searchExpanded
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_search_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.search_button),
-                            tint = if (searchExpanded || uiState.searchQuery.isNotEmpty()) CatalogNeonCyan else Color.White
-                        )
-                    }
+                        }
+                    )
 
                     Box {
-                        IconButton(
-                            onClick = { sortMenuExpanded = true },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("catalog_sort_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Sort,
-                                contentDescription = stringResource(R.string.sort_default),
-                                tint = Color.White
-                            )
-                        }
+                        CatalogHeaderIconButton(
+                            icon = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = stringResource(R.string.sort_default),
+                            tint = Color.White,
+                            testTag = "catalog_sort_button",
+                            onClick = { sortMenuExpanded = true }
+                        )
                         DropdownMenu(
                             expanded = sortMenuExpanded,
                             onDismissRequest = { sortMenuExpanded = false }
@@ -344,11 +337,10 @@ fun CatalogScreen(
             val sidebarWidth = if (isCompactPortrait) {
                 (boxWidth * 0.34f).coerceIn(114.dp, 138.dp)
             } else {
-                (boxWidth * 0.26f).coerceIn(176.dp, 240.dp)
+                (boxWidth * 0.25f).coerceIn(176.dp, 236.dp)
             }
             val contentWidth = (boxWidth - sidebarWidth - 1.dp).coerceAtLeast(180.dp)
 
-            // Classic Dual-Pane Layout: Packages List + Channels / Movies / Series Content
             Row(modifier = Modifier.fillMaxSize()) {
                 PackagesSidebar(
                     categories = uiState.categories,
@@ -391,6 +383,42 @@ fun CatalogScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CatalogHeaderIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
+    IconButton(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .then(
+                if (isFocused) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(CatalogFocusedBg.copy(alpha = 0.45f))
+                        .border(2.dp, CatalogFocusBorder, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint
+        )
     }
 }
 
@@ -519,32 +547,42 @@ private fun PackageRowItem(
     compact: Boolean,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.03f else 1f, label = "pkg_focus_scale")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .scale(scale)
+            .zIndex(if (isFocused) 2f else 0f)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(8.dp))
             .background(
                 when {
+                    isFocused -> CatalogFocusedBg
                     selected -> CatalogSelectedBg
-                    isFocused -> CatalogRowBg
                     else -> Color.Transparent
                 }
             )
             .border(
-                width = if (isFocused || selected) 1.dp else 0.dp,
+                width = when {
+                    isFocused -> 2.5.dp
+                    selected -> 1.dp
+                    else -> 0.dp
+                },
                 color = when {
-                    isFocused -> CatalogNeonCyan
-                    selected -> CatalogNeonBlue.copy(alpha = 0.7f)
+                    isFocused -> CatalogFocusBorder
+                    selected -> CatalogNeonBlue.copy(alpha = 0.8f)
                     else -> Color.Transparent
                 },
                 shape = RoundedCornerShape(8.dp)
             )
-            .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 10.dp)
             .testTag("category_chip_$label"),
         verticalAlignment = Alignment.CenterVertically,
@@ -554,21 +592,21 @@ private fun PackageRowItem(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (selected) {
+            if (selected || isFocused) {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
+                        .width(4.dp)
                         .height(18.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(CatalogNeonCyan)
+                        .background(if (isFocused) Color.White else CatalogNeonCyan)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
             Text(
                 text = label,
                 fontSize = if (compact) 12.sp else 13.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) Color.White else Color(0xFFC5D0E0),
+                fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected || isFocused) Color.White else Color(0xFFD6C8B8),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -637,9 +675,9 @@ private fun CatalogContentArea(
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            contentPadding = PaddingValues(if (compact) 8.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(if (compact) 10.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = modifier
         ) {
             items(items, key = { it.id }) { item ->
@@ -661,37 +699,43 @@ private fun LiveChannelCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.02f else 1f, label = "ch_card_scale")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .scale(scale)
+            .zIndex(if (isFocused) 2f else 0f)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isFocused) CatalogSelectedBg else CatalogRowBg)
+            .background(if (isFocused) CatalogFocusedBg else CatalogRowBg)
             .border(
-                width = if (isFocused) 1.5.dp else 1.dp,
-                color = if (isFocused) CatalogNeonCyan else ObsidianBorder.copy(alpha = 0.7f),
+                width = if (isFocused) 2.5.dp else 1.dp,
+                color = if (isFocused) CatalogFocusBorder else ObsidianBorder.copy(alpha = 0.7f),
                 shape = RoundedCornerShape(10.dp)
             )
-            .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 7.dp)
             .testTag("live_channel_card_${channel.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
             shape = RoundedCornerShape(5.dp),
-            color = CatalogSelectedBg.copy(alpha = 0.9f),
-            modifier = Modifier.border(0.75.dp, CatalogNeonBlue.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+            color = if (isFocused) Color.Black.copy(alpha = 0.35f) else CatalogSelectedBg.copy(alpha = 0.5f),
+            modifier = Modifier.border(0.75.dp, CatalogNeonBlue.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
         ) {
             Text(
                 text = "${channel.streamNumber}",
                 fontFamily = OutfitFontFamily,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = CatalogNeonCyan,
+                color = if (isFocused) Color.White else CatalogNeonCyan,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
@@ -702,7 +746,7 @@ private fun LiveChannelCard(
             modifier = Modifier
                 .size(if (compact) 38.dp else 44.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color.White.copy(alpha = 0.08f)),
+                .background(Color.White.copy(alpha = 0.90f)),
             contentAlignment = Alignment.Center
         ) {
             if (channel.icon.isNotBlank()) {
@@ -718,7 +762,7 @@ private fun LiveChannelCard(
                 Icon(
                     imageVector = Icons.Filled.LiveTv,
                     contentDescription = channel.name,
-                    tint = TextSecondary,
+                    tint = Color(0xFF333333),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -729,7 +773,7 @@ private fun LiveChannelCard(
         Text(
             text = channel.name,
             fontSize = if (compact) 13.sp else 14.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -745,7 +789,7 @@ private fun LiveChannelCard(
             Icon(
                 imageVector = if (channel.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = stringResource(R.string.favorite_toggle),
-                tint = if (channel.isFavorite) CrimsonPrimary else TextSecondary,
+                tint = if (channel.isFavorite) Color.White else TextSecondary,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -755,14 +799,14 @@ private fun LiveChannelCard(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(ObsidianSurfaceElevated)
+                    .background(if (isFocused) Color.White else ObsidianSurfaceElevated)
                     .border(1.dp, CatalogNeonBlue.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = stringResource(R.string.play_now),
-                    tint = CatalogNeonCyan,
+                    tint = if (isFocused) CatalogFocusedBg else CatalogNeonCyan,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -777,21 +821,40 @@ private fun MediaPosterCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.07f else 1f, label = "poster_focus_scale")
+    val cardShape = RoundedCornerShape(10.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(ObsidianCard)
-            .border(
-                width = if (isFocused) 2.dp else 1.dp,
-                color = if (isFocused) CatalogNeonCyan else ObsidianBorder.copy(alpha = 0.75f),
-                shape = RoundedCornerShape(10.dp)
+            .zIndex(if (isFocused) 10f else 0f)
+            .scale(scale)
+            .then(
+                if (isFocused) {
+                    Modifier.shadow(
+                        elevation = 18.dp,
+                        shape = cardShape,
+                        ambientColor = CatalogFocusBorder,
+                        spotColor = CatalogFocusedBg
+                    )
+                } else {
+                    Modifier
+                }
             )
-            .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick)
+            .clip(cardShape)
+            .background(if (isFocused) CatalogFocusedBg else ObsidianCard)
+            .border(
+                width = if (isFocused) 3.dp else 1.dp,
+                color = if (isFocused) CatalogFocusBorder else Color(0xFF3B2412),
+                shape = cardShape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .testTag("poster_card_${item.id}")
     ) {
         Box(
@@ -821,19 +884,39 @@ private fun MediaPosterCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(52.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                         )
                     )
             )
 
+            // Prominent center focus play indicator so TV remote focus is unmistakable
+            if (isFocused) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(CatalogFocusedBg.copy(alpha = 0.92f))
+                        .border(2.dp, CatalogFocusBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+
             if (item.rating.isNotBlank() && item.rating != "0") {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = Color.Black.copy(alpha = 0.74f),
+                    color = Color.Black.copy(alpha = 0.78f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp)
@@ -878,7 +961,7 @@ private fun MediaPosterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0A101B))
+                .background(if (isFocused) CatalogFocusedBg else Color(0xFF140B05))
                 .padding(horizontal = 6.dp, vertical = if (compact) 6.dp else 8.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -886,7 +969,7 @@ private fun MediaPosterCard(
                 text = item.name,
                 fontSize = if (compact) 11.5.sp else 12.5.sp,
                 lineHeight = if (compact) 14.sp else 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 maxLines = 2,

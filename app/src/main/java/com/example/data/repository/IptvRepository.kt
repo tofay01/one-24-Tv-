@@ -647,6 +647,7 @@ class IptvRepository(
     suspend fun setAutoPlayLastChannel(enabled: Boolean) = prefs.setAutoPlayLastChannel(enabled)
     suspend fun setParentalEnabled(enabled: Boolean) = prefs.setParentalEnabled(enabled)
     suspend fun setParentalPin(pin: String) = prefs.setParentalPin(pin)
+    suspend fun setAppLanguage(languageCode: String) = prefs.setAppLanguage(languageCode)
 
     suspend fun clearCacheAndRefresh(): Result<Unit> = withContext(Dispatchers.IO) {
         val current = prefs.settingsFlow.first()

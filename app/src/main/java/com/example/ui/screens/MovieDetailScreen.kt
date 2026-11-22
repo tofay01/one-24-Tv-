@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,9 +42,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -108,13 +115,20 @@ fun MovieDetailScreen(
                         )
                 )
 
+                val backInteraction = remember { MutableInteractionSource() }
+                val backFocused by backInteraction.collectIsFocusedAsState()
                 IconButton(
                     onClick = onBack,
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(12.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(if (backFocused) Color(0xFFFF6D00) else Color.Black.copy(alpha = 0.55f))
+                        .then(
+                            if (backFocused) Modifier.border(2.dp, Color(0xFFFFE57F), RoundedCornerShape(50))
+                            else Modifier
+                        )
                         .minimumInteractiveComponentSize()
                         .testTag("movie_back_button")
                 ) {
@@ -202,15 +216,22 @@ fun MovieDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playFocused by playInteraction.collectIsFocusedAsState()
+                    val playScale by animateFloatAsState(targetValue = if (playFocused) 1.03f else 1f, label = "play_scale")
+
                     Button(
                         onClick = onPlay,
+                        interactionSource = playInteraction,
                         shape = RoundedCornerShape(14.dp),
+                        border = if (playFocused) BorderStroke(2.5.dp, Color(0xFFFFE57F)) else null,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = CrimsonPrimary,
+                            containerColor = if (playFocused) Color(0xFFFF6D00) else CrimsonPrimary,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
                             .weight(1f)
+                            .scale(playScale)
                             .height(52.dp)
                             .testTag("movie_play_button")
                     ) {
@@ -226,10 +247,23 @@ fun MovieDetailScreen(
                         )
                     }
 
+                    val favInteraction = remember { MutableInteractionSource() }
+                    val favFocused by favInteraction.collectIsFocusedAsState()
+                    val favScale by animateFloatAsState(targetValue = if (favFocused) 1.05f else 1f, label = "fav_scale")
+
                     OutlinedButton(
                         onClick = onToggleFavorite,
+                        interactionSource = favInteraction,
                         shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            width = if (favFocused) 2.5.dp else 1.dp,
+                            color = if (favFocused) Color(0xFFFFE57F) else ObsidianBorder
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (favFocused) Color(0xFFFF6D00) else Color.Transparent
+                        ),
                         modifier = Modifier
+                            .scale(favScale)
                             .height(52.dp)
                             .testTag("movie_favorite_button")
                     ) {
@@ -238,7 +272,7 @@ fun MovieDetailScreen(
                             contentDescription = stringResource(
                                 if (isFavorite) R.string.remove_favorite else R.string.add_favorite
                             ),
-                            tint = if (isFavorite) CrimsonPrimary else Color.White
+                            tint = if (isFavorite && !favFocused) CrimsonPrimary else Color.White
                         )
                     }
                 }

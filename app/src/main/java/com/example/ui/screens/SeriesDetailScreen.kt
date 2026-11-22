@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +35,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -42,9 +48,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -116,13 +125,20 @@ fun SeriesDetailScreen(
                             )
                         )
                 )
+                val backInteraction = remember { MutableInteractionSource() }
+                val backFocused by backInteraction.collectIsFocusedAsState()
                 IconButton(
                     onClick = onBack,
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(12.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(if (backFocused) Color(0xFFFF6D00) else Color.Black.copy(alpha = 0.55f))
+                        .then(
+                            if (backFocused) Modifier.border(2.dp, Color(0xFFFFE57F), CircleShape)
+                            else Modifier
+                        )
                         .minimumInteractiveComponentSize()
                         .testTag("series_back_button")
                 ) {
@@ -185,15 +201,26 @@ fun SeriesDetailScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
+                        val favInteraction = remember { MutableInteractionSource() }
+                        val favFocused by favInteraction.collectIsFocusedAsState()
                         OutlinedButton(
                             onClick = onToggleFavorite,
+                            interactionSource = favInteraction,
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = if (favFocused) 2.5.dp else 1.dp,
+                                color = if (favFocused) Color(0xFFFFE57F) else ObsidianBorder
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (favFocused) Color(0xFFFF6D00) else Color.Transparent,
+                                contentColor = Color.White
+                            ),
                             modifier = Modifier.testTag("series_favorite_button")
                         ) {
                             Icon(
                                 imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                 contentDescription = null,
-                                tint = if (isFavorite) CrimsonPrimary else Color.White,
+                                tint = if (isFavorite && !favFocused) CrimsonPrimary else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -262,12 +289,25 @@ fun SeriesDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(seasons) { seasonNum ->
+                        val chipInteraction = remember { MutableInteractionSource() }
+                        val chipFocused by chipInteraction.collectIsFocusedAsState()
                         FilterChip(
                             selected = seasonNum == activeSeason,
                             onClick = { onSelectSeason(seasonNum) },
+                            interactionSource = chipInteraction,
                             label = { Text(stringResource(R.string.season_label, seasonNum)) },
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = seasonNum == activeSeason,
+                                borderColor = if (chipFocused) Color(0xFFFFE57F) else ObsidianBorder,
+                                selectedBorderColor = if (chipFocused) Color(0xFFFFE57F) else Color.Transparent,
+                                borderWidth = if (chipFocused) 2.5.dp else 1.dp,
+                                selectedBorderWidth = if (chipFocused) 2.5.dp else 0.dp
+                            ),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = CrimsonPrimary,
+                                containerColor = if (chipFocused) Color(0xFFFF6D00) else ObsidianCard,
+                                labelColor = Color.White,
+                                selectedContainerColor = if (chipFocused) Color(0xFFFF6D00) else Color(0xFF9A4D00),
                                 selectedLabelColor = Color.White
                             ),
                             modifier = Modifier.testTag("season_chip_$seasonNum")
@@ -295,14 +335,27 @@ private fun EpisodeRowCard(
     progressFraction: Float,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.02f else 1f, label = "ep_focus_scale")
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .scale(scale)
             .padding(horizontal = 18.dp, vertical = 5.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(ObsidianCard)
-            .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .background(if (isFocused) Color(0xFFFF6D00) else ObsidianCard)
+            .border(
+                width = if (isFocused) 2.5.dp else 1.dp,
+                color = if (isFocused) Color(0xFFFFE57F) else ObsidianBorder,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(14.dp)
             .testTag("episode_card_${episode.id}")
     ) {

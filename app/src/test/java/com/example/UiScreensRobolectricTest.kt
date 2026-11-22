@@ -1,10 +1,14 @@
 package com.example
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -214,5 +218,76 @@ class UiScreensRobolectricTest {
         }
         composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("player_package_row_cat_bein").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsScreen_displaysLanguageChips_andSwitchingUpdatesLocale() {
+        var lang by mutableStateOf("ar")
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = lang) {
+                    com.example.ui.screens.SettingsScreen(
+                        settings = UserSettings(appLanguage = lang),
+                        liveCategories = emptyList(),
+                        isRefreshing = false,
+                        onBack = {},
+                        onLanguageChange = { lang = it },
+                        onStreamFormatChange = {},
+                        onTimeFormat24hChange = {},
+                        onAutoPlayLastChange = {},
+                        onParentalEnabledChange = {},
+                        onParentalPinChange = {},
+                        onToggleCategoryLock = {},
+                        onClearCacheRefresh = {},
+                        onLogoutConfirm = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("lang_chip_ar").assertIsDisplayed()
+        composeRule.onNodeWithTag("lang_chip_fr").assertIsDisplayed()
+        composeRule.onNodeWithTag("lang_chip_en").assertIsDisplayed()
+        composeRule.onNodeWithText("الإعدادات").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("lang_chip_fr").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Paramètres").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("lang_chip_en").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun loginScreen_goldenCard_displaysFieldsAndLanguageSwitcher() {
+        var lang by mutableStateOf("ar")
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = lang) {
+                    com.example.ui.screens.LoginScreen(
+                        savedCredentials = ServerCredentials(),
+                        authState = com.example.ui.viewmodel.AuthUiState.Idle,
+                        selectedLanguage = lang,
+                        onLanguageChange = { lang = it },
+                        onLoginClick = { _, _, _, _ -> },
+                        onLoginSuccess = {},
+                        onClearError = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("login_username_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_password_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_lang_fr").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Connexion").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_lang_en").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Enter your username and password to access ONE 24 TV").assertIsDisplayed()
     }
 }

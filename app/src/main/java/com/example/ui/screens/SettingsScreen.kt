@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,6 +79,7 @@ fun SettingsScreen(
     liveCategories: List<CategoryItem>,
     isRefreshing: Boolean,
     onBack: () -> Unit,
+    onLanguageChange: (String) -> Unit = {},
     onStreamFormatChange: (String) -> Unit,
     onTimeFormat24hChange: (Boolean) -> Unit,
     onAutoPlayLastChange: (Boolean) -> Unit,
@@ -218,6 +221,50 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
+                        text = stringResource(R.string.setting_language),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "ar" to stringResource(R.string.lang_ar),
+                            "fr" to stringResource(R.string.lang_fr),
+                            "en" to stringResource(R.string.lang_en)
+                        ).forEach { (code, label) ->
+                            val chipInteraction = remember { MutableInteractionSource() }
+                            val chipFocused by chipInteraction.collectIsFocusedAsState()
+                            val selected = settings.appLanguage.equals(code, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onLanguageChange(code) },
+                                interactionSource = chipInteraction,
+                                label = { Text(label) },
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = if (chipFocused) Color(0xFFFFE57F) else ObsidianBorder,
+                                    selectedBorderColor = if (chipFocused) Color(0xFFFFE57F) else Color.Transparent,
+                                    borderWidth = if (chipFocused) 2.5.dp else 1.dp,
+                                    selectedBorderWidth = if (chipFocused) 2.5.dp else 0.dp
+                                ),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = if (chipFocused) Color(0xFFFF6D00) else Color.Transparent,
+                                    labelColor = Color.White,
+                                    selectedContainerColor = if (chipFocused) Color(0xFFFF6D00) else Color(0xFF9A4D00),
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("lang_chip_$code")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = ObsidianBorder.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    Text(
                         text = stringResource(R.string.setting_stream_format),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White
@@ -225,12 +272,26 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf("m3u8", "ts").forEach { fmt ->
+                            val fmtInteraction = remember { MutableInteractionSource() }
+                            val fmtFocused by fmtInteraction.collectIsFocusedAsState()
+                            val fmtSelected = settings.streamFormat.equals(fmt, ignoreCase = true)
                             FilterChip(
-                                selected = settings.streamFormat.equals(fmt, ignoreCase = true),
+                                selected = fmtSelected,
                                 onClick = { onStreamFormatChange(fmt) },
+                                interactionSource = fmtInteraction,
                                 label = { Text(fmt.uppercase()) },
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = fmtSelected,
+                                    borderColor = if (fmtFocused) Color(0xFFFFE57F) else ObsidianBorder,
+                                    selectedBorderColor = if (fmtFocused) Color(0xFFFFE57F) else Color.Transparent,
+                                    borderWidth = if (fmtFocused) 2.5.dp else 1.dp,
+                                    selectedBorderWidth = if (fmtFocused) 2.5.dp else 0.dp
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = CrimsonPrimary,
+                                    containerColor = if (fmtFocused) Color(0xFFFF6D00) else Color.Transparent,
+                                    labelColor = Color.White,
+                                    selectedContainerColor = if (fmtFocused) Color(0xFFFF6D00) else CrimsonPrimary,
                                     selectedLabelColor = Color.White
                                 ),
                                 modifier = Modifier.testTag("stream_format_$fmt")

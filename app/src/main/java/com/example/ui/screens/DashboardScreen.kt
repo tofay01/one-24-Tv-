@@ -4,10 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -155,13 +157,14 @@ fun DashboardScreen(
     }
 
     val unlimitedText = stringResource(R.string.unlimited_label)
-    val expDateFormatted = remember(settings.accountDetails.expDateEpoch, unlimitedText) {
+    val activeLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val expDateFormatted = remember(settings.accountDetails.expDateEpoch, unlimitedText, activeLocale) {
         val epoch = settings.accountDetails.expDateEpoch
         if (epoch <= 0L) {
             unlimitedText
         } else {
             runCatching {
-                val sdf = SimpleDateFormat("MMMM dd, yyyy", Locale.forLanguageTag("ar"))
+                val sdf = SimpleDateFormat("MMMM dd, yyyy", activeLocale)
                 sdf.format(Date(epoch * 1000L))
             }.getOrDefault(unlimitedText)
         }
@@ -621,9 +624,10 @@ private fun LuxuryCategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
     val activeGlow = isFocused || defaultHighlight
-    val scale by animateFloatAsState(targetValue = if (isFocused) 1.05f else 1f, label = "gold_tile_scale")
+    val scale by animateFloatAsState(targetValue = if (isFocused) 1.07f else 1f, label = "gold_tile_scale")
     val shape = RoundedCornerShape(12.dp)
 
     Box(
@@ -632,7 +636,7 @@ private fun LuxuryCategoryTile(
             .then(
                 if (activeGlow) {
                     Modifier.shadow(
-                        elevation = if (isFocused) 18.dp else 12.dp,
+                        elevation = if (isFocused) 20.dp else 12.dp,
                         shape = shape,
                         ambientColor = GoldHighlight,
                         spotColor = GoldPrimary
@@ -644,7 +648,7 @@ private fun LuxuryCategoryTile(
             .clip(shape)
             .background(backdropColor)
             .border(
-                width = if (isFocused) 2.5.dp else if (defaultHighlight) 2.dp else 1.25.dp,
+                width = if (isFocused) 3.dp else if (defaultHighlight) 2.dp else 1.25.dp,
                 brush = Brush.linearGradient(
                     colors = if (activeGlow) {
                         listOf(GoldHighlight, GoldPrimary, GoldHighlight)
@@ -654,9 +658,11 @@ private fun LuxuryCategoryTile(
                 ),
                 shape = shape
             )
-            .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .testTag(testTag)
     ) {
         Image(

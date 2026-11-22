@@ -204,6 +204,10 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         viewModelScope.launch { repository.setParentalPin(pin) }
     }
 
+    fun setAppLanguage(languageCode: String) {
+        viewModelScope.launch { repository.setAppLanguage(languageCode) }
+    }
+
     fun toggleCategoryLock(category: CategoryItem) {
         viewModelScope.launch {
             val sKey = repository.serverKeyFor(settings.value.credentials)

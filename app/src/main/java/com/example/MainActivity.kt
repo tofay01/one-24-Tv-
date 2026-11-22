@@ -35,6 +35,7 @@ import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.SeriesDetailRoute
 import com.example.ui.navigation.SettingsRoute
 import com.example.ui.navigation.SplashRoute
+import com.example.ui.components.ProvideAppLocale
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
@@ -95,45 +96,48 @@ private fun One24TvApp(container: AppContainer) {
 
     var autoPlayedOnce by rememberSaveable { mutableStateOf(false) }
 
-    val refreshSuccessText = stringResource(R.string.refresh_success)
-    val refreshErrorText = stringResource(R.string.error_connection_failed)
+    ProvideAppLocale(languageCode = settings.appLanguage) {
+        val refreshSuccessText = stringResource(R.string.refresh_success)
+        val refreshErrorText = stringResource(R.string.error_connection_failed)
 
-    NavHost(
-        navController = navController,
-        startDestination = SplashRoute
-    ) {
-        composable<SplashRoute> {
-            SplashIntroScreen(
-                destination = splashDest,
-                onNavigateToLogin = {
-                    navController.navigate(LoginRoute) {
-                        popUpTo<SplashRoute> { inclusive = true }
+        NavHost(
+            navController = navController,
+            startDestination = SplashRoute
+        ) {
+            composable<SplashRoute> {
+                SplashIntroScreen(
+                    destination = splashDest,
+                    onNavigateToLogin = {
+                        navController.navigate(LoginRoute) {
+                            popUpTo<SplashRoute> { inclusive = true }
+                        }
+                    },
+                    onNavigateToDashboard = {
+                        navController.navigate(DashboardRoute) {
+                            popUpTo<SplashRoute> { inclusive = true }
+                        }
                     }
-                },
-                onNavigateToDashboard = {
-                    navController.navigate(DashboardRoute) {
-                        popUpTo<SplashRoute> { inclusive = true }
-                    }
-                }
-            )
-        }
+                )
+            }
 
-        composable<LoginRoute> {
-            LoginScreen(
-                savedCredentials = settings.credentials,
-                authState = authState,
-                onLoginClick = { profile, host, user, pass ->
-                    mainViewModel.login(profile, host, user, pass)
-                },
-                onLoginSuccess = {
-                    mainViewModel.resetAuthState()
-                    navController.navigate(DashboardRoute) {
-                        popUpTo<LoginRoute> { inclusive = true }
-                    }
-                },
-                onClearError = { mainViewModel.resetAuthState() }
-            )
-        }
+            composable<LoginRoute> {
+                LoginScreen(
+                    savedCredentials = settings.credentials,
+                    authState = authState,
+                    selectedLanguage = settings.appLanguage,
+                    onLanguageChange = { mainViewModel.setAppLanguage(it) },
+                    onLoginClick = { profile, host, user, pass ->
+                        mainViewModel.login(profile, host, user, pass)
+                    },
+                    onLoginSuccess = {
+                        mainViewModel.resetAuthState()
+                        navController.navigate(DashboardRoute) {
+                            popUpTo<LoginRoute> { inclusive = true }
+                        }
+                    },
+                    onClearError = { mainViewModel.resetAuthState() }
+                )
+            }
 
         composable<DashboardRoute> {
             LaunchedEffect(settings.autoPlayLastChannel, settings.lastChannelId) {
@@ -438,6 +442,7 @@ private fun One24TvApp(container: AppContainer) {
                 liveCategories = liveCategories,
                 isRefreshing = isRefreshing,
                 onBack = { navController.popBackStack() },
+                onLanguageChange = { mainViewModel.setAppLanguage(it) },
                 onStreamFormatChange = { mainViewModel.setStreamFormat(it) },
                 onTimeFormat24hChange = { mainViewModel.setTimeFormat24h(it) },
                 onAutoPlayLastChange = { mainViewModel.setAutoPlayLastChannel(it) },
@@ -501,6 +506,7 @@ private fun One24TvApp(container: AppContainer) {
                 onDismissResumePrompt = { playerVm.dismissResumePrompt() },
                 onSaveProgress = { pos, dur -> playerVm.saveProgress(pos, dur) }
             )
+        }
         }
     }
 }

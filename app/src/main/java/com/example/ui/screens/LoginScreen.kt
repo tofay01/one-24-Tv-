@@ -1,9 +1,14 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -30,16 +36,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,12 +53,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -67,22 +76,26 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.remote.NetworkModule
 import com.example.data.repository.LoginErrorReason
 import com.example.domain.model.ServerCredentials
-import com.example.ui.components.One24BrandMark
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.TextSecondary
+import com.example.ui.components.GoldenBrandColumn
+import com.example.ui.components.GoldenSilkBackdrop
+import com.example.ui.components.LoginBgDeep
+import com.example.ui.components.LoginBgWarm
+import com.example.ui.components.LoginGoldBronze
+import com.example.ui.components.LoginGoldHighlight
+import com.example.ui.components.LoginGoldPrimary
 import com.example.ui.viewmodel.AuthUiState
 
 @Composable
 fun LoginScreen(
     savedCredentials: ServerCredentials,
     authState: AuthUiState,
+    selectedLanguage: String = "ar",
+    onLanguageChange: (String) -> Unit = {},
     onLoginClick: (profileName: String, hostUrl: String, username: String, password: String) -> Unit,
     onLoginSuccess: () -> Unit,
     onClearError: () -> Unit
@@ -103,6 +116,7 @@ fun LoginScreen(
     }
 
     val isLoading = authState is AuthUiState.Loading
+    val activeLayoutDirection = LocalLayoutDirection.current
 
     val attemptLogin = {
         val cleanUser = username.trim()
@@ -123,29 +137,38 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBackground)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(LoginBgWarm, Color(0xFF110702), LoginBgDeep),
+                    radius = 1400f
+                )
+            )
     ) {
+        // Faint dark cinema gallery texture at low alpha like the golden reference backdrop
         Image(
             painter = painterResource(id = R.drawable.one24_hero_banner_1795293568087),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(0.42f)
+                .alpha(0.15f)
         )
+
+        // Warm vignette & golden silk waves
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
+                    Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xFF071126).copy(alpha = 0.72f),
-                            ObsidianBackground.copy(alpha = 0.90f),
-                            ObsidianBackground
+                            LoginBgDeep.copy(alpha = 0.72f),
+                            Color.Transparent,
+                            LoginBgDeep.copy(alpha = 0.72f)
                         )
                     )
                 )
         )
+        GoldenSilkBackdrop(modifier = Modifier.fillMaxSize())
 
         BoxWithConstraints(
             modifier = Modifier
@@ -153,64 +176,76 @@ fun LoginScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
         ) {
-            val isWideScreen = maxWidth >= 680.dp
+            val isWideScreen = maxWidth >= 640.dp
+            val containerHeight = maxHeight
 
             if (isWideScreen) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 32.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ClassicBrandPanel(
+                // Keep brand medallion on left & golden login card on right as in the reference image
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .widthIn(max = 380.dp)
-                    )
-                    ClassicLoginFormCard(
-                        username = username,
-                        onUsernameChange = {
-                            username = it
-                            localEmptyError = false
-                            if (authState is AuthUiState.Error) onClearError()
-                        },
-                        password = password,
-                        onPasswordChange = {
-                            password = it
-                            localEmptyError = false
-                            if (authState is AuthUiState.Error) onClearError()
-                        },
-                        showPassword = showPassword,
-                        onTogglePassword = { showPassword = !showPassword },
-                        isLoading = isLoading,
-                        localEmptyError = localEmptyError,
-                        authState = authState,
-                        onSubmit = attemptLogin,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .widthIn(max = 460.dp)
-                    )
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = containerHeight)
+                            .padding(horizontal = 32.dp, vertical = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                            GoldenBrandColumn(
+                                compact = false,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .widthIn(max = 360.dp)
+                            )
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                            GoldenLoginFormCard(
+                                username = username,
+                                onUsernameChange = {
+                                    username = it
+                                    localEmptyError = false
+                                    if (authState is AuthUiState.Error) onClearError()
+                                },
+                                password = password,
+                                onPasswordChange = {
+                                    password = it
+                                    localEmptyError = false
+                                    if (authState is AuthUiState.Error) onClearError()
+                                },
+                                showPassword = showPassword,
+                                onTogglePassword = { showPassword = !showPassword },
+                                isLoading = isLoading,
+                                localEmptyError = localEmptyError,
+                                authState = authState,
+                                onSubmit = attemptLogin,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .widthIn(max = 470.dp)
+                            )
+                        }
+                    }
                 }
             } else {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .heightIn(min = containerHeight)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    One24BrandMark(compact = true)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.brand_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ClassicLoginFormCard(
+                    Spacer(modifier = Modifier.height(if (containerHeight < 520.dp) 18.dp else 26.dp))
+                    if (containerHeight >= 500.dp) {
+                        GoldenBrandColumn(compact = true)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    } else {
+                        com.example.ui.components.GoldenOne24Medallion(size = 58.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                    GoldenLoginFormCard(
+                        compact = true,
                         username = username,
                         onUsernameChange = {
                             username = it
@@ -231,8 +266,72 @@ fun LoginScreen(
                         onSubmit = attemptLogin,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 480.dp)
+                            .widthIn(max = 460.dp)
                     )
+                }
+            }
+
+            // Compact trilingual switcher pill in top-end corner
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFF1A0D04).copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .border(
+                            1.dp,
+                            LoginGoldBronze.copy(alpha = 0.72f),
+                            RoundedCornerShape(50)
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            "ar" to "العربية",
+                            "fr" to "FR",
+                            "en" to "EN"
+                        ).forEach { (code, label) ->
+                            val isSelected = selectedLanguage.equals(code, ignoreCase = true)
+                            val interaction = remember { MutableInteractionSource() }
+                            val focused by interaction.collectIsFocusedAsState()
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        when {
+                                            focused -> Color(0xFFFF6D00)
+                                            isSelected -> LoginGoldPrimary
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .then(
+                                        if (focused) Modifier.border(1.5.dp, Color(0xFFFFE57F), RoundedCornerShape(50))
+                                        else Modifier
+                                    )
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = LocalIndication.current
+                                    ) { onLanguageChange(code) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    .testTag("login_lang_$code")
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSelected || focused) FontWeight.Bold else FontWeight.Medium,
+                                    color = when {
+                                        focused -> Color.White
+                                        isSelected -> Color(0xFF160B02)
+                                        else -> Color(0xFFE7DBC8)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -240,38 +339,7 @@ fun LoginScreen(
 }
 
 @Composable
-private fun ClassicBrandPanel(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .border(2.dp, CrimsonPrimary.copy(alpha = 0.65f), RoundedCornerShape(28.dp))
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_one24_icon),
-                contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        One24BrandMark()
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.brand_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary
-        )
-    }
-}
-
-@Composable
-private fun ClassicLoginFormCard(
+private fun GoldenLoginFormCard(
     username: String,
     onUsernameChange: (String) -> Unit,
     password: String,
@@ -282,84 +350,191 @@ private fun ClassicLoginFormCard(
     localEmptyError: Boolean,
     authState: AuthUiState,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
-    Surface(
-        modifier = modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
-        color = ObsidianCard.copy(alpha = 0.94f),
-        tonalElevation = 6.dp
+    val cardShape = RoundedCornerShape(22.dp)
+    val submitInteraction = remember { MutableInteractionSource() }
+    val submitFocused by submitInteraction.collectIsFocusedAsState()
+    val submitScale by animateFloatAsState(
+        targetValue = if (submitFocused) 1.025f else 1f,
+        label = "loginSubmitScale"
+    )
+
+    val toggleInteraction = remember { MutableInteractionSource() }
+    val toggleFocused by toggleInteraction.collectIsFocusedAsState()
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color(0xFF160A03).copy(alpha = 0.90f),
+        unfocusedContainerColor = Color(0xFF0C0602).copy(alpha = 0.82f),
+        disabledContainerColor = Color(0xFF0C0602).copy(alpha = 0.55f),
+        focusedBorderColor = Color(0xFFFFE57F),
+        unfocusedBorderColor = LoginGoldBronze.copy(alpha = 0.78f),
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        cursorColor = LoginGoldPrimary,
+        focusedLeadingIconColor = LoginGoldHighlight,
+        unfocusedLeadingIconColor = LoginGoldPrimary,
+        focusedTrailingIconColor = LoginGoldHighlight,
+        unfocusedTrailingIconColor = Color(0xFFF2DDA6),
+        focusedPlaceholderColor = Color(0xFFCCB89E),
+        unfocusedPlaceholderColor = Color(0xFFBBA992)
+    )
+
+    Box(
+        modifier = modifier
+            .shadow(22.dp, cardShape, ambientColor = LoginGoldBronze, spotColor = LoginGoldPrimary)
+            .clip(cardShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF2B1707).copy(alpha = 0.90f),
+                        Color(0xFF160B03).copy(alpha = 0.94f),
+                        Color(0xFF0E0602).copy(alpha = 0.96f)
+                    )
+                )
+            )
+            .border(
+                width = 1.8.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        LoginGoldHighlight,
+                        LoginGoldBronze,
+                        Color(0xFFFFF1BF),
+                        LoginGoldBronze,
+                        LoginGoldHighlight
+                    )
+                ),
+                shape = cardShape
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 14.dp else 22.dp)
         ) {
-            Text(
-                text = stringResource(R.string.login_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.login_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = onUsernameChange,
-                    label = { Text(stringResource(R.string.username_label)) },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Person, contentDescription = null)
-                    },
-                    singleLine = true,
-                    enabled = !isLoading,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("login_username_input")
+            // Card Header: User+ icon & Title
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PersonAdd,
+                    contentDescription = null,
+                    tint = LoginGoldPrimary,
+                    modifier = Modifier.size(if (compact) 24.dp else 28.dp)
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = onPasswordChange,
-                    label = { Text(stringResource(R.string.password_label)) },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Lock, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = onTogglePassword,
-                            modifier = Modifier.testTag("login_password_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = stringResource(
-                                    if (showPassword) R.string.hide_password else R.string.show_password
-                                )
-                            )
-                        }
-                    },
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    enabled = !isLoading,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("login_password_input")
+                Text(
+                    text = stringResource(R.string.login_title),
+                    fontSize = if (compact) 20.sp else 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFFFF4D8)
                 )
             }
+
+            Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
+
+            // Subtle glowing horizontal gold divider
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                LoginGoldHighlight.copy(alpha = 0.85f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+
+            Spacer(modifier = Modifier.height(if (compact) 6.dp else 12.dp))
+
+            Text(
+                text = stringResource(R.string.login_desc),
+                fontSize = if (compact) 12.sp else 13.5.sp,
+                lineHeight = if (compact) 16.sp else 19.sp,
+                color = Color(0xFFE7DAC6)
+            )
+
+            Spacer(modifier = Modifier.height(if (compact) 10.dp else 18.dp))
+
+            // Username Field
+            OutlinedTextField(
+                value = username,
+                onValueChange = onUsernameChange,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.username_label),
+                        fontSize = 14.5.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Person, contentDescription = null)
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+                singleLine = true,
+                enabled = !isLoading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_username_input")
+            )
+
+            Spacer(modifier = Modifier.height(if (compact) 8.dp else 14.dp))
+
+            // Password Field
+            OutlinedTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.password_label),
+                        fontSize = 14.5.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Lock, contentDescription = null)
+                },
+                trailingIcon = {
+                    IconButton(
+                        onClick = onTogglePassword,
+                        interactionSource = toggleInteraction,
+                        modifier = Modifier
+                            .then(
+                                if (toggleFocused) {
+                                    Modifier.border(1.5.dp, Color(0xFFFFE57F), RoundedCornerShape(50))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .testTag("login_password_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = stringResource(
+                                if (showPassword) R.string.hide_password else R.string.show_password
+                            )
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                singleLine = true,
+                enabled = !isLoading,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_password_input")
+            )
 
             val errorText = when {
                 localEmptyError -> stringResource(R.string.error_empty_fields)
@@ -379,9 +554,9 @@ private fun ClassicLoginFormCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.errorContainer)
-                            .padding(12.dp),
+                            .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -390,53 +565,92 @@ private fun ClassicLoginFormCard(
                             tint = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = errorText,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 20.dp))
 
-            Button(
-                onClick = onSubmit,
-                enabled = !isLoading,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CrimsonPrimary,
-                    contentColor = Color.White
-                ),
+            // Golden Metallic Submit Button
+            val buttonShape = RoundedCornerShape(12.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("login_submit_button")
+                    .height(if (compact) 46.dp else 54.dp)
+                    .scale(submitScale)
+                    .shadow(
+                        elevation = if (submitFocused) 16.dp else 8.dp,
+                        shape = buttonShape,
+                        ambientColor = LoginGoldPrimary,
+                        spotColor = LoginGoldHighlight
+                    )
+                    .clip(buttonShape)
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            colors = if (submitFocused) {
+                                listOf(Color(0xFFFF8F00), Color(0xFFFFE082), Color(0xFFFF9100))
+                            } else {
+                                listOf(Color(0xFFD28120), Color(0xFFF6C667), Color(0xFFFBE19C), Color(0xFFD58625))
+                            }
+                        )
+                    )
+                    .border(
+                        width = if (submitFocused) 2.5.dp else 1.dp,
+                        color = if (submitFocused) Color(0xFFFFF8D6) else LoginGoldHighlight.copy(alpha = 0.7f),
+                        shape = buttonShape
+                    )
+                    .clickable(
+                        enabled = !isLoading,
+                        interactionSource = submitInteraction,
+                        indication = LocalIndication.current,
+                        onClick = onSubmit
+                    )
+                    .testTag("login_submit_button"),
+                contentAlignment = Alignment.Center
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.connecting),
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF140A02),
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.connecting),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF140A02)
+                        )
+                    }
                 } else {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.login_button),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = Color(0xFF140A02),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.login_button),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF140A02)
+                        )
+                    }
                 }
             }
         }
