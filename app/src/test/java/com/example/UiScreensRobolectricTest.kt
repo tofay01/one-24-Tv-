@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import com.example.data.local.UserSettings
 import com.example.domain.model.AccountDetails
@@ -263,6 +264,8 @@ class UiScreensRobolectricTest {
     @Test
     fun loginScreen_goldenCard_displaysFieldsAndLanguageSwitcher() {
         var lang by mutableStateOf("ar")
+        var submittedUser = ""
+        var submittedPass = ""
 
         composeRule.setContent {
             One24TvTheme {
@@ -272,7 +275,10 @@ class UiScreensRobolectricTest {
                         authState = com.example.ui.viewmodel.AuthUiState.Idle,
                         selectedLanguage = lang,
                         onLanguageChange = { lang = it },
-                        onLoginClick = { _, _, _, _ -> },
+                        onLoginClick = { _, _, u, p ->
+                            submittedUser = u
+                            submittedPass = p
+                        },
                         onLoginSuccess = {},
                         onClearError = {}
                     )
@@ -280,9 +286,14 @@ class UiScreensRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("login_username_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("login_password_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_username_input").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("login_username_input").performTextInput("demoUser")
+        composeRule.onNodeWithTag("login_password_input").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("login_password_input").performTextInput("secret123")
+        composeRule.onNodeWithTag("login_submit_button").assertIsDisplayed().performClick()
+        org.junit.Assert.assertEquals("demoUser", submittedUser)
+        org.junit.Assert.assertEquals("secret123", submittedPass)
+
         composeRule.onNodeWithTag("login_lang_fr").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Connexion").assertIsDisplayed()

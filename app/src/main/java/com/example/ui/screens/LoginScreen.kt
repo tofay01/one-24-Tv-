@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -62,18 +61,28 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,12 +91,14 @@ import com.example.data.remote.NetworkModule
 import com.example.data.repository.LoginErrorReason
 import com.example.domain.model.ServerCredentials
 import com.example.ui.components.GoldenBrandColumn
+import com.example.ui.components.GoldenOne24Medallion
 import com.example.ui.components.GoldenSilkBackdrop
 import com.example.ui.components.LoginBgDeep
 import com.example.ui.components.LoginBgWarm
 import com.example.ui.components.LoginGoldBronze
 import com.example.ui.components.LoginGoldHighlight
 import com.example.ui.components.LoginGoldPrimary
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.viewmodel.AuthUiState
 
 @Composable
@@ -100,12 +111,19 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onClearError: () -> Unit
 ) {
-    var username by rememberSaveable(savedCredentials.username) {
-        mutableStateOf(savedCredentials.username)
+    var username by rememberSaveable { mutableStateOf(savedCredentials.username) }
+    var password by rememberSaveable { mutableStateOf(savedCredentials.password) }
+
+    // Populate saved credentials once if fields are still untouched
+    LaunchedEffect(savedCredentials.username, savedCredentials.password) {
+        if (username.isEmpty() && savedCredentials.username.isNotEmpty()) {
+            username = savedCredentials.username
+        }
+        if (password.isEmpty() && savedCredentials.password.isNotEmpty()) {
+            password = savedCredentials.password
+        }
     }
-    var password by rememberSaveable(savedCredentials.password) {
-        mutableStateOf(savedCredentials.password)
-    }
+
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var localEmptyError by rememberSaveable { mutableStateOf(false) }
 
@@ -177,97 +195,103 @@ fun LoginScreen(
                 .imePadding()
         ) {
             val isWideScreen = maxWidth >= 640.dp
-            val containerHeight = maxHeight
+            // Capture initial screen height class before keyboard shrinks imePadding so the form never swaps branches while typing
+            val isTallPortrait = remember { maxHeight >= 520.dp }
 
             if (isWideScreen) {
-                // Keep brand medallion on left & golden login card on right as in the reference image
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .heightIn(min = containerHeight)
                             .padding(horizontal = 32.dp, vertical = 22.dp),
-                        horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
+                        contentAlignment = Alignment.Center
                     ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
-                            GoldenBrandColumn(
-                                compact = false,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .widthIn(max = 360.dp)
-                            )
-                        }
-                        CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
-                            GoldenLoginFormCard(
-                                username = username,
-                                onUsernameChange = {
-                                    username = it
-                                    localEmptyError = false
-                                    if (authState is AuthUiState.Error) onClearError()
-                                },
-                                password = password,
-                                onPasswordChange = {
-                                    password = it
-                                    localEmptyError = false
-                                    if (authState is AuthUiState.Error) onClearError()
-                                },
-                                showPassword = showPassword,
-                                onTogglePassword = { showPassword = !showPassword },
-                                isLoading = isLoading,
-                                localEmptyError = localEmptyError,
-                                authState = authState,
-                                onSubmit = attemptLogin,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .widthIn(max = 470.dp)
-                            )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                                GoldenBrandColumn(
+                                    compact = false,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .widthIn(max = 360.dp)
+                                )
+                            }
+                            CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                                GoldenLoginFormCard(
+                                    username = username,
+                                    onUsernameChange = {
+                                        username = it
+                                        localEmptyError = false
+                                        if (authState is AuthUiState.Error) onClearError()
+                                    },
+                                    password = password,
+                                    onPasswordChange = {
+                                        password = it
+                                        localEmptyError = false
+                                        if (authState is AuthUiState.Error) onClearError()
+                                    },
+                                    showPassword = showPassword,
+                                    onTogglePassword = { showPassword = !showPassword },
+                                    isLoading = isLoading,
+                                    localEmptyError = localEmptyError,
+                                    authState = authState,
+                                    onSubmit = attemptLogin,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .widthIn(max = 470.dp)
+                                )
+                            }
                         }
                     }
                 }
             } else {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .heightIn(min = containerHeight)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Spacer(modifier = Modifier.height(if (containerHeight < 520.dp) 18.dp else 26.dp))
-                    if (containerHeight >= 500.dp) {
-                        GoldenBrandColumn(compact = true)
-                        Spacer(modifier = Modifier.height(8.dp))
-                    } else {
-                        com.example.ui.components.GoldenOne24Medallion(size = 58.dp)
-                        Spacer(modifier = Modifier.height(6.dp))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Spacer(modifier = Modifier.height(if (isTallPortrait) 26.dp else 18.dp))
+                        if (isTallPortrait) {
+                            GoldenBrandColumn(compact = true)
+                            Spacer(modifier = Modifier.height(10.dp))
+                        } else {
+                            GoldenOne24Medallion(size = 58.dp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                        GoldenLoginFormCard(
+                            compact = true,
+                            username = username,
+                            onUsernameChange = {
+                                username = it
+                                localEmptyError = false
+                                if (authState is AuthUiState.Error) onClearError()
+                            },
+                            password = password,
+                            onPasswordChange = {
+                                password = it
+                                localEmptyError = false
+                                if (authState is AuthUiState.Error) onClearError()
+                            },
+                            showPassword = showPassword,
+                            onTogglePassword = { showPassword = !showPassword },
+                            isLoading = isLoading,
+                            localEmptyError = localEmptyError,
+                            authState = authState,
+                            onSubmit = attemptLogin,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 460.dp)
+                        )
                     }
-                    GoldenLoginFormCard(
-                        compact = true,
-                        username = username,
-                        onUsernameChange = {
-                            username = it
-                            localEmptyError = false
-                            if (authState is AuthUiState.Error) onClearError()
-                        },
-                        password = password,
-                        onPasswordChange = {
-                            password = it
-                            localEmptyError = false
-                            if (authState is AuthUiState.Error) onClearError()
-                        },
-                        showPassword = showPassword,
-                        onTogglePassword = { showPassword = !showPassword },
-                        isLoading = isLoading,
-                        localEmptyError = localEmptyError,
-                        authState = authState,
-                        onSubmit = attemptLogin,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                    )
                 }
             }
 
@@ -354,19 +378,25 @@ private fun GoldenLoginFormCard(
     compact: Boolean = false
 ) {
     val cardShape = RoundedCornerShape(22.dp)
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val usernameFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+
+    val usernameInteraction = remember { MutableInteractionSource() }
+    val passwordInteraction = remember { MutableInteractionSource() }
     val submitInteraction = remember { MutableInteractionSource() }
+    val toggleInteraction = remember { MutableInteractionSource() }
+
     val submitFocused by submitInteraction.collectIsFocusedAsState()
+    val toggleFocused by toggleInteraction.collectIsFocusedAsState()
     val submitScale by animateFloatAsState(
         targetValue = if (submitFocused) 1.025f else 1f,
         label = "loginSubmitScale"
     )
 
-    val toggleInteraction = remember { MutableInteractionSource() }
-    val toggleFocused by toggleInteraction.collectIsFocusedAsState()
-
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color(0xFF160A03).copy(alpha = 0.90f),
-        unfocusedContainerColor = Color(0xFF0C0602).copy(alpha = 0.82f),
+        focusedContainerColor = Color(0xFF1F1005).copy(alpha = 0.94f),
+        unfocusedContainerColor = Color(0xFF0C0602).copy(alpha = 0.84f),
         disabledContainerColor = Color(0xFF0C0602).copy(alpha = 0.55f),
         focusedBorderColor = Color(0xFFFFE57F),
         unfocusedBorderColor = LoginGoldBronze.copy(alpha = 0.78f),
@@ -379,6 +409,14 @@ private fun GoldenLoginFormCard(
         unfocusedTrailingIconColor = Color(0xFFF2DDA6),
         focusedPlaceholderColor = Color(0xFFCCB89E),
         unfocusedPlaceholderColor = Color(0xFFBBA992)
+    )
+
+    val inputTextStyle = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        color = Color.White,
+        fontSize = 15.5.sp,
+        fontWeight = FontWeight.Medium,
+        textDirection = TextDirection.ContentOrLtr
     )
 
     Box(
@@ -413,7 +451,6 @@ private fun GoldenLoginFormCard(
                 .fillMaxWidth()
                 .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 14.dp else 22.dp)
         ) {
-            // Card Header: User+ icon & Title
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -434,7 +471,6 @@ private fun GoldenLoginFormCard(
 
             Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
 
-            // Subtle glowing horizontal gold divider
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -465,6 +501,7 @@ private fun GoldenLoginFormCard(
             OutlinedTextField(
                 value = username,
                 onValueChange = onUsernameChange,
+                textStyle = inputTextStyle,
                 placeholder = {
                     Text(
                         text = stringResource(R.string.username_label),
@@ -476,11 +513,27 @@ private fun GoldenLoginFormCard(
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = fieldColors,
+                interactionSource = usernameInteraction,
                 singleLine = true,
                 enabled = !isLoading,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { passwordFocus.requestFocus() }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(usernameFocus)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown &&
+                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
+                        ) {
+                            keyboardController?.show()
+                        }
+                        false
+                    }
                     .testTag("login_username_input")
             )
 
@@ -490,6 +543,7 @@ private fun GoldenLoginFormCard(
             OutlinedTextField(
                 value = password,
                 onValueChange = onPasswordChange,
+                textStyle = inputTextStyle,
                 placeholder = {
                     Text(
                         text = stringResource(R.string.password_label),
@@ -523,6 +577,7 @@ private fun GoldenLoginFormCard(
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = fieldColors,
+                interactionSource = passwordInteraction,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 singleLine = true,
                 enabled = !isLoading,
@@ -530,9 +585,23 @@ private fun GoldenLoginFormCard(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done
                 ),
-                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        keyboardController?.hide()
+                        onSubmit()
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(passwordFocus)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown &&
+                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
+                        ) {
+                            keyboardController?.show()
+                        }
+                        false
+                    }
                     .testTag("login_password_input")
             )
 

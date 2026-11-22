@@ -134,6 +134,7 @@ import com.example.domain.model.EpgProgram
 import com.example.domain.model.EpisodeItem
 import com.example.domain.model.MediaContentType
 import com.example.ui.components.FormatUtils
+import com.example.ui.components.findActivity
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianCard
@@ -306,7 +307,7 @@ fun PlayerScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
             exoPlayer.release()
-            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -597,7 +598,7 @@ fun PlayerScreen(
                             contentDescription = null,
                             testTag = "player_rotate_button",
                             onClick = {
-                                val act = context as? Activity ?: return@FocusableTopPlayerButton
+                                val act = context.findActivity() ?: return@FocusableTopPlayerButton
                                 val isLand = act.resources.configuration.orientation ==
                                     android.content.res.Configuration.ORIENTATION_LANDSCAPE
                                 act.requestedOrientation = if (isLand) {

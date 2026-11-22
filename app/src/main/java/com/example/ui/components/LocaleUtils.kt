@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,22 +26,38 @@ fun ProvideAppLocale(
     val baseContext = LocalContext.current
     val baseConfiguration = LocalConfiguration.current
 
-    val localizedContext = remember(baseContext, baseConfiguration, normalized) {
+    // Key only on (baseContext, normalized) so IME/keyboard configuration changes
+    // never recreate LocalContext mid-typing across the NavHost.
+    val localizedContext = remember(baseContext, normalized) {
         val locale = Locale.forLanguageTag(normalized)
         Locale.setDefault(locale)
-        val config = Configuration(baseConfiguration).apply {
+        val config = Configuration(baseContext.resources.configuration).apply {
             setLocale(locale)
             setLayoutDirection(locale)
         }
         baseContext.createConfigurationContext(config)
     }
 
+    val localizedConfiguration = remember(baseConfiguration, normalized) {
+        val locale = Locale.forLanguageTag(normalized)
+        Configuration(baseConfiguration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+    }
+
     val layoutDirection = if (normalized == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
 
     CompositionLocalProvider(
         LocalContext provides localizedContext,
-        LocalConfiguration provides localizedContext.resources.configuration,
+        LocalConfiguration provides localizedConfiguration,
         LocalLayoutDirection provides layoutDirection,
         content = content
     )
+}
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
