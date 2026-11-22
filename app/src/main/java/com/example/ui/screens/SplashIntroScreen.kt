@@ -83,10 +83,15 @@ fun SplashIntroScreen(
         logoScale.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
     }
 
-    // Watchdog timer so intro never hangs if device lacks H.264 codec or is in headless mode
+    // Watchdog timer: advance quickly if codec cannot render (e.g. headless), otherwise let full intro finish
     LaunchedEffect(Unit) {
-        delay(3600L)
-        introCompleted = true
+        delay(4000L)
+        if (!videoRendering) {
+            introCompleted = true
+        } else {
+            delay(11_000L)
+            introCompleted = true
+        }
     }
 
     LaunchedEffect(introCompleted, destination) {
@@ -110,7 +115,7 @@ fun SplashIntroScreen(
             ExoPlayer.Builder(context).build().apply {
                 val introUri = Uri.parse("android.resource://${context.packageName}/${R.raw.intro}")
                 setMediaItem(MediaItem.fromUri(introUri))
-                volume = 0f
+                volume = 1f
                 repeatMode = Player.REPEAT_MODE_OFF
                 playWhenReady = true
                 prepare()
@@ -178,7 +183,7 @@ fun SplashIntroScreen(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
