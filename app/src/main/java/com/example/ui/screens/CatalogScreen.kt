@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +64,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +80,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -88,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
@@ -129,7 +135,8 @@ fun CatalogScreen(
     onSearchChange: (String) -> Unit,
     onSortChange: (SortOrder) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
-    onItemClick: (ChannelItem) -> Unit
+    onItemClick: (ChannelItem) -> Unit,
+    onLoadMore: () -> Unit = {}
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -373,8 +380,12 @@ fun CatalogScreen(
                 CatalogContentArea(
                     contentType = contentType,
                     items = uiState.items,
+                    selectedCategoryId = uiState.selectedCategoryId,
+                    sortOrder = uiState.sortOrder,
+                    isLoading = uiState.isLoading,
                     availableWidthDp = contentWidth,
                     compact = isCompactPortrait,
+                    onLoadMore = onLoadMore,
                     onToggleFavorite = onToggleFavorite,
                     onItemClick = onItemClick,
                     modifier = Modifier
@@ -627,12 +638,26 @@ private fun PackageRowItem(
 private fun CatalogContentArea(
     contentType: MediaContentType,
     items: List<ChannelItem>,
+    selectedCategoryId: String,
+    sortOrder: SortOrder,
+    isLoading: Boolean,
     availableWidthDp: Dp,
     compact: Boolean,
+    onLoadMore: () -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onItemClick: (ChannelItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (isLoading && items.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = CatalogNeonBlue)
+        }
+        return
+    }
+
     if (items.isEmpty()) {
         val emptyIcon = when (contentType) {
             MediaContentType.LIVE -> Icons.Filled.LiveTv
@@ -648,16 +673,41 @@ private fun CatalogContentArea(
         return
     }
 
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(selectedCategoryId, sortOrder) {
+        gridState.scrollToItem(0)
+    }
+
+    val shouldLoadMore by remember(items.size) {
+        derivedStateOf {
+            val total = gridState.layoutInfo.totalItemsCount
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && lastVisible >= total - 30
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore, items.size) {
+        if (shouldLoadMore) {
+            onLoadMore()
+        }
+    }
+
     if (contentType == MediaContentType.LIVE) {
         val columns = if (availableWidthDp >= 560.dp) 2 else 1
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(columns),
             contentPadding = PaddingValues(if (compact) 8.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = modifier
         ) {
-            items(items, key = { it.id }) { channel ->
+            items(
+                items = items,
+                key = { it.id },
+                contentType = { "live_card" }
+            ) { channel ->
                 LiveChannelCard(
                     channel = channel,
                     compact = compact,
@@ -674,13 +724,18 @@ private fun CatalogContentArea(
             else -> 2
         }
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(columns),
             contentPadding = PaddingValues(if (compact) 10.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = modifier
         ) {
-            items(items, key = { it.id }) { item ->
+            items(
+                items = items,
+                key = { it.id },
+                contentType = { "poster_card" }
+            ) { item ->
                 MediaPosterCard(
                     item = item,
                     compact = compact,
@@ -742,6 +797,16 @@ private fun LiveChannelCard(
 
         Spacer(modifier = Modifier.width(8.dp))
 
+        val context = LocalContext.current
+        val iconModel = remember(channel.icon, context) {
+            if (channel.icon.isBlank()) null
+            else ImageRequest.Builder(context)
+                .data(channel.icon)
+                .size(96, 96)
+                .crossfade(false)
+                .build()
+        }
+
         Box(
             modifier = Modifier
                 .size(if (compact) 38.dp else 44.dp)
@@ -749,9 +814,9 @@ private fun LiveChannelCard(
                 .background(Color.White.copy(alpha = 0.90f)),
             contentAlignment = Alignment.Center
         ) {
-            if (channel.icon.isNotBlank()) {
+            if (iconModel != null) {
                 AsyncImage(
-                    model = channel.icon,
+                    model = iconModel,
                     contentDescription = channel.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -821,10 +886,19 @@ private fun MediaPosterCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(targetValue = if (isFocused) 1.07f else 1f, label = "poster_focus_scale")
     val cardShape = RoundedCornerShape(10.dp)
+    val posterModel = remember(item.icon, context) {
+        if (item.icon.isBlank()) null
+        else ImageRequest.Builder(context)
+            .data(item.icon)
+            .size(260, 380)
+            .crossfade(false)
+            .build()
+    }
 
     Column(
         modifier = Modifier
@@ -863,9 +937,9 @@ private fun MediaPosterCard(
                 .aspectRatio(0.68f)
                 .background(ObsidianSurfaceElevated)
         ) {
-            if (item.icon.isNotBlank()) {
+            if (posterModel != null) {
                 AsyncImage(
-                    model = item.icon,
+                    model = posterModel,
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

@@ -26,7 +26,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.UnknownHostException
 
@@ -184,28 +186,60 @@ class IptvRepository(
         val seriesCatsDef = async { fetchSafe(url, baseParams + ("action" to "get_series_categories")) }
         val seriesListDef = async { fetchSafe(url, baseParams + ("action" to "get_series")) }
 
-        liveCatsDef.await()?.let { catsJson ->
-            val streamsJson = liveStreamsDef.await() ?: "[]"
-            saveParsedType(sKey, MediaContentType.LIVE, catsJson, streamsJson)
-        } ?: liveStreamsDef.await()?.let { streamsJson ->
-            saveParsedType(sKey, MediaContentType.LIVE, "[]", streamsJson)
+        val liveJob = launch {
+            val catsJson = liveCatsDef.await()
+            val streamsJson = liveStreamsDef.await()
+            if (catsJson != null || streamsJson != null) {
+                saveParsedType(sKey, MediaContentType.LIVE, catsJson ?: "[]", streamsJson ?: "[]")
+            }
+        }
+        val vodJob = launch {
+            val catsJson = vodCatsDef.await()
+            val streamsJson = vodStreamsDef.await()
+            if (catsJson != null || streamsJson != null) {
+                saveParsedType(sKey, MediaContentType.VOD, catsJson ?: "[]", streamsJson ?: "[]")
+            }
+        }
+        val seriesJob = launch {
+            val catsJson = seriesCatsDef.await()
+            val seriesJson = seriesListDef.await()
+            if (catsJson != null || seriesJson != null) {
+                saveParsedType(sKey, MediaContentType.SERIES, catsJson ?: "[]", seriesJson ?: "[]")
+            }
         }
 
-        vodCatsDef.await()?.let { catsJson ->
-            val streamsJson = vodStreamsDef.await() ?: "[]"
-            saveParsedType(sKey, MediaContentType.VOD, catsJson, streamsJson)
-        } ?: vodStreamsDef.await()?.let { streamsJson ->
-            saveParsedType(sKey, MediaContentType.VOD, "[]", streamsJson)
-        }
-
-        seriesCatsDef.await()?.let { catsJson ->
-            val seriesJson = seriesListDef.await() ?: "[]"
-            saveParsedType(sKey, MediaContentType.SERIES, catsJson, seriesJson)
-        } ?: seriesListDef.await()?.let { seriesJson ->
-            saveParsedType(sKey, MediaContentType.SERIES, "[]", seriesJson)
-        }
+        liveJob.join()
+        vodJob.join()
+        seriesJob.join()
 
         prefs.setLastContentUpdate(System.currentTimeMillis())
+    }
+
+    suspend fun ensureContentTypeSyncedIfEmpty(type: MediaContentType) = withContext(Dispatchers.IO) {
+        val current = prefs.settingsFlow.first()
+        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withContext
+        val sKey = serverKeyFor(current.credentials)
+        if (dao.getChannelCount(sKey, type.name) > 0) return@withContext
+
+        val url = NetworkModule.buildPlayerApiUrl(current.credentials.hostUrl)
+        val baseParams = mapOf(
+            "username" to current.credentials.username,
+            "password" to current.credentials.password
+        )
+        val (catsAction, itemsAction) = when (type) {
+            MediaContentType.LIVE -> "get_live_categories" to "get_live_streams"
+            MediaContentType.VOD -> "get_vod_categories" to "get_vod_streams"
+            MediaContentType.SERIES -> "get_series_categories" to "get_series"
+        }
+        coroutineScope {
+            val catsDef = async { fetchSafe(url, baseParams + ("action" to catsAction)) }
+            val itemsDef = async { fetchSafe(url, baseParams + ("action" to itemsAction)) }
+            val catsJson = catsDef.await()
+            val itemsJson = itemsDef.await()
+            if (catsJson != null || itemsJson != null) {
+                saveParsedType(sKey, type, catsJson ?: "[]", itemsJson ?: "[]")
+            }
+        }
     }
 
     private suspend fun fetchSafe(url: String, params: Map<String, String>): String? {
@@ -277,9 +311,72 @@ class IptvRepository(
         }
     }
 
-    fun observeChannels(serverKey: String, type: MediaContentType): Flow<List<ChannelItem>> {
+    fun observeChannels(serverKey: String, type: MediaContentType): Flow<List<ChannelItem>> =
+        combineChannelFlow(dao.observeChannels(serverKey, type.name), serverKey, type)
+
+    fun observeChannelsByCategory(
+        serverKey: String,
+        type: MediaContentType,
+        categoryId: String
+    ): Flow<List<ChannelItem>> =
+        combineChannelFlow(dao.observeChannelsByCategory(serverKey, type.name, categoryId), serverKey, type)
+
+    fun observeRecentChannels(serverKey: String, type: MediaContentType): Flow<List<ChannelItem>> =
+        combineChannelFlow(dao.observeRecentChannels(serverKey, type.name), serverKey, type)
+
+    fun observeChannelsLimited(serverKey: String, type: MediaContentType, limit: Int): Flow<List<ChannelItem>> =
+        combineChannelFlow(dao.observeChannelsLimited(serverKey, type.name, limit), serverKey, type)
+
+    fun searchChannelsByName(serverKey: String, type: MediaContentType, query: String): Flow<List<ChannelItem>> =
+        combineChannelFlow(dao.searchChannelsByName(serverKey, type.name, query), serverKey, type)
+
+    fun observeFavoriteItemsByType(serverKey: String, type: MediaContentType): Flow<List<ChannelItem>> {
+        return dao.observeFavoritesByType(serverKey, type.name).map { favs ->
+            favs.map { fav ->
+                ChannelItem(
+                    id = fav.itemId,
+                    name = fav.name,
+                    icon = fav.icon,
+                    categoryId = fav.categoryId,
+                    directSource = fav.directSource,
+                    containerExtension = fav.containerExtension,
+                    rating = fav.rating,
+                    type = type,
+                    isFavorite = true
+                )
+            }
+        }.flowOn(Dispatchers.Default)
+    }
+
+    fun observePreferredLiveChannel(serverKey: String, preferredId: String): Flow<ChannelItem?> {
+        return dao.observePreferredChannel(serverKey, MediaContentType.LIVE.name, preferredId).map { entity ->
+            entity?.let {
+                ChannelItem(
+                    id = it.itemId,
+                    name = it.name,
+                    icon = it.icon,
+                    categoryId = it.categoryId,
+                    streamNumber = it.streamNumber,
+                    directSource = it.directSource,
+                    containerExtension = it.containerExtension,
+                    rating = it.rating,
+                    epgChannelId = it.epgChannelId,
+                    hasArchive = it.hasArchive,
+                    addedTimestamp = it.addedTimestamp,
+                    type = MediaContentType.LIVE,
+                    isFavorite = false
+                )
+            }
+        }
+    }
+
+    private fun combineChannelFlow(
+        source: Flow<List<CachedChannelEntity>>,
+        serverKey: String,
+        type: MediaContentType
+    ): Flow<List<ChannelItem>> {
         return combine(
-            dao.observeChannels(serverKey, type.name),
+            source,
             dao.observeFavoritesByType(serverKey, type.name)
         ) { channels, favs ->
             val favIds = favs.mapTo(HashSet()) { it.itemId }
@@ -300,7 +397,7 @@ class IptvRepository(
                     isFavorite = favIds.contains(entity.itemId)
                 )
             }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     fun observeChannelCount(serverKey: String, type: MediaContentType): Flow<Int> =

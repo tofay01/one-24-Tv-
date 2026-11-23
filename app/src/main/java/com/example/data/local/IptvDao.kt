@@ -16,8 +16,41 @@ interface IptvDao {
     @Query("SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type ORDER BY streamNumber ASC")
     fun observeChannels(serverKey: String, type: String): Flow<List<CachedChannelEntity>>
 
+    @Query(
+        "SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type " +
+            "ORDER BY CASE WHEN itemId = :preferredId THEN 0 ELSE 1 END, streamNumber ASC LIMIT 1"
+    )
+    fun observePreferredChannel(serverKey: String, type: String, preferredId: String): Flow<CachedChannelEntity?>
+
+    @Query(
+        "SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type AND categoryId = :categoryId " +
+            "ORDER BY streamNumber ASC"
+    )
+    fun observeChannelsByCategory(serverKey: String, type: String, categoryId: String): Flow<List<CachedChannelEntity>>
+
+    @Query(
+        "SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type " +
+            "ORDER BY addedTimestamp DESC LIMIT 120"
+    )
+    fun observeRecentChannels(serverKey: String, type: String): Flow<List<CachedChannelEntity>>
+
+    @Query(
+        "SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type " +
+            "ORDER BY streamNumber ASC LIMIT :limit"
+    )
+    fun observeChannelsLimited(serverKey: String, type: String, limit: Int): Flow<List<CachedChannelEntity>>
+
+    @Query(
+        "SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type " +
+            "AND name LIKE '%' || :query || '%' ORDER BY streamNumber ASC LIMIT 300"
+    )
+    fun searchChannelsByName(serverKey: String, type: String, query: String): Flow<List<CachedChannelEntity>>
+
     @Query("SELECT COUNT(*) FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type")
     fun observeChannelCount(serverKey: String, type: String): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type")
+    suspend fun getChannelCount(serverKey: String, type: String): Int
 
     @Query("SELECT COUNT(*) FROM cached_categories WHERE serverKey = :serverKey AND contentType = :type")
     fun observeCategoryCount(serverKey: String, type: String): Flow<Int>

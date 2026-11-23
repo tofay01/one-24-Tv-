@@ -9,20 +9,23 @@ import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.SortOrder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 const val CATEGORY_ALL = "__ALL__"
 const val CATEGORY_FAVORITES = "__FAVORITES__"
 const val CATEGORY_RECENT = "__RECENT__"
+private const val INITIAL_ALL_PAGE_SIZE = 300
+private const val PAGE_INCREMENT = 500
 
 data class CatalogUiState(
     val categories: List<CategoryItem> = emptyList(),
@@ -30,6 +33,7 @@ data class CatalogUiState(
     val searchQuery: String = "",
     val sortOrder: SortOrder = SortOrder.DEFAULT,
     val items: List<ChannelItem> = emptyList(),
+    val isLoading: Boolean = false,
     val parentalEnabled: Boolean = false,
     val parentalPin: String = "0000",
     val unlockedCategoryIds: Set<String> = emptySet(),
@@ -47,6 +51,8 @@ class CatalogViewModel(
     private val sortOrder = MutableStateFlow(SortOrder.DEFAULT)
     private val unlockedCategoryIds = MutableStateFlow<Set<String>>(emptySet())
     private val pendingUnlockCategory = MutableStateFlow<CategoryItem?>(null)
+    private val allPageLimit = MutableStateFlow(INITIAL_ALL_PAGE_SIZE)
+    private val isSyncingMissing = MutableStateFlow(false)
 
     private val settings: StateFlow<UserSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
@@ -56,9 +62,33 @@ class CatalogViewModel(
         else repository.observeCategories(repository.serverKeyFor(s.credentials), contentType)
     }
 
-    private val channelsFlow = settings.flatMapLatest { s ->
-        if (!s.isLoggedIn) flowOf(emptyList())
-        else repository.observeChannels(repository.serverKeyFor(s.credentials), contentType)
+    // Indexed SQLite query scoped strictly to the active category/search so switching sections takes <3ms
+    private val scopedItemsFlow = combine(
+        settings,
+        selectedCategoryId,
+        searchQuery,
+        allPageLimit
+    ) { s, catId, query, limit ->
+        QuerySpec(s, catId, query.trim(), limit)
+    }.flatMapLatest { spec ->
+        val s = spec.settings
+        if (!s.isLoggedIn) {
+            flowOf(emptyList())
+        } else {
+            val sKey = repository.serverKeyFor(s.credentials)
+            when (spec.categoryId) {
+                CATEGORY_FAVORITES -> repository.observeFavoriteItemsByType(sKey, contentType)
+                CATEGORY_RECENT -> repository.observeRecentChannels(sKey, contentType)
+                CATEGORY_ALL -> {
+                    if (spec.query.isNotEmpty()) {
+                        repository.searchChannelsByName(sKey, contentType, spec.query)
+                    } else {
+                        repository.observeChannelsLimited(sKey, contentType, spec.limit)
+                    }
+                }
+                else -> repository.observeChannelsByCategory(sKey, contentType, spec.categoryId)
+            }
+        }
     }
 
     private val filterControlsFlow = combine(
@@ -73,10 +103,11 @@ class CatalogViewModel(
 
     val uiState: StateFlow<CatalogUiState> = combine(
         categoriesFlow,
-        channelsFlow,
+        scopedItemsFlow,
         settings,
-        filterControlsFlow
-    ) { cats, allItems, userSettings, filters ->
+        filterControlsFlow,
+        isSyncingMissing
+    ) { cats, scopedItems, userSettings, filters, syncing ->
         val selectedCatObj = cats.firstOrNull { it.categoryId == filters.selectedCategoryId }
         val isBlockedByParental = userSettings.parentalEnabled &&
             selectedCatObj?.isLocked == true &&
@@ -92,21 +123,17 @@ class CatalogViewModel(
                 emptySet()
             }
 
-            val byCategory = when (filters.selectedCategoryId) {
-                CATEGORY_ALL -> allItems.filter { !lockedCatSet.contains(it.categoryId) }
-                CATEGORY_FAVORITES -> allItems.filter { it.isFavorite && !lockedCatSet.contains(it.categoryId) }
-                CATEGORY_RECENT -> allItems
-                    .filter { !lockedCatSet.contains(it.categoryId) }
-                    .sortedByDescending { it.addedTimestamp }
-                    .take(120)
-                else -> allItems.filter { it.categoryId == filters.selectedCategoryId }
+            val unlockedOnly = if (lockedCatSet.isEmpty()) {
+                scopedItems
+            } else {
+                scopedItems.filter { !lockedCatSet.contains(it.categoryId) }
             }
 
-            val bySearch = if (filters.searchQuery.isBlank()) {
-                byCategory
+            val bySearch = if (filters.searchQuery.isBlank() || filters.selectedCategoryId == CATEGORY_ALL) {
+                unlockedOnly
             } else {
                 val q = filters.searchQuery.trim()
-                byCategory.filter { it.name.contains(q, ignoreCase = true) }
+                unlockedOnly.filter { it.name.contains(q, ignoreCase = true) }
             }
 
             when (filters.sortOrder) {
@@ -123,12 +150,26 @@ class CatalogViewModel(
             searchQuery = filters.searchQuery,
             sortOrder = filters.sortOrder,
             items = filtered,
+            isLoading = syncing && filtered.isEmpty(),
             parentalEnabled = userSettings.parentalEnabled,
             parentalPin = userSettings.parentalPin,
             unlockedCategoryIds = filters.unlockedCategoryIds,
             pendingUnlockCategory = filters.pendingUnlockCategory
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CatalogUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CatalogUiState())
+
+    init {
+        viewModelScope.launch {
+            isSyncingMissing.value = true
+            try {
+                repository.ensureContentTypeSyncedIfEmpty(contentType)
+            } finally {
+                isSyncingMissing.value = false
+            }
+        }
+    }
 
     fun selectCategory(categoryId: String, categoryObj: CategoryItem? = null) {
         val state = uiState.value
@@ -140,6 +181,12 @@ class CatalogViewModel(
             pendingUnlockCategory.value = categoryObj
         } else {
             selectedCategoryId.value = categoryId
+        }
+    }
+
+    fun loadMoreItems() {
+        if (selectedCategoryId.value == CATEGORY_ALL && searchQuery.value.isBlank()) {
+            allPageLimit.value = (allPageLimit.value + PAGE_INCREMENT).coerceAtMost(20_000)
         }
     }
 
@@ -181,6 +228,13 @@ class CatalogViewModel(
             repository.toggleCategoryLock(sKey, category)
         }
     }
+
+    private data class QuerySpec(
+        val settings: UserSettings,
+        val categoryId: String,
+        val query: String,
+        val limit: Int
+    )
 
     private data class FilterParams(
         val selectedCategoryId: String,

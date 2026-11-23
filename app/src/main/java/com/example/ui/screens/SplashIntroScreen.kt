@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
 import android.net.Uri
+import android.view.TextureView
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,13 +51,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.ui.components.One24BrandMark
 import com.example.ui.theme.CrimsonPrimary
@@ -71,9 +77,13 @@ fun SplashIntroScreen(
     onNavigateToDashboard: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var introCompleted by remember { mutableStateOf(false) }
     var videoRendering by remember { mutableStateOf(false) }
     var navigated by remember { mutableStateOf(false) }
+    var videoWidth by remember { mutableIntStateOf(1920) }
+    var videoHeight by remember { mutableIntStateOf(1080) }
+    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
 
     val logoScale = remember { Animatable(0.88f) }
     val logoAlpha = remember { Animatable(0f) }
@@ -89,7 +99,7 @@ fun SplashIntroScreen(
         if (!videoRendering) {
             introCompleted = true
         } else {
-            delay(11_000L)
+            delay(10_500L)
             introCompleted = true
         }
     }
@@ -112,24 +122,34 @@ fun SplashIntroScreen(
 
     val exoPlayer = remember(context) {
         runCatching {
-            ExoPlayer.Builder(context).build().apply {
+            ExoPlayer.Builder(context.applicationContext).build().apply {
                 val introUri = Uri.parse("android.resource://${context.packageName}/${R.raw.intro}")
                 setMediaItem(MediaItem.fromUri(introUri))
                 volume = 1f
                 repeatMode = Player.REPEAT_MODE_OFF
-                playWhenReady = true
-                prepare()
+                // Never start decoding/playing before TextureView's SurfaceTexture is attached
+                playWhenReady = false
             }
         }.getOrNull()
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(exoPlayer, lifecycleOwner) {
         if (exoPlayer == null) {
             onDispose { }
         } else {
             val listener = object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     videoRendering = true
+                }
+
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    if (videoSize.width > 0 && videoSize.height > 0) {
+                        videoWidth = videoSize.width
+                        videoHeight = videoSize.height
+                        textureViewRef?.let { tv ->
+                            applyFitVideoTransform(tv, videoSize.width, videoSize.height)
+                        }
+                    }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -140,12 +160,33 @@ fun SplashIntroScreen(
 
                 override fun onPlayerError(error: PlaybackException) {
                     videoRendering = false
+                    introCompleted = true
+                }
+            }
+            val lifecycleObserver = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                        exoPlayer.pause()
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (!introCompleted && textureViewRef?.isAvailable == true) {
+                            exoPlayer.playWhenReady = true
+                        }
+                    }
+                    else -> Unit
                 }
             }
             exoPlayer.addListener(listener)
+            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
             onDispose {
+                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
                 exoPlayer.removeListener(listener)
-                exoPlayer.release()
+                runCatching {
+                    exoPlayer.stop()
+                    textureViewRef?.let { exoPlayer.clearVideoTextureView(it) }
+                    exoPlayer.clearVideoSurface()
+                    exoPlayer.release()
+                }
             }
         }
     }
@@ -163,7 +204,7 @@ fun SplashIntroScreen(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(0.5f)
+                .alpha(if (videoRendering) 0f else 0.5f)
         )
         Box(
             modifier = Modifier
@@ -171,8 +212,8 @@ fun SplashIntroScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ObsidianBackground.copy(alpha = 0.5f),
-                            ObsidianBackground.copy(alpha = 0.85f)
+                            ObsidianBackground.copy(alpha = if (videoRendering) 0f else 0.5f),
+                            ObsidianBackground.copy(alpha = if (videoRendering) 0f else 0.85f)
                         )
                     )
                 )
@@ -181,18 +222,58 @@ fun SplashIntroScreen(
         if (exoPlayer != null) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
+                    TextureView(ctx).apply {
+                        isOpaque = false
                         isFocusable = false
                         isFocusableInTouchMode = false
-                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
-                        player = exoPlayer
+                        textureViewRef = this
+
+                        val startPlaybackOnSurface = { tv: TextureView ->
+                            exoPlayer.setVideoTextureView(tv)
+                            applyFitVideoTransform(tv, videoWidth, videoHeight)
+                            if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                                exoPlayer.prepare()
+                            }
+                            exoPlayer.playWhenReady = true
+                        }
+
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(
+                                surface: SurfaceTexture,
+                                width: Int,
+                                height: Int
+                            ) {
+                                startPlaybackOnSurface(this@apply)
+                            }
+
+                            override fun onSurfaceTextureSizeChanged(
+                                surface: SurfaceTexture,
+                                width: Int,
+                                height: Int
+                            ) {
+                                applyFitVideoTransform(this@apply, videoWidth, videoHeight)
+                            }
+
+                            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                                runCatching { exoPlayer.clearVideoTextureView(this@apply) }
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                        }
+
+                        if (isAvailable) {
+                            startPlaybackOnSurface(this)
+                        }
                     }
+                },
+                update = { tv ->
+                    textureViewRef = tv
+                    applyFitVideoTransform(tv, videoWidth, videoHeight)
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -258,4 +339,31 @@ fun SplashIntroScreen(
             )
         }
     }
+}
+
+private fun applyFitVideoTransform(
+    textureView: TextureView,
+    videoWidth: Int,
+    videoHeight: Int
+) {
+    val viewWidth = textureView.width.toFloat()
+    val viewHeight = textureView.height.toFloat()
+    if (viewWidth <= 0f || viewHeight <= 0f || videoWidth <= 0 || videoHeight <= 0) return
+
+    val videoAspect = videoWidth.toFloat() / videoHeight.toFloat()
+    val viewAspect = viewWidth / viewHeight
+
+    val scaleX: Float
+    val scaleY: Float
+    if (videoAspect > viewAspect) {
+        scaleX = 1f
+        scaleY = (viewWidth / videoAspect) / viewHeight
+    } else {
+        scaleX = (viewHeight * videoAspect) / viewWidth
+        scaleY = 1f
+    }
+
+    val matrix = Matrix()
+    matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+    textureView.setTransform(matrix)
 }

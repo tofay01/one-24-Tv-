@@ -23,6 +23,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import coil.Coil
 import com.example.di.AppContainer
 import com.example.domain.model.MediaContentType
 import com.example.ui.navigation.AccountRoute
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
         )
         val container = AppContainer.get(applicationContext)
+        Coil.setImageLoader(container.imageLoader)
         setContent {
             One24TvTheme {
                 Surface(
@@ -238,6 +240,7 @@ private fun One24TvApp(container: AppContainer) {
                 onSearchChange = { catalogVm.updateSearchQuery(it) },
                 onSortChange = { catalogVm.updateSortOrder(it) },
                 onToggleFavorite = { catalogVm.toggleFavorite(it) },
+                onLoadMore = { catalogVm.loadMoreItems() },
                 onItemClick = { item ->
                     when (item.type) {
                         MediaContentType.LIVE -> {
