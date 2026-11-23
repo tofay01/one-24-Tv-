@@ -267,12 +267,12 @@ fun GoldenOne24Medallion(
                     }
                     Spacer(modifier = Modifier.width((2f * scale).dp))
                     Text(
-                        text = "Ne",
+                        text = "NE",
                         style = TextStyle(
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Black,
-                            fontSize = (42f * scale).sp,
-                            letterSpacing = (-1.5f * scale).sp,
+                            fontSize = (40f * scale).sp,
+                            letterSpacing = (-1.2f * scale).sp,
                             brush = Brush.verticalGradient(
                                 listOf(Color(0xFFFFFAF0), LoginGoldHighlight, LoginGoldPrimary)
                             )
@@ -335,20 +335,29 @@ fun GoldenBrandColumn(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "oNe",
+                    text = "ONE",
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Black,
                     fontSize = if (compact) 20.sp else 28.sp,
                     color = Color.White,
-                    letterSpacing = (-0.8).sp
+                    letterSpacing = 0.5.sp
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "24",
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = if (compact) 20.sp else 28.sp,
                     color = LoginGoldPrimary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "TV",
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = if (compact) 20.sp else 28.sp,
+                    color = Color.White,
+                    letterSpacing = 0.5.sp
                 )
             }
         }

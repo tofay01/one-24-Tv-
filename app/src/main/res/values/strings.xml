@@ -25,9 +25,9 @@
 
     <!-- Dashboard -->
     <string name="section_live_tv">التلفزيون المباشر</string>
-    <string name="tile_live_tv">التلفزيون</string>
-    <string name="section_movies">مكتبة الأفلام</string>
-    <string name="section_series">مكتبة المسلسلات</string>
+    <string name="tile_live_tv">البث المباشر</string>
+    <string name="section_movies">الأفلام والسينما</string>
+    <string name="section_series">المسلسلات والدراما</string>
     <string name="section_epg">دليل البرامج</string>
     <string name="section_favorites">المفضلة</string>
     <string name="section_continue_watching">متابعة المشاهدة</string>
@@ -105,6 +105,7 @@
     <string name="unlimited_label">غير محدود</string>
 
     <string name="setting_language">لغة التطبيق</string>
+    <string name="lang_system">لغة النظام</string>
     <string name="lang_ar">العربية</string>
     <string name="lang_fr">Français</string>
     <string name="lang_en">English</string>

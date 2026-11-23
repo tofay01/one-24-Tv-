@@ -116,6 +116,7 @@ import com.example.ui.components.LoginBgWarm
 import com.example.ui.components.LoginGoldBronze
 import com.example.ui.components.LoginGoldHighlight
 import com.example.ui.components.LoginGoldPrimary
+import com.example.ui.components.resolveAppLanguageCode
 import com.example.ui.viewmodel.AuthUiState
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -123,7 +124,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun LoginScreen(
     savedCredentials: ServerCredentials,
     authState: AuthUiState,
-    selectedLanguage: String = "ar",
+    selectedLanguage: String = "system",
     onLanguageChange: (String) -> Unit = {},
     onLoginClick: (profileName: String, hostUrl: String, username: String, password: String) -> Unit,
     onLoginSuccess: () -> Unit,
@@ -339,12 +340,13 @@ fun LoginScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val effectiveLanguage = resolveAppLanguageCode(selectedLanguage, configuration)
                         listOf(
                             "ar" to "العربية",
                             "fr" to "FR",
                             "en" to "EN"
                         ).forEach { (code, label) ->
-                            val isSelected = selectedLanguage.equals(code, ignoreCase = true)
+                            val isSelected = effectiveLanguage.equals(code, ignoreCase = true)
                             val interaction = remember { MutableInteractionSource() }
                             val focused by interaction.collectIsFocusedAsState()
                             Box(

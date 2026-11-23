@@ -68,6 +68,11 @@ class UiScreensRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("dashboard_brand_title").assertIsDisplayed()
+        composeRule.onNodeWithText("ONE 24 TV").assertIsDisplayed()
+        composeRule.onNodeWithText("demoUser").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard_prev_tile_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard_next_tile_button").assertIsDisplayed()
         composeRule.onNodeWithTag("card_live_tv").assertIsDisplayed()
         composeRule.onNodeWithTag("card_movies").assertIsDisplayed()
         composeRule.onNodeWithTag("card_series").assertIsDisplayed()
@@ -266,6 +271,7 @@ class UiScreensRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("lang_chip_system").assertIsDisplayed()
         composeRule.onNodeWithTag("lang_chip_ar").assertIsDisplayed()
         composeRule.onNodeWithTag("lang_chip_fr").assertIsDisplayed()
         composeRule.onNodeWithTag("lang_chip_en").assertIsDisplayed()
@@ -278,6 +284,22 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("lang_chip_en").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun systemLocaleResolution_followsDeviceSystemConfiguration() {
+        val frConfig = android.content.res.Configuration().apply {
+            setLocale(java.util.Locale.FRENCH)
+        }
+        val arConfig = android.content.res.Configuration().apply {
+            setLocale(java.util.Locale("ar"))
+        }
+        val enConfig = android.content.res.Configuration().apply {
+            setLocale(java.util.Locale.ENGLISH)
+        }
+        org.junit.Assert.assertEquals("fr", com.example.ui.components.resolveAppLanguageCode("system", frConfig))
+        org.junit.Assert.assertEquals("ar", com.example.ui.components.resolveAppLanguageCode("system", arConfig))
+        org.junit.Assert.assertEquals("en", com.example.ui.components.resolveAppLanguageCode("system", enConfig))
     }
 
     @Test

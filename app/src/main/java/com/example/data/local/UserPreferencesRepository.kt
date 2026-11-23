@@ -29,7 +29,7 @@ data class UserSettings(
     val lastChannelName: String = "",
     val lastChannelIcon: String = "",
     val lastContentUpdateMs: Long = 0L,
-    val appLanguage: String = "ar"
+    val appLanguage: String = "system"
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -96,7 +96,7 @@ class UserPreferencesRepository(private val context: Context) {
             lastChannelName = prefs[Keys.LAST_CHANNEL_NAME] ?: "",
             lastChannelIcon = prefs[Keys.LAST_CHANNEL_ICON] ?: "",
             lastContentUpdateMs = prefs[Keys.LAST_UPDATE_MS] ?: 0L,
-            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "ar"
+            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system"
         )
     }
 

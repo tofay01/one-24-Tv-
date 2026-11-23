@@ -25,9 +25,9 @@
 
     <!-- Dashboard -->
     <string name="section_live_tv">TV en direct</string>
-    <string name="tile_live_tv">TV Direct</string>
-    <string name="section_movies">Films</string>
-    <string name="section_series">Séries</string>
+    <string name="tile_live_tv">TV en direct</string>
+    <string name="section_movies">Films &amp; Cinéma</string>
+    <string name="section_series">Séries &amp; Drames</string>
     <string name="section_epg">Guide TV</string>
     <string name="section_favorites">Favoris</string>
     <string name="section_continue_watching">Continuer</string>
@@ -105,6 +105,7 @@
     <string name="unlimited_label">Illimité</string>
 
     <string name="setting_language">Langue de l\'application</string>
+    <string name="lang_system">Langue du système</string>
     <string name="lang_ar">العربية</string>
     <string name="lang_fr">Français</string>
     <string name="lang_en">English</string>

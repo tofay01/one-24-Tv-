@@ -23,20 +23,35 @@ private class LocalizedContextWrapper(
     override fun getAssets(): AssetManager = localizedResources.assets
 }
 
+fun resolveAppLanguageCode(
+    languageCode: String,
+    configuration: Configuration? = null
+): String {
+    val cleaned = languageCode.trim().lowercase(Locale.ROOT)
+    val rawLang = if (cleaned.isEmpty() || cleaned == "system") {
+        val cfgLocale = configuration?.locales?.takeIf { !it.isEmpty }?.get(0)
+        val sysLocale = Resources.getSystem().configuration.locales.takeIf { !it.isEmpty }?.get(0)
+        (cfgLocale ?: sysLocale ?: Locale.getDefault()).language.lowercase(Locale.ROOT)
+    } else {
+        cleaned
+    }
+    return when {
+        rawLang.startsWith("ar") -> "ar"
+        rawLang.startsWith("fr") -> "fr"
+        else -> "en"
+    }
+}
+
 @Composable
 fun ProvideAppLocale(
     languageCode: String,
     content: @Composable () -> Unit
 ) {
-    val normalized = when (languageCode.lowercase(Locale.ROOT)) {
-        "fr" -> "fr"
-        "en" -> "en"
-        else -> "ar"
-    }
     val baseContext = LocalContext.current
     val baseConfiguration = LocalConfiguration.current
+    val normalized = resolveAppLanguageCode(languageCode, baseConfiguration)
 
-    // Key only on (baseContext, normalized) and wrap baseContext instead of replacing it
+    // Key on (baseContext, normalized) and wrap baseContext instead of replacing it
     // with a detached ContextImpl so Activity/Window/IME tokens stay intact.
     val localizedContext = remember(baseContext, normalized) {
         val locale = Locale.forLanguageTag(normalized)

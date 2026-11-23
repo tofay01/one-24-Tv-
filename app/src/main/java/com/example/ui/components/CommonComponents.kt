@@ -80,9 +80,9 @@ fun One24BrandMark(
         Spacer(modifier = Modifier.width(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "oNe ",
+                text = "ONE ",
                 fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Black,
                 style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                 color = Color.White
             )
@@ -92,6 +92,13 @@ fun One24BrandMark(
                 fontWeight = FontWeight.ExtraBold,
                 style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                 color = CrimsonPrimary
+            )
+            Text(
+                text = " TV",
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Black,
+                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                color = Color.White
             )
         }
     }
