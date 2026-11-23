@@ -190,6 +190,7 @@ class UiScreensRobolectricTest {
             )
         )
 
+        var switchedChannelId: String? = null
         composeRule.setContent {
             One24TvTheme {
                 PlayerScreen(
@@ -201,7 +202,7 @@ class UiScreensRobolectricTest {
                     resumePromptPositionMs = null,
                     nextEpisode = null,
                     onBack = {},
-                    onSwitchChannel = {},
+                    onSwitchChannel = { switchedChannelId = it.id },
                     onPlayNextEpisode = {},
                     onDismissResumePrompt = {},
                     onSaveProgress = { _, _ -> }
@@ -209,16 +210,34 @@ class UiScreensRobolectricTest {
             }
         }
 
+        // 1. Tap fullscreen -> shows channels only
         composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
         composeRule.onNodeWithTag("player_root").performClick()
         composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("player_channel_row_101").assertIsDisplayed()
 
+        // 2. Press Left on remote -> expands packages alongside channels
         composeRule.onNodeWithTag("player_root").performKeyInput {
             pressKey(Key.DirectionLeft)
         }
         composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("player_package_row_cat_bein").assertIsDisplayed()
+
+        // 3. Selecting a channel switches stream AND hides BOTH channels & packages overlays
+        composeRule.onNodeWithTag("player_channel_row_101").performClick()
+        org.junit.Assert.assertEquals("101", switchedChannelId)
+        composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("player_packages_overlay").assertDoesNotExist()
+
+        // 4. Tapping fullscreen while playing re-opens channels; Left re-opens packages
+        composeRule.onNodeWithTag("player_root").performClick()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_packages_overlay").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
     }
 
     @Test

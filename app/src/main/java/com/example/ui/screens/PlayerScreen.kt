@@ -1,26 +1,23 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -79,7 +76,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +99,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -144,7 +139,6 @@ import com.example.ui.viewmodel.ActiveMediaItem
 import com.example.ui.viewmodel.LIVE_PKG_ALL
 import com.example.ui.viewmodel.LIVE_PKG_FAVORITE
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 enum class LiveOverlayMode {
     HIDDEN,
@@ -223,8 +217,6 @@ fun PlayerScreen(
     var showEpgDialog by remember { mutableStateOf(false) }
 
     val rootFocusRequester = remember { FocusRequester() }
-    val activeChannelFocusRequester = remember { FocusRequester() }
-    val activePackageFocusRequester = remember { FocusRequester() }
     val rightDockFocusRequester = remember { FocusRequester() }
 
     BackHandler(enabled = isLive && liveOverlayMode != LiveOverlayMode.HIDDEN) {
@@ -235,20 +227,9 @@ fun PlayerScreen(
         }
     }
 
-    // Smooth single-shot focus assignment when overlay mode changes
-    LaunchedEffect(liveOverlayMode) {
-        when (liveOverlayMode) {
-            LiveOverlayMode.CHANNELS_ONLY -> {
-                delay(16L)
-                runCatching { activeChannelFocusRequester.requestFocus() }
-            }
-            LiveOverlayMode.PACKAGES_AND_CHANNELS -> {
-                delay(24L)
-                runCatching { activePackageFocusRequester.requestFocus() }
-            }
-            LiveOverlayMode.HIDDEN -> {
-                runCatching { rootFocusRequester.requestFocus() }
-            }
+    LaunchedEffect(isLive, liveOverlayMode) {
+        if (isLive && liveOverlayMode == LiveOverlayMode.HIDDEN) {
+            runCatching { rootFocusRequester.requestFocus() }
         }
     }
 
@@ -311,8 +292,9 @@ fun PlayerScreen(
         }
     }
 
-    // Poll playback position & periodically save watch progress
-    LaunchedEffect(exoPlayer, activeMedia.streamId) {
+    // Poll playback position & periodically save watch progress for VOD/Series only
+    LaunchedEffect(exoPlayer, activeMedia.streamId, isLive) {
+        if (isLive) return@LaunchedEffect
         var tick = 0
         while (true) {
             if (!isScrubbing) {
@@ -320,7 +302,7 @@ fun PlayerScreen(
                 durationMs = exoPlayer.duration.coerceAtLeast(0L)
             }
             tick++
-            if (tick % 10 == 0 && !isLive && exoPlayer.isPlaying) {
+            if (tick % 10 == 0 && exoPlayer.isPlaying) {
                 onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
             }
             delay(1000L)
@@ -372,7 +354,7 @@ fun PlayerScreen(
                 if (keyEvent.type != KeyEventType.KeyDown || !isLive) return@onPreviewKeyEvent false
                 when (liveOverlayMode) {
                     LiveOverlayMode.HIDDEN -> when (keyEvent.key) {
-                        Key.DirectionCenter, Key.Enter, Key.DirectionUp, Key.DirectionDown -> {
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.DirectionUp, Key.DirectionDown -> {
                             liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
                             true
                         }
@@ -387,25 +369,34 @@ fun PlayerScreen(
                             liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
                             true
                         }
+                        Key.Escape -> {
+                            liveOverlayMode = LiveOverlayMode.HIDDEN
+                            true
+                        }
                         else -> false
                     }
-                    LiveOverlayMode.PACKAGES_AND_CHANNELS -> false
+                    LiveOverlayMode.PACKAGES_AND_CHANNELS -> when (keyEvent.key) {
+                        Key.Escape -> {
+                            liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                            true
+                        }
+                        else -> false
+                    }
                 }
             }
             .focusRequester(rootFocusRequester)
             .focusable()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (isLive) {
-                    liveOverlayMode = if (liveOverlayMode == LiveOverlayMode.HIDDEN) {
-                        LiveOverlayMode.CHANNELS_ONLY
+            .pointerInput(isLive) {
+                detectTapGestures {
+                    if (isLive) {
+                        liveOverlayMode = if (liveOverlayMode == LiveOverlayMode.HIDDEN) {
+                            LiveOverlayMode.CHANNELS_ONLY
+                        } else {
+                            LiveOverlayMode.HIDDEN
+                        }
                     } else {
-                        LiveOverlayMode.HIDDEN
+                        controlsVisible = !controlsVisible
                     }
-                } else {
-                    controlsVisible = !controlsVisible
                 }
             }
             .testTag("player_root")
@@ -415,6 +406,9 @@ fun PlayerScreen(
                 PlayerView(ctx).apply {
                     useController = false
                     keepScreenOn = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     player = exoPlayer
                     this.resizeMode = resizeMode
                 }
@@ -499,13 +493,16 @@ fun PlayerScreen(
                 selectedPackageId = selectedPackageId,
                 searchQuery = liveSearchQuery,
                 showSearchBar = showLiveSearchBar,
-                activeChannelFocusRequester = activeChannelFocusRequester,
-                activePackageFocusRequester = activePackageFocusRequester,
                 rightDockFocusRequester = rightDockFocusRequester,
                 onExpandPackages = { liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS },
                 onCollapsePackages = { liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY },
                 onSelectPackage = { pkgId -> onSelectPackage(pkgId) },
-                onSelectChannel = { channel -> onSwitchChannel(channel) },
+                onSelectChannel = { channel ->
+                    onSwitchChannel(channel)
+                    showLiveSearchBar = false
+                    onLiveSearchChange("")
+                    liveOverlayMode = LiveOverlayMode.HIDDEN
+                },
                 onSearchChange = onLiveSearchChange,
                 onToggleSearch = {
                     showLiveSearchBar = !showLiveSearchBar
@@ -792,8 +789,6 @@ private fun LiveTvPlayerOverlay(
     selectedPackageId: String,
     searchQuery: String,
     showSearchBar: Boolean,
-    activeChannelFocusRequester: FocusRequester,
-    activePackageFocusRequester: FocusRequester,
     rightDockFocusRequester: FocusRequester,
     onExpandPackages: () -> Unit,
     onCollapsePackages: () -> Unit,
@@ -821,7 +816,10 @@ private fun LiveTvPlayerOverlay(
 
     val packagesListState = rememberLazyListState()
     val channelsListState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    val activePackageFocusRequester = remember { FocusRequester() }
+    val fallbackPackageFocusRequester = remember { FocusRequester() }
+    val activeChannelFocusRequester = remember { FocusRequester() }
+    val fallbackChannelFocusRequester = remember { FocusRequester() }
 
     val selectedPackageIndex = remember(packageRows, selectedPackageId) {
         packageRows.indexOfFirst { it.categoryId == selectedPackageId }.coerceAtLeast(0)
@@ -830,29 +828,79 @@ private fun LiveTvPlayerOverlay(
         channels.indexOfFirst { it.id == activeMedia.streamId }.coerceAtLeast(0)
     }
 
-    // Pre-scroll lists cleanly to active item when opened
-    LaunchedEffect(showAny, showPackages) {
-        if (showAny && channels.isNotEmpty()) {
-            channelsListState.scrollToItem(selectedChannelIndex)
+    val focusPackagesList: () -> Boolean = {
+        runCatching {
+            activePackageFocusRequester.requestFocus()
+            true
+        }.getOrElse {
+            runCatching {
+                fallbackPackageFocusRequester.requestFocus()
+                true
+            }.getOrDefault(false)
         }
-        if (showPackages && packageRows.isNotEmpty()) {
-            packagesListState.scrollToItem(selectedPackageIndex)
+    }
+
+    val focusChannelsList: () -> Boolean = {
+        runCatching {
+            activeChannelFocusRequester.requestFocus()
+            true
+        }.getOrElse {
+            runCatching {
+                fallbackChannelFocusRequester.requestFocus()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    // Scroll & focus Channels cleanly only when the overlay opens (never reset scroll when expanding packages!)
+    LaunchedEffect(showAny) {
+        if (showAny) {
+            if (channels.isNotEmpty()) {
+                channelsListState.scrollToItem(selectedChannelIndex)
+            }
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            if (!showPackages) {
+                focusChannelsList()
+            }
+        }
+    }
+
+    // Scroll & focus Packages cleanly when Packages opens
+    LaunchedEffect(showPackages) {
+        if (showPackages) {
+            if (packageRows.isNotEmpty()) {
+                packagesListState.scrollToItem(selectedPackageIndex)
+            }
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            focusPackagesList()
+        } else if (showAny) {
+            androidx.compose.runtime.withFrameNanos { }
+            focusChannelsList()
+        }
+    }
+
+    // Keep channels list positioned cleanly when user selects a different package
+    LaunchedEffect(selectedPackageId, channels.size, channels.firstOrNull()?.id) {
+        if (showAny && channels.isNotEmpty()) {
+            val targetIdx = channels.indexOfFirst { it.id == activeMedia.streamId }.coerceAtLeast(0)
+            channelsListState.scrollToItem(targetIdx)
         }
     }
 
     if (!showAny) return
 
+    val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val packagesWidth = if (isCompact) 140.dp else 192.dp
+    val channelsWidth = if (isCompact) 186.dp else 248.dp
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            val isCompact = maxWidth < 600.dp
-            // Fixed widths ensure zero re-layout jitter on channels when packages opens/closes
-            val packagesWidth = if (isCompact) 140.dp else 192.dp
-            val channelsWidth = if (isCompact) 186.dp else 248.dp
-
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -864,20 +912,19 @@ private fun LiveTvPlayerOverlay(
                             .width(packagesWidth)
                             .fillMaxHeight()
                             .background(LivePackagesDarkPanel)
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures { _, dragAmount ->
+                                    if (dragAmount < -22f) onCollapsePackages()
+                                }
+                            }
                             .onPreviewKeyEvent { ev ->
                                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 when (ev.key) {
-                                    Key.DirectionRight -> {
-                                        scope.launch {
-                                            runCatching { activeChannelFocusRequester.requestFocus() }
-                                        }
-                                        true
-                                    }
+                                    Key.DirectionRight -> focusChannelsList()
                                     Key.DirectionLeft -> true
                                     else -> false
                                 }
                             }
-                            .semantics(mergeDescendants = true) {}
                             .testTag("player_packages_overlay")
                     ) {
                         LazyColumn(
@@ -891,14 +938,18 @@ private fun LiveTvPlayerOverlay(
                                 contentType = { _, _ -> "package_row" }
                             ) { idx, cat ->
                                 val isSelected = selectedPackageId == cat.categoryId
-                                val isTargetFocus = idx == selectedPackageIndex
+                                val fr = when {
+                                    idx == selectedPackageIndex -> activePackageFocusRequester
+                                    idx == packagesListState.firstVisibleItemIndex -> fallbackPackageFocusRequester
+                                    else -> null
+                                }
                                 val numLabel = remember(idx) { (idx + 1).toString().padStart(2, '0') }
 
                                 LivePackageRow(
                                     numLabel = numLabel,
                                     name = cat.categoryName,
                                     isSelected = isSelected,
-                                    focusRequester = if (isTargetFocus) activePackageFocusRequester else null,
+                                    focusRequester = fr,
                                     testTag = "player_package_row_${cat.categoryId}",
                                     onClick = { onSelectPackage(cat.categoryId) }
                                 )
@@ -914,218 +965,218 @@ private fun LiveTvPlayerOverlay(
                     )
                 }
 
-                    // Channels Column
-                    Column(
-                        modifier = Modifier
-                            .width(channelsWidth)
-                            .fillMaxHeight()
-                            .background(LiveOverlayDarkPanel)
-                            .pointerInput(showPackages) {
-                                detectHorizontalDragGestures { _, dragAmount ->
-                                    if (dragAmount > 22f && !showPackages) {
+                // Channels Column
+                Column(
+                    modifier = Modifier
+                        .width(channelsWidth)
+                        .fillMaxHeight()
+                        .background(LiveOverlayDarkPanel)
+                        .pointerInput(showPackages) {
+                            detectHorizontalDragGestures { _, dragAmount ->
+                                if (dragAmount > 22f && !showPackages) {
+                                    onExpandPackages()
+                                } else if (dragAmount < -22f && showPackages) {
+                                    onCollapsePackages()
+                                }
+                            }
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (ev.key) {
+                                Key.DirectionLeft -> {
+                                    if (!showPackages) {
                                         onExpandPackages()
-                                    } else if (dragAmount < -22f && showPackages) {
-                                        onCollapsePackages()
+                                        true
+                                    } else {
+                                        focusPackagesList()
                                     }
                                 }
-                            }
-                            .onPreviewKeyEvent { ev ->
-                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (ev.key) {
-                                    Key.DirectionLeft -> {
-                                        if (!showPackages) {
-                                            onExpandPackages()
-                                        } else {
-                                            scope.launch {
-                                                runCatching { activePackageFocusRequester.requestFocus() }
-                                            }
-                                        }
+                                Key.DirectionRight -> {
+                                    runCatching {
+                                        rightDockFocusRequester.requestFocus()
                                         true
-                                    }
-                                    Key.DirectionRight -> {
-                                        runCatching { rightDockFocusRequester.requestFocus() }
-                                        true
-                                    }
-                                    else -> false
+                                    }.getOrDefault(false)
                                 }
+                                else -> false
                             }
-                            .semantics(mergeDescendants = true) {}
-                            .testTag("player_channels_overlay")
+                        }
+                        .testTag("player_channels_overlay")
+                ) {
+                    // Top bar with touch-friendly Packages button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Top bar with touch-friendly Packages button
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (showPackages) LiveOrangeHighlight else Color.White.copy(alpha = 0.14f)
+                                )
+                                .clickable {
+                                    if (showPackages) onCollapsePackages() else onExpandPackages()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("player_packages_toggle_button"),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        if (showPackages) LiveOrangeHighlight else Color.White.copy(alpha = 0.14f)
-                                    )
-                                    .clickable {
-                                        if (showPackages) onCollapsePackages() else onExpandPackages()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .testTag("player_packages_toggle_button"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.packages_label),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.packages_label),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.packages_label),
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = "${channels.size}",
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.72f)
+                                text = stringResource(R.string.packages_label),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                         }
 
-                        if (showSearchBar) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = onSearchChange,
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                                    cursorBrush = SolidColor(LiveOrangeHighlight),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("player_live_search_input")
-                                )
-                                if (searchQuery.isNotEmpty()) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.clear_search),
-                                        tint = Color.White,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { onSearchChange("") }
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = "${channels.size}",
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                    }
 
-                        LazyColumn(
-                            state = channelsListState,
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                            modifier = Modifier.fillMaxSize()
+                    if (showSearchBar) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            itemsIndexed(
-                                items = channels,
-                                key = { _, ch -> ch.id },
-                                contentType = { _, _ -> "channel_row" }
-                            ) { idx, channel ->
-                                val isCurrent = channel.id == activeMedia.streamId
-                                val isTargetFocus = idx == selectedChannelIndex
-                                val numLabel = remember(idx) { (idx + 1).toString().padStart(3, '0') }
-
-                                LiveChannelOverlayRow(
-                                    numLabel = numLabel,
-                                    channel = channel,
-                                    isCurrent = isCurrent,
-                                    focusRequester = if (isTargetFocus) activeChannelFocusRequester else null,
-                                    testTag = "player_channel_row_${channel.id}",
-                                    onClick = { onSelectChannel(channel) }
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                                cursorBrush = SolidColor(LiveOrangeHighlight),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_live_search_input")
+                            )
+                            if (searchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { onSearchChange("") }
                                 )
                             }
                         }
                     }
-                }
 
-                // Right edge compact floating vertical action dock
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 10.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(LiveOverlayDarkPanel)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                        .padding(vertical = 4.dp)
-                        .onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                                scope.launch {
-                                    runCatching { activeChannelFocusRequester.requestFocus() }
-                                }
-                                true
-                            } else {
-                                false
+                    LazyColumn(
+                        state = channelsListState,
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(
+                            items = channels,
+                            key = { _, ch -> ch.id },
+                            contentType = { _, _ -> "channel_row" }
+                        ) { idx, channel ->
+                            val isCurrent = channel.id == activeMedia.streamId
+                            val fr = when {
+                                idx == selectedChannelIndex -> activeChannelFocusRequester
+                                idx == channelsListState.firstVisibleItemIndex -> fallbackChannelFocusRequester
+                                else -> null
                             }
+                            val numLabel = remember(idx) { (idx + 1).toString().padStart(3, '0') }
+
+                            LiveChannelOverlayRow(
+                                numLabel = numLabel,
+                                channel = channel,
+                                isCurrent = isCurrent,
+                                focusRequester = fr,
+                                testTag = "player_channel_row_${channel.id}",
+                                onClick = { onSelectChannel(channel) }
+                            )
                         }
-                        .testTag("player_right_dock"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    LiveDockButton(
-                        icon = Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.search_button),
-                        active = showSearchBar,
-                        testTag = "player_dock_search",
-                        focusRequester = rightDockFocusRequester,
-                        onClick = onToggleSearch
-                    )
-                    LiveDockButton(
-                        icon = Icons.Filled.Schedule,
-                        contentDescription = stringResource(R.string.player_epg),
-                        active = false,
-                        testTag = "player_epg_button",
-                        onClick = onShowEpg
-                    )
-                    LiveDockButton(
-                        icon = Icons.Filled.AspectRatio,
-                        contentDescription = stringResource(R.string.player_aspect),
-                        active = false,
-                        testTag = "player_aspect_button",
-                        onClick = onToggleAspect
-                    )
-                    LiveDockButton(
-                        icon = Icons.Filled.Subtitles,
-                        contentDescription = stringResource(R.string.player_tracks),
-                        active = false,
-                        testTag = "player_tracks_button",
-                        onClick = onShowTracks
-                    )
-                    LiveDockButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back),
-                        active = false,
-                        testTag = "player_back_button",
-                        onClick = onBack
-                    )
+                    }
                 }
+            }
+
+            // Right edge compact floating vertical action dock
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 10.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(LiveOverlayDarkPanel)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                    .padding(vertical = 4.dp)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
+                            focusChannelsList()
+                        } else {
+                            false
+                        }
+                    }
+                    .testTag("player_right_dock"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                LiveDockButton(
+                    icon = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.search_button),
+                    active = showSearchBar,
+                    testTag = "player_dock_search",
+                    focusRequester = rightDockFocusRequester,
+                    onClick = onToggleSearch
+                )
+                LiveDockButton(
+                    icon = Icons.Filled.Schedule,
+                    contentDescription = stringResource(R.string.player_epg),
+                    active = false,
+                    testTag = "player_epg_button",
+                    onClick = onShowEpg
+                )
+                LiveDockButton(
+                    icon = Icons.Filled.AspectRatio,
+                    contentDescription = stringResource(R.string.player_aspect),
+                    active = false,
+                    testTag = "player_aspect_button",
+                    onClick = onToggleAspect
+                )
+                LiveDockButton(
+                    icon = Icons.Filled.Subtitles,
+                    contentDescription = stringResource(R.string.player_tracks),
+                    active = false,
+                    testTag = "player_tracks_button",
+                    onClick = onShowTracks
+                )
+                LiveDockButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                    active = false,
+                    testTag = "player_back_button",
+                    onClick = onBack
+                )
             }
         }
     }
+}
 
 @Composable
 private fun LivePackageRow(
@@ -1151,13 +1202,7 @@ private fun LivePackageRow(
                     else -> Color.Transparent
                 }
             )
-            .then(
-                if (rowFocused) {
-                    Modifier.border(1.5.dp, LiveFocusRim)
-                } else {
-                    Modifier
-                }
-            )
+            .border(1.5.dp, if (rowFocused) LiveFocusRim else Color.Transparent)
             .drawBehind {
                 drawLine(
                     color = LiveDividerColor,
@@ -1227,13 +1272,7 @@ private fun LiveChannelOverlayRow(
                     else -> Color.Transparent
                 }
             )
-            .then(
-                if (rowFocused) {
-                    Modifier.border(1.5.dp, LiveFocusRim)
-                } else {
-                    Modifier
-                }
-            )
+            .border(1.5.dp, if (rowFocused) LiveFocusRim else Color.Transparent)
             .drawBehind {
                 drawLine(
                     color = LiveDividerColor,
