@@ -1,5 +1,19 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.text.method.PasswordTransformationMethod
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -11,11 +25,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,8 +42,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -43,16 +55,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,31 +73,37 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.focused
+import androidx.compose.ui.semantics.imeAction
+import androidx.compose.ui.semantics.insertTextAtCursor
+import androidx.compose.ui.semantics.isEditable
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onImeAction
+import androidx.compose.ui.semantics.requestFocus
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setText
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.remote.NetworkModule
 import com.example.data.repository.LoginErrorReason
@@ -98,8 +116,8 @@ import com.example.ui.components.LoginBgWarm
 import com.example.ui.components.LoginGoldBronze
 import com.example.ui.components.LoginGoldHighlight
 import com.example.ui.components.LoginGoldPrimary
-import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.viewmodel.AuthUiState
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun LoginScreen(
@@ -135,6 +153,16 @@ fun LoginScreen(
 
     val isLoading = authState is AuthUiState.Loading
     val activeLayoutDirection = LocalLayoutDirection.current
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    var containerWidthPx by remember { mutableIntStateOf(0) }
+    val widthDp = if (containerWidthPx > 0) {
+        with(density) { containerWidthPx.toDp().value }
+    } else {
+        configuration.screenWidthDp.toFloat()
+    }
+    val isWideScreen = widthDp >= 640f
+    val isTallPortrait = remember { configuration.screenHeightDp >= 520 }
 
     val attemptLogin = {
         val cleanUser = username.trim()
@@ -188,16 +216,13 @@ fun LoginScreen(
         )
         GoldenSilkBackdrop(modifier = Modifier.fillMaxSize())
 
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
+                .onSizeChanged { containerWidthPx = it.width }
         ) {
-            val isWideScreen = maxWidth >= 640.dp
-            // Capture initial screen height class before keyboard shrinks imePadding so the form never swaps branches while typing
-            val isTallPortrait = remember { maxHeight >= 520.dp }
-
             if (isWideScreen) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(
@@ -378,12 +403,8 @@ private fun GoldenLoginFormCard(
     compact: Boolean = false
 ) {
     val cardShape = RoundedCornerShape(22.dp)
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val usernameFocus = remember { FocusRequester() }
-    val passwordFocus = remember { FocusRequester() }
+    var passwordEditText by remember { mutableStateOf<EditText?>(null) }
 
-    val usernameInteraction = remember { MutableInteractionSource() }
-    val passwordInteraction = remember { MutableInteractionSource() }
     val submitInteraction = remember { MutableInteractionSource() }
     val toggleInteraction = remember { MutableInteractionSource() }
 
@@ -392,31 +413,6 @@ private fun GoldenLoginFormCard(
     val submitScale by animateFloatAsState(
         targetValue = if (submitFocused) 1.025f else 1f,
         label = "loginSubmitScale"
-    )
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color(0xFF1F1005).copy(alpha = 0.94f),
-        unfocusedContainerColor = Color(0xFF0C0602).copy(alpha = 0.84f),
-        disabledContainerColor = Color(0xFF0C0602).copy(alpha = 0.55f),
-        focusedBorderColor = Color(0xFFFFE57F),
-        unfocusedBorderColor = LoginGoldBronze.copy(alpha = 0.78f),
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = LoginGoldPrimary,
-        focusedLeadingIconColor = LoginGoldHighlight,
-        unfocusedLeadingIconColor = LoginGoldPrimary,
-        focusedTrailingIconColor = LoginGoldHighlight,
-        unfocusedTrailingIconColor = Color(0xFFF2DDA6),
-        focusedPlaceholderColor = Color(0xFFCCB89E),
-        unfocusedPlaceholderColor = Color(0xFFBBA992)
-    )
-
-    val inputTextStyle = TextStyle(
-        fontFamily = PlusJakartaFontFamily,
-        color = Color.White,
-        fontSize = 15.5.sp,
-        fontWeight = FontWeight.Medium,
-        textDirection = TextDirection.ContentOrLtr
     )
 
     Box(
@@ -497,63 +493,46 @@ private fun GoldenLoginFormCard(
 
             Spacer(modifier = Modifier.height(if (compact) 10.dp else 18.dp))
 
-            // Username Field
-            OutlinedTextField(
+            // Username Field (Native EditText inside golden glass box for 100% Phone + TV IME reliability)
+            GoldenNativeTextField(
                 value = username,
                 onValueChange = onUsernameChange,
-                textStyle = inputTextStyle,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.username_label),
-                        fontSize = 14.5.sp
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Filled.Person, contentDescription = null)
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = fieldColors,
-                interactionSource = usernameInteraction,
-                singleLine = true,
+                hint = stringResource(R.string.username_label),
+                leadingIcon = Icons.Filled.Person,
                 enabled = !isLoading,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Next
-                ),
-                keyboardActions = KeyboardActions(
-                    onNext = { passwordFocus.requestFocus() }
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(usernameFocus)
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown &&
-                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
-                        ) {
-                            keyboardController?.show()
-                        }
-                        false
+                isPassword = false,
+                showPassword = true,
+                fieldTestTag = "login_username_input",
+                onEditorAction = {
+                    passwordEditText?.let { target ->
+                        target.requestFocus()
+                        val imm = target.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                        imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
                     }
-                    .testTag("login_username_input")
+                }
             )
 
             Spacer(modifier = Modifier.height(if (compact) 8.dp else 14.dp))
 
             // Password Field
-            OutlinedTextField(
+            GoldenNativeTextField(
                 value = password,
                 onValueChange = onPasswordChange,
-                textStyle = inputTextStyle,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.password_label),
-                        fontSize = 14.5.sp
-                    )
+                hint = stringResource(R.string.password_label),
+                leadingIcon = Icons.Filled.Lock,
+                enabled = !isLoading,
+                isPassword = true,
+                showPassword = showPassword,
+                fieldTestTag = "login_password_input",
+                onEditTextReady = { passwordEditText = it },
+                onEditorAction = {
+                    passwordEditText?.let { et ->
+                        val imm = et.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                        imm?.hideSoftInputFromWindow(et.windowToken, 0)
+                    }
+                    onSubmit()
                 },
-                leadingIcon = {
-                    Icon(Icons.Filled.Lock, contentDescription = null)
-                },
-                trailingIcon = {
+                trailingContent = {
                     IconButton(
                         onClick = onTogglePassword,
                         interactionSource = toggleInteraction,
@@ -569,40 +548,13 @@ private fun GoldenLoginFormCard(
                     ) {
                         Icon(
                             imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            tint = if (toggleFocused) LoginGoldHighlight else Color(0xFFF2DDA6),
                             contentDescription = stringResource(
                                 if (showPassword) R.string.hide_password else R.string.show_password
                             )
                         )
                     }
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = fieldColors,
-                interactionSource = passwordInteraction,
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                singleLine = true,
-                enabled = !isLoading,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        keyboardController?.hide()
-                        onSubmit()
-                    }
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(passwordFocus)
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown &&
-                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
-                        ) {
-                            keyboardController?.show()
-                        }
-                        false
-                    }
-                    .testTag("login_password_input")
+                }
             )
 
             val errorText = when {
@@ -722,6 +674,258 @@ private fun GoldenLoginFormCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GoldenNativeTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    leadingIcon: ImageVector,
+    enabled: Boolean,
+    isPassword: Boolean,
+    showPassword: Boolean,
+    fieldTestTag: String,
+    onEditorAction: () -> Unit,
+    onEditTextReady: (EditText) -> Unit = {},
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    var editTextRef by remember { mutableStateOf<EditText?>(null) }
+    val syncingFromCompose = remember { AtomicBoolean(false) }
+    val latestValue by rememberUpdatedState(value)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnEditorAction by rememberUpdatedState(onEditorAction)
+    val shape = RoundedCornerShape(12.dp)
+
+    val focusAndShowKeyboard: () -> Unit = {
+        editTextRef?.let { et ->
+            et.requestFocus()
+            et.post {
+                val imm = et.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .clip(shape)
+            .background(
+                if (isFocused) Color(0xFF1F1005).copy(alpha = 0.94f)
+                else Color(0xFF0C0602).copy(alpha = 0.84f)
+            )
+            .border(
+                width = if (isFocused) 1.8.dp else 1.2.dp,
+                color = if (isFocused) Color(0xFFFFE57F) else LoginGoldBronze.copy(alpha = 0.78f),
+                shape = shape
+            )
+            .padding(start = 14.dp, end = if (trailingContent != null) 4.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = focusAndShowKeyboard
+                )
+                .padding(end = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = if (isFocused) LoginGoldHighlight else LoginGoldPrimary,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .semantics(mergeDescendants = true) {
+                    testTag = fieldTestTag
+                    contentDescription = hint
+                    editableText = AnnotatedString(latestValue)
+                    isEditable = true
+                    focused = isFocused
+                    onImeAction(if (isPassword) ImeAction.Done else ImeAction.Next) {
+                        latestOnEditorAction()
+                        true
+                    }
+                    setText { newText ->
+                        latestOnValueChange(newText.text)
+                        true
+                    }
+                    insertTextAtCursor { newText ->
+                        latestOnValueChange(latestValue + newText.text)
+                        true
+                    }
+                    requestFocus {
+                        editTextRef?.requestFocus() == true
+                    }
+                    onClick {
+                        focusAndShowKeyboard()
+                        true
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    EditText(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        background = null
+                        setPadding(0, 0, 0, 0)
+                        gravity = Gravity.CENTER_VERTICAL
+                        maxLines = 1
+                        isSingleLine = true
+                        isFocusable = true
+                        isFocusableInTouchMode = true
+                        isClickable = true
+                        isCursorVisible = true
+                        setTextColor(android.graphics.Color.WHITE)
+                        setHintTextColor(0xFFBBA992.toInt())
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                        }
+                        val customFont = runCatching {
+                            ResourcesCompat.getFont(ctx, R.font.plus_jakarta_sans)
+                        }.getOrNull()
+                        if (customFont != null) {
+                            typeface = customFont
+                        }
+
+                        imeOptions = (if (isPassword) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT) or
+                            EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                        inputType = if (isPassword) {
+                            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        } else {
+                            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        }
+                        transformationMethod = if (isPassword && !showPassword) {
+                            PasswordTransformationMethod.getInstance()
+                        } else {
+                            null
+                        }
+                        if (customFont != null) {
+                            typeface = customFont
+                        }
+
+                        addTextChangedListener(object : TextWatcher {
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                            override fun afterTextChanged(s: Editable?) {
+                                if (!syncingFromCompose.get()) {
+                                    latestOnValueChange(s?.toString().orEmpty())
+                                }
+                            }
+                        })
+
+                        setOnFocusChangeListener { v, hasFocus ->
+                            isFocused = hasFocus
+                            if (hasFocus && v is EditText) {
+                                v.post {
+                                    val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                    imm?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                                }
+                            }
+                        }
+
+                        setOnClickListener { v ->
+                            v.requestFocus()
+                            val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                            imm?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                        }
+
+                        setOnKeyListener { v, keyCode, event ->
+                            if (event.action == KeyEvent.ACTION_UP && keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+                                v.requestFocus()
+                                val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                imm?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
+                        setOnEditorActionListener { _, actionId, event ->
+                            val isAction = actionId == EditorInfo.IME_ACTION_NEXT ||
+                                actionId == EditorInfo.IME_ACTION_DONE ||
+                                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+                            if (isAction) {
+                                latestOnEditorAction()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
+                        editTextRef = this
+                        onEditTextReady(this)
+                    }
+                },
+                update = { editText ->
+                    editTextRef = editText
+                    onEditTextReady(editText)
+                    if (editText.hint?.toString() != hint) {
+                        editText.hint = hint
+                    }
+                    if (editText.isEnabled != enabled) {
+                        editText.isEnabled = enabled
+                    }
+                    if (isPassword) {
+                        val currentlyMasked = editText.transformationMethod is PasswordTransformationMethod
+                        val shouldMask = !showPassword
+                        if (currentlyMasked != shouldMask) {
+                            val selStart = editText.selectionStart.coerceAtLeast(0)
+                            val selEnd = editText.selectionEnd.coerceAtLeast(0)
+                            val savedTypeface = editText.typeface
+                            editText.inputType = if (showPassword) {
+                                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                            } else {
+                                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                            }
+                            editText.transformationMethod = if (showPassword) {
+                                null
+                            } else {
+                                PasswordTransformationMethod.getInstance()
+                            }
+                            if (savedTypeface != null) {
+                                editText.typeface = savedTypeface
+                            }
+                            val maxLen = editText.text?.length ?: 0
+                            editText.setSelection(selStart.coerceAtMost(maxLen), selEnd.coerceAtMost(maxLen))
+                        }
+                    }
+                    if (editText.text?.toString() != value) {
+                        syncingFromCompose.set(true)
+                        editText.setText(value)
+                        val len = editText.text?.length ?: 0
+                        editText.setSelection(len)
+                        syncingFromCompose.set(false)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (trailingContent != null) {
+            trailingContent()
         }
     }
 }
