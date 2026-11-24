@@ -245,6 +245,107 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_okKeyOpensChannelsWithoutImmediateDismiss() {
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.LIVE,
+            streamId = "101",
+            title = "beIN:Sport1.4K",
+            icon = "",
+            categoryId = "cat_bein",
+            containerExtension = "",
+            directSource = ""
+        )
+        val categories = listOf(
+            CategoryItem(categoryId = "cat_bein", categoryName = "BEIN SPORT", type = MediaContentType.LIVE)
+        )
+        val channels = listOf(
+            ChannelItem(
+                id = "101",
+                name = "beIN:Sport1.4K",
+                icon = "",
+                type = MediaContentType.LIVE,
+                categoryId = "cat_bein",
+                streamNumber = 1
+            )
+        )
+
+        var switchedCount = 0
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = categories,
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = { switchedCount++ },
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        // Simulate realistic remote OK press (KeyDown -> frame settles & focuses row -> KeyUp)
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            keyDown(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+
+        // Must stay open and NOT immediately select channel on KeyUp
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        org.junit.Assert.assertEquals(0, switchedCount)
+
+        // Pressing OK a second time on the focused channel selects it and hides overlay
+        composeRule.onNodeWithTag("player_channel_row_101").performClick()
+        org.junit.Assert.assertEquals(1, switchedCount)
+        composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
+    }
+
+    @Test
+    fun vodPlayerScreen_startsWithoutRedCenterOverlay_untilTapped() {
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.VOD,
+            streamId = "505",
+            title = "Desert Horizon",
+            icon = "",
+            categoryId = "vod_action",
+            containerExtension = "mp4",
+            directSource = ""
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = emptyList(),
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("player_play_pause_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("player_root").performClick()
+        composeRule.onNodeWithTag("player_play_pause_button").assertIsDisplayed()
+    }
+
     @Test
     fun settingsScreen_displaysLanguageChips_andSwitchingUpdatesLocale() {
         var lang by mutableStateOf("ar")

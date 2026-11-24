@@ -114,6 +114,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -181,9 +182,14 @@ fun PlayerScreen(
         val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.okHttpClient)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val trackSelector = DefaultTrackSelector(context)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 35_000, 600, 1_500)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
             .build()
             .apply {
                 playWhenReady = true
@@ -191,7 +197,7 @@ fun PlayerScreen(
     }
 
     var isPlaying by remember { mutableStateOf(true) }
-    var isBuffering by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var triedFallback by remember(activeMedia.streamId, activeMedia.primaryUrl) { mutableStateOf(false) }
     var currentUrl by remember(activeMedia.streamId, activeMedia.primaryUrl) {
@@ -203,7 +209,7 @@ fun PlayerScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableLongStateOf(0L) }
 
-    var controlsVisible by remember { mutableStateOf(!isLive) }
+    var controlsVisible by remember(activeMedia.streamId, isLive) { mutableStateOf(false) }
     var liveOverlayMode by remember(isLive, initialShowChannels) {
         mutableStateOf(
             if (isLive && initialShowChannels) LiveOverlayMode.CHANNELS_ONLY
@@ -211,6 +217,7 @@ fun PlayerScreen(
         )
     }
     var showLiveSearchBar by remember { mutableStateOf(false) }
+    var suppressNextConfirmKeyUp by remember { mutableStateOf(false) }
 
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showTracksDialog by remember { mutableStateOf(false) }
@@ -218,6 +225,7 @@ fun PlayerScreen(
 
     val rootFocusRequester = remember { FocusRequester() }
     val rightDockFocusRequester = remember { FocusRequester() }
+    val vodPlayPauseFocusRequester = remember { FocusRequester() }
 
     BackHandler(enabled = isLive && liveOverlayMode != LiveOverlayMode.HIDDEN) {
         liveOverlayMode = when (liveOverlayMode) {
@@ -227,9 +235,18 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(isLive, liveOverlayMode) {
+    BackHandler(enabled = !isLive && controlsVisible) {
+        controlsVisible = false
+    }
+
+    LaunchedEffect(isLive, liveOverlayMode, controlsVisible) {
         if (isLive && liveOverlayMode == LiveOverlayMode.HIDDEN) {
             runCatching { rootFocusRequester.requestFocus() }
+        } else if (!isLive && !controlsVisible) {
+            runCatching { rootFocusRequester.requestFocus() }
+        } else if (!isLive && controlsVisible) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { vodPlayPauseFocusRequester.requestFocus() }
         }
     }
 
@@ -247,14 +264,29 @@ fun PlayerScreen(
     // Player listener
     DisposableEffect(exoPlayer, activeMedia.fallbackUrl) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                isBuffering = false
+                playbackError = null
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (playing) {
+                    isBuffering = false
+                    playbackError = null
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                isBuffering = playbackState == Player.STATE_BUFFERING
-                if (playbackState == Player.STATE_READY) {
-                    playbackError = null
+                when (playbackState) {
+                    Player.STATE_READY, Player.STATE_ENDED -> {
+                        isBuffering = false
+                        playbackError = null
+                    }
+                    Player.STATE_BUFFERING -> {
+                        isBuffering = !exoPlayer.isPlaying
+                    }
+                    else -> isBuffering = false
                 }
             }
 
@@ -309,10 +341,10 @@ fun PlayerScreen(
         }
     }
 
-    // Auto-hide VOD/Series controls after 4.5s
-    LaunchedEffect(controlsVisible, isPlaying, isLive) {
+    // Auto-hide VOD/Series controls after 2.5s when revealed
+    LaunchedEffect(controlsVisible, isPlaying, isLive, showTracksDialog, showEpgDialog) {
         if (!isLive && controlsVisible && isPlaying && !showTracksDialog && !showEpgDialog) {
-            delay(4500L)
+            delay(2500L)
             controlsVisible = false
         }
     }
@@ -351,36 +383,75 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.type != KeyEventType.KeyDown || !isLive) return@onPreviewKeyEvent false
-                when (liveOverlayMode) {
-                    LiveOverlayMode.HIDDEN -> when (keyEvent.key) {
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.DirectionUp, Key.DirectionDown -> {
-                            liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
-                            true
-                        }
-                        Key.DirectionLeft -> {
-                            liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
-                            true
-                        }
-                        else -> false
+                val isConfirmKey = keyEvent.key == Key.DirectionCenter ||
+                    keyEvent.key == Key.Enter ||
+                    keyEvent.key == Key.NumPadEnter
+
+                if (keyEvent.type == KeyEventType.KeyUp) {
+                    if (suppressNextConfirmKeyUp && isConfirmKey) {
+                        suppressNextConfirmKeyUp = false
+                        return@onPreviewKeyEvent true
                     }
-                    LiveOverlayMode.CHANNELS_ONLY -> when (keyEvent.key) {
-                        Key.DirectionLeft -> {
-                            liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                    return@onPreviewKeyEvent false
+                }
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+
+                if (!isLive) {
+                    if (!controlsVisible) {
+                        val reveals = isConfirmKey ||
+                            keyEvent.key == Key.DirectionUp ||
+                            keyEvent.key == Key.DirectionDown ||
+                            keyEvent.key == Key.DirectionLeft ||
+                            keyEvent.key == Key.DirectionRight
+                        if (reveals) {
+                            if (isConfirmKey) suppressNextConfirmKeyUp = true
+                            controlsVisible = true
                             true
+                        } else {
+                            false
                         }
-                        Key.Escape -> {
-                            liveOverlayMode = LiveOverlayMode.HIDDEN
-                            true
-                        }
-                        else -> false
+                    } else if (keyEvent.key == Key.Escape) {
+                        controlsVisible = false
+                        true
+                    } else {
+                        false
                     }
-                    LiveOverlayMode.PACKAGES_AND_CHANNELS -> when (keyEvent.key) {
-                        Key.Escape -> {
-                            liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
-                            true
+                } else {
+                    when (liveOverlayMode) {
+                        LiveOverlayMode.HIDDEN -> when (keyEvent.key) {
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                suppressNextConfirmKeyUp = true
+                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                true
+                            }
+                            Key.DirectionUp, Key.DirectionDown -> {
+                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                true
+                            }
+                            Key.DirectionLeft -> {
+                                liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                                true
+                            }
+                            else -> false
                         }
-                        else -> false
+                        LiveOverlayMode.CHANNELS_ONLY -> when (keyEvent.key) {
+                            Key.DirectionLeft -> {
+                                liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                                true
+                            }
+                            Key.Escape -> {
+                                liveOverlayMode = LiveOverlayMode.HIDDEN
+                                true
+                            }
+                            else -> false
+                        }
+                        LiveOverlayMode.PACKAGES_AND_CHANNELS -> when (keyEvent.key) {
+                            Key.Escape -> {
+                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                true
+                            }
+                            else -> false
+                        }
                     }
                 }
             }
@@ -388,6 +459,7 @@ fun PlayerScreen(
             .focusable()
             .pointerInput(isLive) {
                 detectTapGestures {
+                    suppressNextConfirmKeyUp = false
                     if (isLive) {
                         liveOverlayMode = if (liveOverlayMode == LiveOverlayMode.HIDDEN) {
                             LiveOverlayMode.CHANNELS_ONLY
@@ -405,7 +477,9 @@ fun PlayerScreen(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     keepScreenOn = true
+                    isClickable = false
                     isFocusable = false
                     isFocusableInTouchMode = false
                     descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -637,6 +711,7 @@ fun PlayerScreen(
                             },
                             modifier = Modifier
                                 .size(68.dp)
+                                .focusRequester(vodPlayPauseFocusRequester)
                                 .clip(CircleShape)
                                 .background(CrimsonPrimary)
                                 .testTag("player_play_pause_button")
@@ -913,6 +988,9 @@ private fun LiveTvPlayerOverlay(
                             .fillMaxHeight()
                             .background(LivePackagesDarkPanel)
                             .pointerInput(Unit) {
+                                detectTapGestures { /* absorb taps inside packages panel */ }
+                            }
+                            .pointerInput(Unit) {
                                 detectHorizontalDragGestures { _, dragAmount ->
                                     if (dragAmount < -22f) onCollapsePackages()
                                 }
@@ -971,6 +1049,9 @@ private fun LiveTvPlayerOverlay(
                         .width(channelsWidth)
                         .fillMaxHeight()
                         .background(LiveOverlayDarkPanel)
+                        .pointerInput(Unit) {
+                            detectTapGestures { /* absorb taps inside channels panel */ }
+                        }
                         .pointerInput(showPackages) {
                             detectHorizontalDragGestures { _, dragAmount ->
                                 if (dragAmount > 22f && !showPackages) {
@@ -1126,6 +1207,9 @@ private fun LiveTvPlayerOverlay(
                     .background(LiveOverlayDarkPanel)
                     .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
                     .padding(vertical = 4.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures { /* absorb taps inside right action dock */ }
+                    }
                     .onPreviewKeyEvent { ev ->
                         if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
                             focusChannelsList()
