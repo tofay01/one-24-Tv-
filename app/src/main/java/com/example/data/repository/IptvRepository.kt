@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.net.Uri
 import com.example.data.local.CachedCategoryEntity
 import com.example.data.local.CachedChannelEntity
 import com.example.data.local.FavoriteEntity
@@ -22,16 +23,17 @@ import com.example.domain.model.ServerCredentials
 import com.example.domain.model.VodInfoDetail
 import com.example.domain.model.WatchHistoryEntry
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.UnknownHostException
+import java.nio.charset.StandardCharsets
 
 enum class LoginErrorReason {
     INVALID_URL,
@@ -55,6 +57,9 @@ class IptvRepository(
     private val dao: IptvDao,
     private val prefs: UserPreferencesRepository
 ) {
+    @Volatile
+    private var preferredUserAgent: String = NetworkModule.IPTV_USER_AGENT
+
     val settingsFlow: Flow<UserSettings> = prefs.settingsFlow
 
     fun serverKeyFor(credentials: ServerCredentials): String {
@@ -70,49 +75,71 @@ class IptvRepository(
         if (normalizedHost.isBlank() || (!normalizedHost.startsWith("http://") && !normalizedHost.startsWith("https://"))) {
             return@withContext LoginResult.Error(LoginErrorReason.INVALID_URL)
         }
-        val credentials = ServerCredentials(
-            profileName = profileName,
-            hostUrl = normalizedHost,
-            username = username,
-            password = password
-        )
 
-        try {
-            val url = NetworkModule.buildPlayerApiUrl(normalizedHost)
-            val response = api.callApi(
+        val candidates = buildCandidateHosts(normalizedHost, null)
+        var lastErrorCode: Int? = null
+        var lastErrorMsg = ""
+        var unknownHostCount = 0
+
+        for (candidateHost in candidates) {
+            val url = NetworkModule.buildPlayerApiUrl(candidateHost)
+            val authResult = fetchAuthWithUaFallback(
                 url = url,
                 params = mapOf("username" to username, "password" to password)
             )
-            if (!response.isSuccessful) {
-                return@withContext LoginResult.Error(
-                    reason = if (response.code() in listOf(401, 403, 404)) {
-                        LoginErrorReason.INVALID_CREDENTIALS
-                    } else {
-                        LoginErrorReason.NETWORK_ERROR
-                    },
-                    detail = "HTTP ${response.code()}"
-                )
-            }
-            val body = response.body()?.string().orEmpty()
-            if (body.isBlank() || !body.trimStart().startsWith("{")) {
-                return@withContext LoginResult.Error(LoginErrorReason.NETWORK_ERROR, "Invalid server response")
-            }
+            when (authResult) {
+                is AuthFetchResult.SuccessJson -> {
+                    val details = XtreamParser.parseAuthResponse(authResult.json)
+                    if (details.auth != 1) {
+                        return@withContext LoginResult.Error(LoginErrorReason.INVALID_CREDENTIALS)
+                    }
+                    if (details.status.isNotBlank() && !details.status.equals("Active", ignoreCase = true)) {
+                        return@withContext LoginResult.Error(LoginErrorReason.EXPIRED_OR_DISABLED, details.status)
+                    }
 
-            val details = XtreamParser.parseAuthResponse(body)
-            if (details.auth != 1) {
-                return@withContext LoginResult.Error(LoginErrorReason.INVALID_CREDENTIALS)
-            }
-            if (details.status.isNotBlank() && !details.status.equals("Active", ignoreCase = true)) {
-                return@withContext LoginResult.Error(LoginErrorReason.EXPIRED_OR_DISABLED, details.status)
-            }
+                    val initialCredentials = ServerCredentials(
+                        profileName = profileName,
+                        hostUrl = candidateHost,
+                        username = username,
+                        password = password
+                    )
+                    val syncOutcome = syncAllContentInternal(initialCredentials, details)
+                    if (syncOutcome.validResponses == 0) {
+                        return@withContext LoginResult.Error(
+                            LoginErrorReason.NETWORK_ERROR,
+                            syncOutcome.lastDetail.ifBlank { "No categories or channels returned" }
+                        )
+                    }
 
-            prefs.saveSession(credentials, details)
-            syncAllContentInternal(credentials)
-            LoginResult.Success(details)
-        } catch (e: UnknownHostException) {
-            LoginResult.Error(LoginErrorReason.INVALID_URL, e.localizedMessage.orEmpty())
-        } catch (e: Exception) {
-            LoginResult.Error(LoginErrorReason.NETWORK_ERROR, e.localizedMessage.orEmpty())
+                    val finalCredentials = initialCredentials.copy(hostUrl = syncOutcome.effectiveHostUrl)
+                    prefs.saveSession(finalCredentials, details)
+                    prefs.setLastContentUpdate(System.currentTimeMillis())
+                    return@withContext LoginResult.Success(details)
+                }
+                is AuthFetchResult.HttpFailure -> {
+                    if (authResult.code == 401 || authResult.code == 404) {
+                        return@withContext LoginResult.Error(
+                            LoginErrorReason.INVALID_CREDENTIALS,
+                            "HTTP ${authResult.code}"
+                        )
+                    }
+                    lastErrorCode = authResult.code
+                    lastErrorMsg = "HTTP ${authResult.code}"
+                }
+                is AuthFetchResult.NetworkFailure -> {
+                    if (authResult.isUnknownHost) unknownHostCount++
+                    lastErrorMsg = authResult.message
+                }
+            }
+        }
+
+        if (unknownHostCount == candidates.size) {
+            LoginResult.Error(LoginErrorReason.INVALID_URL, lastErrorMsg)
+        } else {
+            LoginResult.Error(
+                LoginErrorReason.NETWORK_ERROR,
+                lastErrorMsg.ifBlank { lastErrorCode?.let { "HTTP $it" }.orEmpty() }
+            )
         }
     }
 
@@ -122,25 +149,32 @@ class IptvRepository(
             return@withContext Result.failure(IllegalStateException("Not logged in"))
         }
         try {
+            var details = current.accountDetails
             val url = NetworkModule.buildPlayerApiUrl(current.credentials.hostUrl)
-            val authResp = api.callApi(
+            val authRes = fetchAuthWithUaFallback(
                 url = url,
                 params = mapOf(
                     "username" to current.credentials.username,
                     "password" to current.credentials.password
                 )
             )
-            if (authResp.isSuccessful) {
-                val raw = authResp.body()?.string().orEmpty()
-                if (raw.trimStart().startsWith("{")) {
-                    val details = XtreamParser.parseAuthResponse(raw)
-                    if (details.auth == 1) {
-                        prefs.updateAccountDetails(details)
-                    }
+            if (authRes is AuthFetchResult.SuccessJson) {
+                val parsed = XtreamParser.parseAuthResponse(authRes.json)
+                if (parsed.auth == 1) {
+                    details = parsed
+                    prefs.updateAccountDetails(parsed)
                 }
             }
-            syncAllContentInternal(current.credentials)
-            Result.success(Unit)
+            val syncOutcome = syncAllContentInternal(current.credentials, details)
+            if (syncOutcome.validResponses > 0) {
+                if (syncOutcome.effectiveHostUrl != current.credentials.hostUrl) {
+                    prefs.saveSession(current.credentials.copy(hostUrl = syncOutcome.effectiveHostUrl), details)
+                }
+                prefs.setLastContentUpdate(System.currentTimeMillis())
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(syncOutcome.lastDetail.ifBlank { "Sync failed" }))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -151,20 +185,17 @@ class IptvRepository(
         if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withContext
         try {
             val url = NetworkModule.buildPlayerApiUrl(current.credentials.hostUrl)
-            val resp = api.callApi(
+            val res = fetchAuthWithUaFallback(
                 url = url,
                 params = mapOf(
                     "username" to current.credentials.username,
                     "password" to current.credentials.password
                 )
             )
-            if (resp.isSuccessful) {
-                val raw = resp.body()?.string().orEmpty()
-                if (raw.trimStart().startsWith("{")) {
-                    val details = XtreamParser.parseAuthResponse(raw)
-                    if (details.auth == 1) {
-                        prefs.updateAccountDetails(details)
-                    }
+            if (res is AuthFetchResult.SuccessJson) {
+                val details = XtreamParser.parseAuthResponse(res.json)
+                if (details.auth == 1) {
+                    prefs.updateAccountDetails(details)
                 }
             }
         } catch (_: Throwable) {
@@ -172,48 +203,153 @@ class IptvRepository(
         }
     }
 
-    private suspend fun syncAllContentInternal(credentials: ServerCredentials) = coroutineScope {
-        val sKey = serverKeyFor(credentials)
-        val url = NetworkModule.buildPlayerApiUrl(credentials.hostUrl)
+    private data class SyncOutcome(
+        val effectiveHostUrl: String,
+        val validResponses: Int,
+        val totalItemsSaved: Int,
+        val lastDetail: String
+    )
+
+    private suspend fun syncAllContentInternal(
+        credentials: ServerCredentials,
+        details: AccountDetails? = null
+    ): SyncOutcome {
+        val candidateHosts = buildCandidateHosts(credentials.hostUrl, details)
         val baseParams = mapOf(
             "username" to credentials.username,
             "password" to credentials.password
         )
+        var effectiveHost = credentials.hostUrl
+        var validResponses = 0
+        var totalItems = 0
+        var lastDetail = ""
 
-        val liveCatsDef = async { fetchSafe(url, baseParams + ("action" to "get_live_categories")) }
-        val liveStreamsDef = async { fetchSafe(url, baseParams + ("action" to "get_live_streams")) }
-        val vodCatsDef = async { fetchSafe(url, baseParams + ("action" to "get_vod_categories")) }
-        val vodStreamsDef = async { fetchSafe(url, baseParams + ("action" to "get_vod_streams")) }
-        val seriesCatsDef = async { fetchSafe(url, baseParams + ("action" to "get_series_categories")) }
-        val seriesListDef = async { fetchSafe(url, baseParams + ("action" to "get_series")) }
-
-        val liveJob = launch {
-            val catsJson = liveCatsDef.await()
-            val streamsJson = liveStreamsDef.await()
-            if (catsJson != null || streamsJson != null) {
-                saveParsedType(sKey, MediaContentType.LIVE, catsJson ?: "[]", streamsJson ?: "[]")
+        // Step 1: Sync LIVE sequentially across candidate hosts until Live responds validly
+        var liveSynced = false
+        for (host in candidateHosts) {
+            val sKey = NetworkModule.buildServerKey(host, credentials.username)
+            val url = NetworkModule.buildPlayerApiUrl(host)
+            val liveStats = syncTypeSequential(
+                serverKey = sKey,
+                url = url,
+                baseParams = baseParams,
+                type = MediaContentType.LIVE,
+                catsAction = "get_live_categories",
+                itemsAction = "get_live_streams"
+            )
+            if (liveStats.validResponses > 0) {
+                effectiveHost = host
+                validResponses += liveStats.validResponses
+                totalItems += liveStats.itemsSaved
+                liveSynced = true
+                break
+            } else if (liveStats.lastDetail.isNotBlank()) {
+                lastDetail = liveStats.lastDetail
             }
         }
-        val vodJob = launch {
-            val catsJson = vodCatsDef.await()
-            val streamsJson = vodStreamsDef.await()
-            if (catsJson != null || streamsJson != null) {
-                saveParsedType(sKey, MediaContentType.VOD, catsJson ?: "[]", streamsJson ?: "[]")
+
+        // If working host differed from original credentials.hostUrl, keep consistent serverKey
+        val activeServerKey = NetworkModule.buildServerKey(effectiveHost, credentials.username)
+        val activeUrl = NetworkModule.buildPlayerApiUrl(effectiveHost)
+
+        // Step 2: Sync VOD sequentially (avoid flooding Cloudflare/Xtream with 6 parallel calls)
+        val vodStats = syncTypeSequential(
+            serverKey = activeServerKey,
+            url = activeUrl,
+            baseParams = baseParams,
+            type = MediaContentType.VOD,
+            catsAction = "get_vod_categories",
+            itemsAction = "get_vod_streams"
+        )
+        validResponses += vodStats.validResponses
+        totalItems += vodStats.itemsSaved
+        if (!liveSynced && vodStats.lastDetail.isNotBlank()) lastDetail = vodStats.lastDetail
+
+        // Step 3: Sync SERIES sequentially
+        val seriesStats = syncTypeSequential(
+            serverKey = activeServerKey,
+            url = activeUrl,
+            baseParams = baseParams,
+            type = MediaContentType.SERIES,
+            catsAction = "get_series_categories",
+            itemsAction = "get_series"
+        )
+        validResponses += seriesStats.validResponses
+        totalItems += seriesStats.itemsSaved
+        if (!liveSynced && seriesStats.lastDetail.isNotBlank()) lastDetail = seriesStats.lastDetail
+
+        return SyncOutcome(
+            effectiveHostUrl = effectiveHost,
+            validResponses = validResponses,
+            totalItemsSaved = totalItems,
+            lastDetail = lastDetail
+        )
+    }
+
+    private data class TypeSyncStats(
+        val validResponses: Int,
+        val itemsSaved: Int,
+        val lastDetail: String
+    )
+
+    private suspend fun syncTypeSequential(
+        serverKey: String,
+        url: String,
+        baseParams: Map<String, String>,
+        type: MediaContentType,
+        catsAction: String,
+        itemsAction: String
+    ): TypeSyncStats {
+        var valid = 0
+        var savedCount = 0
+        var lastDetail = ""
+
+        val catsFetch = fetchCategoriesWithFallback(url, baseParams + ("action" to catsAction), type)
+        if (catsFetch.items != null) {
+            valid++
+            val catEntities = catsFetch.items.mapIndexed { idx, c ->
+                CachedCategoryEntity(
+                    compositeKey = "${serverKey}_${type.name}_${c.categoryId}",
+                    serverKey = serverKey,
+                    contentType = type.name,
+                    categoryId = c.categoryId,
+                    categoryName = c.categoryName,
+                    sortOrder = idx
+                )
             }
-        }
-        val seriesJob = launch {
-            val catsJson = seriesCatsDef.await()
-            val seriesJson = seriesListDef.await()
-            if (catsJson != null || seriesJson != null) {
-                saveParsedType(sKey, MediaContentType.SERIES, catsJson ?: "[]", seriesJson ?: "[]")
-            }
+            dao.replaceCategories(serverKey, type.name, catEntities)
+        } else if (catsFetch.detail.isNotBlank()) {
+            lastDetail = catsFetch.detail
         }
 
-        liveJob.join()
-        vodJob.join()
-        seriesJob.join()
+        val itemsFetch = fetchStreamsWithFallback(url, baseParams + ("action" to itemsAction), type)
+        if (itemsFetch.items != null) {
+            valid++
+            savedCount = itemsFetch.items.size
+            val itemEntities = itemsFetch.items.map { ch ->
+                CachedChannelEntity(
+                    compositeKey = "${serverKey}_${type.name}_${ch.id}",
+                    serverKey = serverKey,
+                    contentType = type.name,
+                    itemId = ch.id,
+                    name = ch.name,
+                    icon = ch.icon,
+                    categoryId = ch.categoryId,
+                    streamNumber = ch.streamNumber,
+                    directSource = ch.directSource,
+                    containerExtension = ch.containerExtension,
+                    rating = ch.rating,
+                    epgChannelId = ch.epgChannelId,
+                    hasArchive = ch.hasArchive,
+                    addedTimestamp = ch.addedTimestamp
+                )
+            }
+            dao.replaceChannels(serverKey, type.name, itemEntities)
+        } else if (itemsFetch.detail.isNotBlank()) {
+            lastDetail = itemsFetch.detail
+        }
 
-        prefs.setLastContentUpdate(System.currentTimeMillis())
+        return TypeSyncStats(validResponses = valid, itemsSaved = savedCount, lastDetail = lastDetail)
     }
 
     suspend fun ensureContentTypeSyncedIfEmpty(type: MediaContentType) = withContext(Dispatchers.IO) {
@@ -222,7 +358,6 @@ class IptvRepository(
         val sKey = serverKeyFor(current.credentials)
         if (dao.getChannelCount(sKey, type.name) > 0) return@withContext
 
-        val url = NetworkModule.buildPlayerApiUrl(current.credentials.hostUrl)
         val baseParams = mapOf(
             "username" to current.credentials.username,
             "password" to current.credentials.password
@@ -232,67 +367,237 @@ class IptvRepository(
             MediaContentType.VOD -> "get_vod_categories" to "get_vod_streams"
             MediaContentType.SERIES -> "get_series_categories" to "get_series"
         }
-        coroutineScope {
-            val catsDef = async { fetchSafe(url, baseParams + ("action" to catsAction)) }
-            val itemsDef = async { fetchSafe(url, baseParams + ("action" to itemsAction)) }
-            val catsJson = catsDef.await()
-            val itemsJson = itemsDef.await()
-            if (catsJson != null || itemsJson != null) {
-                saveParsedType(sKey, type, catsJson ?: "[]", itemsJson ?: "[]")
+
+        val candidates = buildCandidateHosts(current.credentials.hostUrl, current.accountDetails)
+        for (host in candidates) {
+            val hostKey = NetworkModule.buildServerKey(host, current.credentials.username)
+            val url = NetworkModule.buildPlayerApiUrl(host)
+            val stats = syncTypeSequential(hostKey, url, baseParams, type, catsAction, itemsAction)
+            if (stats.validResponses > 0) {
+                if (host != current.credentials.hostUrl) {
+                    prefs.saveSession(current.credentials.copy(hostUrl = host), current.accountDetails)
+                }
+                break
             }
         }
     }
 
-    private suspend fun fetchSafe(url: String, params: Map<String, String>): String? {
-        return try {
-            val res = api.callApi(url, params)
-            if (res.isSuccessful) res.body()?.string() else null
-        } catch (_: Throwable) {
-            null
+    suspend fun ensureAllContentSyncedIfEmpty() = withContext(Dispatchers.IO) {
+        val current = prefs.settingsFlow.first()
+        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withContext
+        val sKey = serverKeyFor(current.credentials)
+        val liveCount = dao.getChannelCount(sKey, MediaContentType.LIVE.name)
+        val vodCount = dao.getChannelCount(sKey, MediaContentType.VOD.name)
+        val seriesCount = dao.getChannelCount(sKey, MediaContentType.SERIES.name)
+        if (liveCount == 0 && vodCount == 0 && seriesCount == 0) {
+            val outcome = syncAllContentInternal(current.credentials, current.accountDetails)
+            if (outcome.validResponses > 0) {
+                if (outcome.effectiveHostUrl != current.credentials.hostUrl) {
+                    prefs.saveSession(
+                        current.credentials.copy(hostUrl = outcome.effectiveHostUrl),
+                        current.accountDetails
+                    )
+                }
+                prefs.setLastContentUpdate(System.currentTimeMillis())
+            }
         }
     }
 
-    private suspend fun saveParsedType(
-        serverKey: String,
-        type: MediaContentType,
-        categoriesJson: String,
-        itemsJson: String
-    ) {
-        val cats = XtreamParser.parseCategories(categoriesJson, type)
-        val items = when (type) {
-            MediaContentType.LIVE -> XtreamParser.parseLiveStreams(itemsJson)
-            MediaContentType.VOD -> XtreamParser.parseVodStreams(itemsJson)
-            MediaContentType.SERIES -> XtreamParser.parseSeriesList(itemsJson)
+    private sealed interface AuthFetchResult {
+        data class SuccessJson(val json: String) : AuthFetchResult
+        data class HttpFailure(val code: Int) : AuthFetchResult
+        data class NetworkFailure(val message: String, val isUnknownHost: Boolean) : AuthFetchResult
+    }
+
+    private suspend fun fetchAuthWithUaFallback(
+        url: String,
+        params: Map<String, String>
+    ): AuthFetchResult {
+        val uas = buildUserAgentTryList()
+        var lastResult: AuthFetchResult = AuthFetchResult.NetworkFailure("Connection failed", false)
+        for ((index, ua) in uas.withIndex()) {
+            try {
+                val res = api.callApi(url = url, params = params, userAgent = ua)
+                if (res.isSuccessful) {
+                    val bodyStr = res.body()?.string().orEmpty()
+                    val cleaned = XtreamParser.cleanJsonStart(bodyStr)
+                    if (cleaned.startsWith("{")) {
+                        preferredUserAgent = ua
+                        return AuthFetchResult.SuccessJson(cleaned)
+                    }
+                    lastResult = AuthFetchResult.HttpFailure(403)
+                } else {
+                    lastResult = AuthFetchResult.HttpFailure(res.code())
+                    if (res.code() == 401 || res.code() == 404) {
+                        return lastResult
+                    }
+                }
+            } catch (e: UnknownHostException) {
+                lastResult = AuthFetchResult.NetworkFailure(e.localizedMessage.orEmpty(), true)
+            } catch (e: Throwable) {
+                lastResult = AuthFetchResult.NetworkFailure(e.localizedMessage.orEmpty(), false)
+            }
+            if (index < uas.lastIndex) delay(250L)
         }
-        val catEntities = cats.mapIndexed { idx, c ->
-            CachedCategoryEntity(
-                compositeKey = "${serverKey}_${type.name}_${c.categoryId}",
-                serverKey = serverKey,
-                contentType = type.name,
-                categoryId = c.categoryId,
-                categoryName = c.categoryName,
-                sortOrder = idx
-            )
+        return lastResult
+    }
+
+    private data class ParsedFetch<T>(
+        val items: List<T>?,
+        val detail: String = ""
+    )
+
+    private suspend fun fetchCategoriesWithFallback(
+        url: String,
+        params: Map<String, String>,
+        type: MediaContentType
+    ): ParsedFetch<CategoryItem> {
+        val uas = buildUserAgentTryList()
+        var lastDetail = ""
+        for ((idx, ua) in uas.withIndex()) {
+            try {
+                val res = api.callApi(url = url, params = params, userAgent = ua)
+                if (res.isSuccessful) {
+                    val body = res.body()
+                    if (body != null) {
+                        val parsed = body.use { rb ->
+                            BufferedReader(InputStreamReader(rb.byteStream(), StandardCharsets.UTF_8), 32 * 1024).use { reader ->
+                                XtreamParser.parseCategoriesStream(reader, type)
+                            }
+                        }
+                        if (parsed != null) {
+                            preferredUserAgent = ua
+                            return ParsedFetch(parsed)
+                        }
+                    }
+                    lastDetail = "Invalid JSON response"
+                } else {
+                    lastDetail = "HTTP ${res.code()}"
+                }
+            } catch (e: Throwable) {
+                lastDetail = e.localizedMessage.orEmpty()
+            }
+            if (idx < uas.lastIndex) delay(300L)
         }
-        val itemEntities = items.map { ch ->
-            CachedChannelEntity(
-                compositeKey = "${serverKey}_${type.name}_${ch.id}",
-                serverKey = serverKey,
-                contentType = type.name,
-                itemId = ch.id,
-                name = ch.name,
-                icon = ch.icon,
-                categoryId = ch.categoryId,
-                streamNumber = ch.streamNumber,
-                directSource = ch.directSource,
-                containerExtension = ch.containerExtension,
-                rating = ch.rating,
-                epgChannelId = ch.epgChannelId,
-                hasArchive = ch.hasArchive,
-                addedTimestamp = ch.addedTimestamp
-            )
+        return ParsedFetch(null, lastDetail)
+    }
+
+    private suspend fun fetchStreamsWithFallback(
+        url: String,
+        params: Map<String, String>,
+        type: MediaContentType
+    ): ParsedFetch<ChannelItem> {
+        val uas = buildUserAgentTryList()
+        var lastDetail = ""
+        for ((idx, ua) in uas.withIndex()) {
+            try {
+                val res = api.callApi(url = url, params = params, userAgent = ua)
+                if (res.isSuccessful) {
+                    val body = res.body()
+                    if (body != null) {
+                        val parsed = body.use { rb ->
+                            BufferedReader(InputStreamReader(rb.byteStream(), StandardCharsets.UTF_8), 64 * 1024).use { reader ->
+                                XtreamParser.parseStreamsStream(reader, type)
+                            }
+                        }
+                        if (parsed != null) {
+                            preferredUserAgent = ua
+                            return ParsedFetch(parsed)
+                        }
+                    }
+                    lastDetail = "Invalid JSON response"
+                } else {
+                    lastDetail = "HTTP ${res.code()}"
+                }
+            } catch (e: Throwable) {
+                lastDetail = e.localizedMessage.orEmpty()
+            }
+            if (idx < uas.lastIndex) delay(300L)
         }
-        dao.replaceContent(serverKey, type.name, catEntities, itemEntities)
+        return ParsedFetch(null, lastDetail)
+    }
+
+    private fun buildUserAgentTryList(): List<String> {
+        return buildList {
+            add(preferredUserAgent)
+            if (NetworkModule.IPTV_USER_AGENT != preferredUserAgent) {
+                add(NetworkModule.IPTV_USER_AGENT)
+            }
+            NetworkModule.FALLBACK_USER_AGENTS.forEach { ua ->
+                if (!contains(ua)) add(ua)
+            }
+        }
+    }
+
+    private fun buildCandidateHosts(
+        primaryHost: String,
+        details: AccountDetails?
+    ): List<String> {
+        val list = LinkedHashSet<String>()
+        val normalized = NetworkModule.normalizeHostUrl(primaryHost)
+        if (normalized.isNotBlank()) list.add(normalized)
+
+        val hostOnly = runCatching { Uri.parse(normalized).host.orEmpty() }.getOrDefault("")
+        val currentPort = runCatching { Uri.parse(normalized).port }.getOrDefault(-1)
+
+        if (details != null && details.serverUrl.isNotBlank()) {
+            val srvHost = details.serverUrl.trim()
+                .removePrefix("http://")
+                .removePrefix("https://")
+                .trimEnd('/')
+            val proto = details.serverProtocol.trim().lowercase().ifBlank { "http" }
+            val port = if (proto == "https") {
+                details.httpsPort.trim().ifBlank { details.serverPort.trim() }
+            } else {
+                details.serverPort.trim()
+            }
+            if (srvHost.isNotBlank()) {
+                val portSuffix = if (port.isNotBlank() && port != "80" && port != "443") ":$port" else ""
+                list.add("$proto://$srvHost$portSuffix")
+                if (details.serverPort.isNotBlank() && details.serverPort != "80") {
+                    list.add("http://$srvHost:${details.serverPort.trim()}")
+                }
+                if (details.httpsPort.isNotBlank() && details.httpsPort != "443") {
+                    list.add("https://$srvHost:${details.httpsPort.trim()}")
+                }
+                list.add("https://$srvHost")
+            }
+        }
+
+        if (hostOnly.isNotBlank()) {
+            if (normalized.startsWith("http://", ignoreCase = true)) {
+                if (currentPort == 2095) {
+                    list.add("https://$hostOnly:2096")
+                }
+                list.add("https://$hostOnly")
+                list.add("http://$hostOnly")
+            } else if (normalized.startsWith("https://", ignoreCase = true)) {
+                list.add("http://$hostOnly:2095")
+                list.add("http://$hostOnly")
+            }
+        }
+        return list.toList()
+    }
+
+    private suspend fun fetchSafe(url: String, params: Map<String, String>): String? {
+        for (ua in buildUserAgentTryList()) {
+            try {
+                val res = api.callApi(url = url, params = params, userAgent = ua)
+                if (res.isSuccessful) {
+                    val str = res.body()?.string()
+                    if (!str.isNullOrBlank()) {
+                        val cleaned = XtreamParser.cleanJsonStart(str)
+                        if (cleaned.startsWith("{") || cleaned.startsWith("[")) {
+                            preferredUserAgent = ua
+                            return cleaned
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                // try next UA
+            }
+        }
+        return null
     }
 
     fun observeCategories(serverKey: String, type: MediaContentType): Flow<List<CategoryItem>> {

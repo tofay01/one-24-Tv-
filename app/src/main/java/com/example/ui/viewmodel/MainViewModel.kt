@@ -234,14 +234,30 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         }
     }
 
+    private var initialSyncAttempted = false
+
     fun ensureLiveSynced() {
         viewModelScope.launch {
             repository.ensureContentTypeSyncedIfEmpty(MediaContentType.LIVE)
         }
     }
 
+    fun ensureInitialContentSynced() {
+        if (initialSyncAttempted || _isRefreshing.value) return
+        initialSyncAttempted = true
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                repository.ensureAllContentSyncedIfEmpty()
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
     fun logout(onComplete: () -> Unit) {
         viewModelScope.launch {
+            initialSyncAttempted = false
             repository.logout()
             _authState.value = AuthUiState.Idle
             onComplete()

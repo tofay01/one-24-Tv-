@@ -90,4 +90,95 @@ class XtreamParserTest {
         assertEquals(1, parsedArr.episodesBySeason[1]?.size)
         assertEquals("301", parsedArr.episodesBySeason[1]?.firstOrNull()?.id)
     }
+
+    @Test
+    fun streamingParsers_handleBomKeyedObjectsAndCategoryIds_andRejectHtml() {
+        val catsWithBomAndObject = "\uFEFF" + """
+            {
+              "0": {"category_id": "10", "category_name": "Sports"},
+              "1": {"id": "20", "name": "News"}
+            }
+        """.trimIndent()
+        val cats = XtreamParser.parseCategories(catsWithBomAndObject, com.example.domain.model.MediaContentType.LIVE)
+        assertEquals(2, cats.size)
+        assertEquals("10", cats[0].categoryId)
+        assertEquals("Sports", cats[0].categoryName)
+        assertEquals("20", cats[1].categoryId)
+        assertEquals("News", cats[1].categoryName)
+
+        val streamsWithCategoryIds = "\uFEFF" + """
+            [
+              {"num": 1, "name": "beIN 1", "stream_id": 501, "category_id": "", "category_ids": [10, 99]},
+              {"num": 2, "name": "News HD", "id": "502", "category_ids": ["20"]}
+            ]
+        """.trimIndent()
+        val streams = XtreamParser.parseLiveStreams(streamsWithCategoryIds)
+        assertEquals(2, streams.size)
+        assertEquals("501", streams[0].id)
+        assertEquals("10", streams[0].categoryId)
+        assertEquals("502", streams[1].id)
+        assertEquals("20", streams[1].categoryId)
+
+        val htmlBlocked = "<!DOCTYPE html><html><title>Attention Required! | Cloudflare</title></html>"
+        org.junit.Assert.assertNull(
+            XtreamParser.parseCategoriesStream(
+                java.io.StringReader(htmlBlocked),
+                com.example.domain.model.MediaContentType.LIVE
+            )
+        )
+    }
+
+    @Test
+    fun loginAndSync_retriesWithFallbackUserAgentWhenFirstReturns403() = kotlinx.coroutines.runBlocking {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            ctx,
+            com.example.data.local.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+        val fakeApi = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                if (userAgent == NetworkModule.IPTV_USER_AGENT) {
+                    return retrofit2.Response.error(
+                        403,
+                        okhttp3.ResponseBody.create(null, "<html>403 Forbidden</html>")
+                    )
+                }
+                val action = params["action"].orEmpty()
+                val json = when (action) {
+                    "" -> """{"user_info":{"username":"u1","auth":1,"status":"Active"},"server_info":{"url":"20272028.com","port":"2095","server_protocol":"http"}}"""
+                    "get_live_categories" -> """[{"category_id":"1","category_name":"Arabic"}]"""
+                    "get_live_streams" -> """[{"stream_id":10,"name":"Ch 1","category_id":"1","num":1}]"""
+                    "get_vod_categories" -> """[]"""
+                    "get_vod_streams" -> """[]"""
+                    "get_series_categories" -> """[]"""
+                    "get_series" -> """[]"""
+                    else -> """[]"""
+                }
+                return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+            }
+        }
+
+        try {
+            val repo = com.example.data.repository.IptvRepository(fakeApi, db.iptvDao(), prefs)
+            val result = repo.loginAndSync(
+                com.example.domain.model.ServerCredentials(
+                    hostUrl = "http://20272028.com:2095",
+                    username = "u1",
+                    password = "p1"
+                )
+            )
+            assertTrue(result is com.example.data.repository.LoginResult.Success)
+            val sKey = NetworkModule.buildServerKey("http://20272028.com:2095", "u1")
+            assertEquals(1, db.iptvDao().getChannelCount(sKey, com.example.domain.model.MediaContentType.LIVE.name))
+        } finally {
+            db.close()
+        }
+    }
 }
+

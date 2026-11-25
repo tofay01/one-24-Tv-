@@ -9,31 +9,43 @@ import java.util.concurrent.TimeUnit
 
 object NetworkModule {
     const val DEFAULT_HOST_URL = "http://20272028.com:2095"
-    const val IPTV_USER_AGENT = "ONE24TV/2.0 (Android; Media3)"
+    const val IPTV_USER_AGENT = "IPTVSmartersPro"
+    val FALLBACK_USER_AGENTS = listOf(
+        "Mozilla/5.0 (Linux; Android 13; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "XCIPTV",
+        "Dalvik/2.1.0 (Linux; U; Android 13; Android TV)"
+    )
 
     val okHttpClient: OkHttpClient by lazy {
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BASIC
         }
         val dispatcher = Dispatcher().apply {
-            maxRequests = 64
-            maxRequestsPerHost = 12
+            maxRequests = 16
+            maxRequestsPerHost = 4
         }
         OkHttpClient.Builder()
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
             .retryOnConnectionFailure(true)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
-                    .header("User-Agent", IPTV_USER_AGENT)
-                    .header("Accept", "application/json, */*")
-                    .build()
-                chain.proceed(req)
+                val original = chain.request()
+                val builder = original.newBuilder()
+                if (original.header("User-Agent").isNullOrBlank()) {
+                    builder.header("User-Agent", IPTV_USER_AGENT)
+                }
+                if (original.header("Accept").isNullOrBlank()) {
+                    builder.header("Accept", "application/json, text/plain, */*")
+                }
+                if (original.header("Accept-Language").isNullOrBlank()) {
+                    builder.header("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
+                }
+                chain.proceed(builder.build())
             }
             .addInterceptor(logging)
             .build()

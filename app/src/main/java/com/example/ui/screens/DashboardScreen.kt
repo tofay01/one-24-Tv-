@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Mail
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -51,7 +50,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -94,7 +92,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
@@ -104,8 +101,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val EspressoCenterGlow = Color(0xFF3E2209)
-private val EspressoDark = Color(0xFF170C03)
+private val EspressoCenterGlow = Color(0xFF47270A)
+private val EspressoDark = Color(0xFF190C03)
 private val LuxuryBgDeep = Color(0xFF0A0501)
 private val GoldHighlight = Color(0xFFFFE7A6)
 private val GoldPrimary = Color(0xFFF5B951)
@@ -199,7 +196,7 @@ fun DashboardScreen(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(EspressoCenterGlow, EspressoDark, LuxuryBgDeep),
-                        radius = 1500f
+                        radius = 1600f
                     )
                 )
         ) {
@@ -214,32 +211,35 @@ fun DashboardScreen(
                 val isWide = maxWidth >= 520.dp
                 val arrowSize = if (isWide) 40.dp else 28.dp
                 val tileSpacing = if (isWide) 18.dp else 8.dp
-                val tileWidth = if (isWide) {
-                    minOf(
-                        (maxWidth * 0.68f - 36.dp) / 3f,
-                        containerHeight * 0.42f,
-                        196.dp
-                    ).coerceAtLeast(108.dp)
+                val tileHeight: Dp
+                val tileWidth: Dp
+                if (isWide) {
+                    val maxRowWidthForTiles = (maxWidth - arrowSize * 2 - tileSpacing * 4 - 44.dp).coerceAtLeast(300.dp)
+                    val maxWidthPerTile = maxRowWidthForTiles / 3f
+                    val desiredHeight = (containerHeight * 0.56f).coerceIn(185.dp, 340.dp)
+                    val candidateWidth = desiredHeight * 0.80f
+                    tileWidth = minOf(candidateWidth, maxWidthPerTile).coerceAtLeast(100.dp)
+                    tileHeight = (tileWidth / 0.80f).coerceAtMost(containerHeight * 0.58f)
                 } else {
-                    ((maxWidth - 88.dp) / 3f).coerceIn(82.dp, 114.dp)
+                    tileWidth = ((maxWidth - 94.dp) / 3f).coerceIn(82.dp, 126.dp)
+                    tileHeight = tileWidth * 1.28f
                 }
-                val tileHeight = tileWidth * (if (isWide) 1.18f else 1.22f)
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .heightIn(min = containerHeight)
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = if (isWide) 10.dp else 8.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // 1. Luxury Top Bar: no server label, centered uppercase ONE 24 TV, 3 golden circle icons right
+                    // 1. Luxury Top Bar: centered uppercase ONE 24 TV + 3 golden/amber circles right
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 6.dp)
+                                .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = buildAnnotatedString {
@@ -269,8 +269,8 @@ fun DashboardScreen(
                                     }
                                 },
                                 fontFamily = OutfitFontFamily,
-                                fontSize = if (isWide) 28.sp else 22.sp,
-                                letterSpacing = 1.sp,
+                                fontSize = if (isWide) 32.sp else 23.sp,
+                                letterSpacing = 1.2.sp,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .align(Alignment.Center)
@@ -279,14 +279,14 @@ fun DashboardScreen(
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(if (isWide) 10.dp else 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (isWide) 12.dp else 6.dp),
                                 modifier = Modifier.align(Alignment.CenterEnd)
                             ) {
                                 GoldTopCircleButton(
                                     icon = Icons.Filled.AccessTime,
                                     contentDescription = stringResource(R.string.section_continue_watching),
                                     brightStyle = false,
-                                    buttonSize = if (isWide) 38.dp else 32.dp,
+                                    buttonSize = if (isWide) 40.dp else 32.dp,
                                     testTag = "dashboard_history_button",
                                     onClick = onOpenFavorites
                                 )
@@ -295,29 +295,35 @@ fun DashboardScreen(
                                     icon = Icons.Filled.Mail,
                                     contentDescription = stringResource(R.string.section_account),
                                     brightStyle = true,
-                                    buttonSize = if (isWide) 38.dp else 32.dp,
+                                    buttonSize = if (isWide) 40.dp else 32.dp,
                                     testTag = "dashboard_account_pill",
                                     onClick = onOpenAccount
                                 )
 
-                                val refreshCircleSize = if (isWide) 38.dp else 32.dp
+                                val refreshCircleSize = if (isWide) 40.dp else 32.dp
                                 val refreshInteraction = remember { MutableInteractionSource() }
                                 val refreshFocused by refreshInteraction.collectIsFocusedAsState()
                                 Box(
                                     modifier = Modifier
                                         .size(refreshCircleSize)
+                                        .shadow(
+                                            elevation = if (refreshFocused) 14.dp else 8.dp,
+                                            shape = CircleShape,
+                                            ambientColor = GoldBronze,
+                                            spotColor = GoldPrimary
+                                        )
                                         .clip(CircleShape)
                                         .background(
                                             Brush.radialGradient(
                                                 colors = if (refreshFocused) {
                                                     listOf(GoldPrimary, GoldBronze)
                                                 } else {
-                                                    listOf(Color(0xFF4F2B0B), Color(0xFF1A0D03))
+                                                    listOf(Color(0xFF6B3B12), Color(0xFF2B1404))
                                                 }
                                             )
                                         )
                                         .border(
-                                            width = if (refreshFocused) 2.5.dp else 1.5.dp,
+                                            width = if (refreshFocused) 2.5.dp else 1.4.dp,
                                             color = if (refreshFocused) Color.White else GoldPrimary,
                                             shape = CircleShape
                                         )
@@ -340,8 +346,8 @@ fun DashboardScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = stringResource(R.string.action_refresh),
-                                            tint = GoldHighlight,
-                                            modifier = Modifier.size(if (isWide) 20.dp else 17.dp)
+                                            tint = Color.White,
+                                            modifier = Modifier.size(if (isWide) 21.dp else 17.dp)
                                         )
                                     }
                                 }
@@ -353,10 +359,10 @@ fun DashboardScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 4.dp)
+                                .padding(horizontal = 28.dp, vertical = 4.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(BronzeCardSurface.copy(alpha = 0.92f))
-                                .border(1.dp, GoldBronze.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .border(1.dp, GoldBronze.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                                 .padding(10.dp)
                         ) {
                             Text(
@@ -373,167 +379,106 @@ fun DashboardScreen(
                         }
                     }
 
-                    // 2. Center Carousel: Left Chevron + 3 Rounded-Oval Medallions + Right Chevron + Downward Triangle
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = if (isWide) 18.dp else 6.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    // 2. Center Carousel: Left Chevron + 3 Tall Portrait Cards + Right Chevron
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (isWide) 18.dp else 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            CarouselArrowButton(
+                                icon = Icons.Filled.ChevronLeft,
+                                contentDescription = stringResource(R.string.back),
+                                size = arrowSize,
+                                testTag = "dashboard_prev_tile_button",
+                                onClick = {
+                                    val prev = (selectedTileIndex + 2) % 3
+                                    selectedTileIndex = prev
+                                    runCatching { tileFocusRequesters[prev].requestFocus() }
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.width(if (isWide) 18.dp else 6.dp))
+
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CarouselArrowButton(
-                                    icon = Icons.Filled.ChevronLeft,
-                                    contentDescription = stringResource(R.string.back),
-                                    size = arrowSize,
-                                    testTag = "dashboard_prev_tile_button",
+                                LuxuryPortraitTile(
+                                    title = stringResource(R.string.tile_live_tv),
+                                    drawableRes = R.drawable.img_tile_v3_tv,
+                                    isCompact = !isWide,
+                                    isSelected = selectedTileIndex == 0,
+                                    focusRequester = tileFocusRequesters[0],
+                                    onFocused = { selectedTileIndex = 0 },
+                                    testTag = "card_live_tv",
                                     onClick = {
-                                        val prev = (selectedTileIndex + 2) % 3
-                                        selectedTileIndex = prev
-                                        runCatching { tileFocusRequesters[prev].requestFocus() }
-                                    }
+                                        selectedTileIndex = 0
+                                        onOpenCatalog(MediaContentType.LIVE)
+                                    },
+                                    tileWidth = tileWidth,
+                                    tileHeight = tileHeight
                                 )
-
-                                Spacer(modifier = Modifier.width(if (isWide) 14.dp else 6.dp))
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LuxuryPortraitTile(
-                                        title = stringResource(R.string.tile_live_tv),
-                                        drawableRes = R.drawable.img_tile_v3_tv,
-                                        isCompact = !isWide,
-                                        isSelected = selectedTileIndex == 0,
-                                        focusRequester = tileFocusRequesters[0],
-                                        onFocused = { selectedTileIndex = 0 },
-                                        testTag = "card_live_tv",
-                                        onClick = {
-                                            selectedTileIndex = 0
-                                            onOpenCatalog(MediaContentType.LIVE)
-                                        },
-                                        tileWidth = tileWidth,
-                                        tileHeight = tileHeight
-                                    )
-                                    LuxuryPortraitTile(
-                                        title = stringResource(R.string.tile_movies),
-                                        drawableRes = R.drawable.img_tile_v3_movies,
-                                        isCompact = !isWide,
-                                        isSelected = selectedTileIndex == 1,
-                                        focusRequester = tileFocusRequesters[1],
-                                        onFocused = { selectedTileIndex = 1 },
-                                        testTag = "card_movies",
-                                        onClick = {
-                                            selectedTileIndex = 1
-                                            onOpenCatalog(MediaContentType.VOD)
-                                        },
-                                        tileWidth = tileWidth,
-                                        tileHeight = tileHeight
-                                    )
-                                    LuxuryPortraitTile(
-                                        title = stringResource(R.string.tile_series),
-                                        drawableRes = R.drawable.img_tile_v3_series,
-                                        isCompact = !isWide,
-                                        isSelected = selectedTileIndex == 2,
-                                        focusRequester = tileFocusRequesters[2],
-                                        onFocused = { selectedTileIndex = 2 },
-                                        testTag = "card_series",
-                                        onClick = {
-                                            selectedTileIndex = 2
-                                            onOpenCatalog(MediaContentType.SERIES)
-                                        },
-                                        tileWidth = tileWidth,
-                                        tileHeight = tileHeight
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(if (isWide) 14.dp else 6.dp))
-
-                                CarouselArrowButton(
-                                    icon = Icons.Filled.ChevronRight,
-                                    contentDescription = stringResource(R.string.play_now),
-                                    size = arrowSize,
-                                    testTag = "dashboard_next_tile_button",
+                                LuxuryPortraitTile(
+                                    title = stringResource(R.string.tile_movies),
+                                    drawableRes = R.drawable.img_tile_v3_movies,
+                                    isCompact = !isWide,
+                                    isSelected = selectedTileIndex == 1,
+                                    focusRequester = tileFocusRequesters[1],
+                                    onFocused = { selectedTileIndex = 1 },
+                                    testTag = "card_movies",
                                     onClick = {
-                                        val next = (selectedTileIndex + 1) % 3
-                                        selectedTileIndex = next
-                                        runCatching { tileFocusRequesters[next].requestFocus() }
-                                    }
+                                        selectedTileIndex = 1
+                                        onOpenCatalog(MediaContentType.VOD)
+                                    },
+                                    tileWidth = tileWidth,
+                                    tileHeight = tileHeight
+                                )
+                                LuxuryPortraitTile(
+                                    title = stringResource(R.string.tile_series),
+                                    drawableRes = R.drawable.img_tile_v3_series,
+                                    isCompact = !isWide,
+                                    isSelected = selectedTileIndex == 2,
+                                    focusRequester = tileFocusRequesters[2],
+                                    onFocused = { selectedTileIndex = 2 },
+                                    testTag = "card_series",
+                                    onClick = {
+                                        selectedTileIndex = 2
+                                        onOpenCatalog(MediaContentType.SERIES)
+                                    },
+                                    tileWidth = tileWidth,
+                                    tileHeight = tileHeight
                                 )
                             }
-                        }
 
-                        if (settings.lastChannelId.isNotBlank() && settings.lastChannelName.isNotBlank()) {
-                            val resumeInteraction = remember { MutableInteractionSource() }
-                            val resumeFocused by resumeInteraction.collectIsFocusedAsState()
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (resumeFocused) GoldBronze.copy(alpha = 0.92f) else BronzeCardSurface.copy(alpha = 0.88f),
-                                modifier = Modifier
-                                    .widthIn(max = 380.dp)
-                                    .border(
-                                        width = if (resumeFocused) 2.dp else 1.dp,
-                                        color = if (resumeFocused) Color.White else GoldPrimary.copy(alpha = 0.55f),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable(
-                                        interactionSource = resumeInteraction,
-                                        indication = LocalIndication.current,
-                                        onClick = onResumeLastChannel
-                                    )
-                                    .testTag("dashboard_resume_last_channel")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (settings.lastChannelIcon.isNotBlank()) {
-                                        AsyncImage(
-                                            model = settings.lastChannelIcon,
-                                            contentDescription = settings.lastChannelName,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(RoundedCornerShape(5.dp))
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
-                                    Text(
-                                        text = "${stringResource(R.string.continue_last_channel)}: ${settings.lastChannelName}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Filled.PlayArrow,
-                                        contentDescription = stringResource(R.string.play_now),
-                                        tint = GoldHighlight,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                            Spacer(modifier = Modifier.width(if (isWide) 18.dp else 6.dp))
+
+                            CarouselArrowButton(
+                                icon = Icons.Filled.ChevronRight,
+                                contentDescription = stringResource(R.string.play_now),
+                                size = arrowSize,
+                                testTag = "dashboard_next_tile_button",
+                                onClick = {
+                                    val next = (selectedTileIndex + 1) % 3
+                                    selectedTileIndex = next
+                                    runCatching { tileFocusRequesters[next].requestFocus() }
                                 }
-                            }
+                            )
                         }
                     }
 
-                    // 3. Luxury Bottom Bar (Favorites & Logout left, Gold-lined Expire center, Gold Settings cog right)
+                    // 3. Luxury Bottom Bar (subtle Favorites & Logout left, Gold-lined Expire center, bright Gold Settings cog right)
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .padding(horizontal = if (isWide) 22.dp else 12.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(0.dp),
                                 modifier = Modifier.align(Alignment.CenterStart)
                             ) {
                                 val favInteraction = remember { MutableInteractionSource() }
@@ -558,8 +503,8 @@ fun DashboardScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Favorite,
                                         contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
-                                        tint = if (favFocused) Color.White else GoldPrimary.copy(alpha = 0.9f),
-                                        modifier = Modifier.size(21.dp)
+                                        tint = if (favFocused) Color.White else GoldPrimary.copy(alpha = 0.78f),
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
 
@@ -585,8 +530,8 @@ fun DashboardScreen(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Logout,
                                         contentDescription = stringResource(R.string.dashboard_logout),
-                                        tint = if (logoutFocused) Color.White else Color.White.copy(alpha = 0.72f),
-                                        modifier = Modifier.size(20.dp)
+                                        tint = if (logoutFocused) Color.White else Color.White.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -598,7 +543,8 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .padding(horizontal = 72.dp)
+                                    .widthIn(max = if (isWide) 460.dp else 250.dp)
+                                    .padding(horizontal = if (isWide) 64.dp else 44.dp)
                                     .clip(RoundedCornerShape(50))
                                     .then(
                                         if (accountFocused) {
@@ -617,22 +563,28 @@ fun DashboardScreen(
                                     .padding(horizontal = 6.dp, vertical = 6.dp)
                                     .testTag("card_account")
                             ) {
-                                if (isWide) {
-                                    GoldLineWithDot(leftDot = false, modifier = Modifier.width(68.dp))
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                }
+                                GoldLineWithDot(
+                                    leftDot = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .widthIn(min = 18.dp, max = if (isWide) 120.dp else 44.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.95f),
+                                    fontSize = if (isWide) 14.sp else 12.sp,
+                                    color = Color.White.copy(alpha = 0.96f),
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (isWide) {
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    GoldLineWithDot(leftDot = true, modifier = Modifier.width(68.dp))
-                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                GoldLineWithDot(
+                                    leftDot = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .widthIn(min = 18.dp, max = if (isWide) 120.dp else 44.dp)
+                                )
                             }
 
                             val settingsInteraction = remember { MutableInteractionSource() }
@@ -641,9 +593,9 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .minimumInteractiveComponentSize()
-                                    .size(44.dp)
+                                    .size(if (isWide) 48.dp else 44.dp)
                                     .shadow(
-                                        elevation = if (settingsFocused) 16.dp else 10.dp,
+                                        elevation = if (settingsFocused) 18.dp else 12.dp,
                                         shape = CircleShape,
                                         ambientColor = GoldPrimary,
                                         spotColor = GoldPrimary
@@ -651,11 +603,11 @@ fun DashboardScreen(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.radialGradient(
-                                            colors = listOf(GoldHighlight, GoldPrimary, GoldBronze, Color(0xFF5A300A))
+                                            colors = listOf(Color(0xFF9E5A16), Color(0xFF4F2909), Color(0xFF1F0E03))
                                         )
                                     )
                                     .border(
-                                        width = if (settingsFocused) 2.5.dp else 1.5.dp,
+                                        width = if (settingsFocused) 2.5.dp else 1.8.dp,
                                         color = if (settingsFocused) Color.White else GoldHighlight,
                                         shape = CircleShape
                                     )
@@ -671,7 +623,7 @@ fun DashboardScreen(
                                     imageVector = Icons.Filled.Settings,
                                     contentDescription = stringResource(R.string.section_settings),
                                     tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(if (isWide) 27.dp else 24.dp)
                                 )
                             }
                         }
@@ -695,18 +647,24 @@ private fun CarouselArrowButton(
     Box(
         modifier = Modifier
             .size(size)
+            .shadow(
+                elevation = if (isFocused) 14.dp else 8.dp,
+                shape = CircleShape,
+                ambientColor = GoldBronze,
+                spotColor = GoldPrimary
+            )
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
                     colors = if (isFocused) {
                         listOf(GoldPrimary, GoldBronze)
                     } else {
-                        listOf(Color(0xFF47280C), Color(0xFF1A0D03))
+                        listOf(Color(0xFF3E2209).copy(alpha = 0.9f), Color(0xFF160B03).copy(alpha = 0.95f))
                     }
                 )
             )
             .border(
-                width = if (isFocused) 2.dp else 1.4.dp,
+                width = if (isFocused) 2.2.dp else 1.4.dp,
                 color = if (isFocused) GoldHighlight else GoldPrimary.copy(alpha = 0.85f),
                 shape = CircleShape
             )
@@ -739,7 +697,7 @@ private fun GoldLineWithDot(
         if (leftDot) {
             Box(
                 modifier = Modifier
-                    .size(4.dp)
+                    .size(3.5.dp)
                     .clip(CircleShape)
                     .background(GoldHighlight)
             )
@@ -749,7 +707,7 @@ private fun GoldLineWithDot(
                     .height(1.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(GoldPrimary, Color.Transparent)
+                            colors = listOf(GoldPrimary.copy(alpha = 0.9f), Color.Transparent)
                         )
                     )
             )
@@ -760,13 +718,13 @@ private fun GoldLineWithDot(
                     .height(1.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, GoldPrimary)
+                            colors = listOf(Color.Transparent, GoldPrimary.copy(alpha = 0.9f))
                         )
                     )
             )
             Box(
                 modifier = Modifier
-                    .size(4.dp)
+                    .size(3.5.dp)
                     .clip(CircleShape)
                     .background(GoldHighlight)
             )
@@ -779,24 +737,30 @@ private fun GoldTopCircleButton(
     icon: ImageVector,
     contentDescription: String,
     brightStyle: Boolean,
-    buttonSize: Dp = 38.dp,
+    buttonSize: Dp = 40.dp,
     testTag: String,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val bgBrush = if (brightStyle || isFocused) {
-        Brush.radialGradient(colors = listOf(GoldPrimary, GoldBronze, Color(0xFF5D3109)))
+        Brush.radialGradient(colors = listOf(Color(0xFFAE681F), Color(0xFF5D3109), Color(0xFF281304)))
     } else {
-        Brush.radialGradient(colors = listOf(Color(0xFF4F2B0B), Color(0xFF1A0D03)))
+        Brush.radialGradient(colors = listOf(Color(0xFF6B3B12), Color(0xFF2B1404)))
     }
     Box(
         modifier = Modifier
             .size(buttonSize)
+            .shadow(
+                elevation = if (isFocused) 14.dp else 8.dp,
+                shape = CircleShape,
+                ambientColor = GoldBronze,
+                spotColor = GoldPrimary
+            )
             .clip(CircleShape)
             .background(bgBrush)
             .border(
-                width = if (isFocused) 2.5.dp else 1.5.dp,
+                width = if (isFocused) 2.5.dp else 1.4.dp,
                 color = if (isFocused) Color.White else if (brightStyle) GoldHighlight else GoldPrimary.copy(alpha = 0.85f),
                 shape = CircleShape
             )
@@ -811,7 +775,7 @@ private fun GoldTopCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (brightStyle || isFocused) Color.White else GoldHighlight,
+            tint = if (brightStyle || isFocused) Color(0xFFFFF8E1) else Color.White,
             modifier = Modifier.size(buttonSize * 0.52f)
         )
     }
@@ -834,11 +798,10 @@ private fun LuxuryPortraitTile(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val activeGlow = isFocused || isSelected
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.06f else if (isSelected) 1.02f else 1f,
+        targetValue = if (isFocused) 1.045f else if (isSelected) 1.015f else 1f,
         label = "portrait_tile_scale"
     )
-    val cardShape = RoundedCornerShape(16.dp)
-    val footerHeight = if (isCompact) 30.dp else 42.dp
+    val cardShape = RoundedCornerShape(18.dp)
 
     Box(
         modifier = Modifier
@@ -848,24 +811,39 @@ private fun LuxuryPortraitTile(
             .then(
                 if (activeGlow) {
                     Modifier.shadow(
-                        elevation = if (isFocused) 24.dp else 16.dp,
+                        elevation = if (isFocused) 28.dp else 20.dp,
                         shape = cardShape,
                         ambientColor = GoldHighlight,
                         spotColor = GoldPrimary
                     )
                 } else {
-                    Modifier
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = cardShape,
+                        ambientColor = Color.Black,
+                        spotColor = Color.Black
+                    )
                 }
             )
             .clip(cardShape)
             .background(EspressoDark)
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 2.2.dp else 1.2.dp,
+                width = if (isFocused) 3.dp else if (isSelected) 2.4.dp else 1.2.dp,
                 brush = Brush.linearGradient(
                     colors = if (activeGlow) {
-                        listOf(Color(0xFFFFF8DC), GoldHighlight, GoldPrimary, GoldBronze, Color(0xFFFFF3C8))
+                        listOf(
+                            Color(0xFFFFFDF0),
+                            GoldHighlight,
+                            GoldPrimary,
+                            GoldHighlight,
+                            Color(0xFFFFF8DC)
+                        )
                     } else {
-                        listOf(GoldPrimary.copy(alpha = 0.65f), GoldDeep, GoldBronze.copy(alpha = 0.55f))
+                        listOf(
+                            GoldHighlight.copy(alpha = 0.55f),
+                            GoldBronze.copy(alpha = 0.45f),
+                            GoldHighlight.copy(alpha = 0.45f)
+                        )
                     }
                 ),
                 shape = cardShape
@@ -879,78 +857,42 @@ private fun LuxuryPortraitTile(
             )
             .testTag(testTag)
     ) {
+        // Artwork fills the entire portrait card cleanly like the reference design
         Image(
             painter = painterResource(id = drawableRes),
             contentDescription = title,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = footerHeight - 2.dp)
+            modifier = Modifier.fillMaxSize()
         )
 
-        // Subtle diagonal glass highlight across upper edge of artwork
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val sheenPath = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w * 0.72f, 0f)
-                lineTo(w * 0.25f, h * 0.58f)
-                lineTo(0f, h * 0.58f)
-                close()
-            }
-            drawPath(
-                path = sheenPath,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.11f), Color.Transparent),
-                    start = Offset.Zero,
-                    end = Offset(w * 0.5f, h * 0.5f)
-                )
-            )
-        }
-
-        // Sleek dark satin-bronze bottom caption bar
+        // Smooth glossy smoky-bronze gradient footer blending seamlessly over the bottom ~22%
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(footerHeight)
+                .height(tileHeight * 0.24f)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF331D0A).copy(alpha = 0.96f),
-                            Color(0xFF1D0F04).copy(alpha = 0.98f),
-                            Color(0xFF110802)
-                        )
+                        0.0f to Color.Transparent,
+                        0.28f to Color(0xFF281607).copy(alpha = 0.72f),
+                        0.62f to Color(0xFF241305).copy(alpha = 0.94f),
+                        1.0f to Color(0xFF170B02).copy(alpha = 0.98f)
                     )
                 ),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.BottomCenter
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                GoldHighlight.copy(alpha = 0.65f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
             Text(
                 text = title,
-                fontSize = if (isCompact) 10.5.sp else 14.sp,
-                lineHeight = if (isCompact) 12.sp else 17.sp,
-                color = Color(0xFFFFF4DC),
+                fontSize = if (isCompact) 11.sp else 16.sp,
+                lineHeight = if (isCompact) 13.sp else 19.sp,
+                color = Color(0xFFFFF7E6),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = if (isCompact) 7.dp else 11.dp)
             )
         }
     }
@@ -963,8 +905,8 @@ private fun LuxuryMosaicGoldBackground(modifier: Modifier = Modifier) {
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Geometric Islamic 8-pointed star & diamond tessellation in warm bronze/espresso
-        val cellSize = 72.dp.toPx()
+        // Large 3D carved geometric Islamic 8-pointed star & diamond tessellation matching the reference artwork
+        val cellSize = 112.dp.toPx()
         val half = cellSize * 0.5f
         val cols = (w / cellSize).toInt() + 2
         val rows = (h / cellSize).toInt() + 2
@@ -973,149 +915,196 @@ private fun LuxuryMosaicGoldBackground(modifier: Modifier = Modifier) {
             for (c in -1..cols) {
                 val cx = c * cellSize + (if (r % 2 != 0) half else 0f)
                 val cy = r * cellSize
-                val isWarmFacet = ((r + c) and 1) == 0
+                val isChampagneFacet = ((r + c) and 1) == 0
 
                 val diamond = Path().apply {
-                    moveTo(cx, cy - half * 0.92f)
-                    lineTo(cx + half * 0.92f, cy)
-                    lineTo(cx, cy + half * 0.92f)
-                    lineTo(cx - half * 0.92f, cy)
+                    moveTo(cx, cy - half * 0.94f)
+                    lineTo(cx + half * 0.94f, cy)
+                    lineTo(cx, cy + half * 0.94f)
+                    lineTo(cx - half * 0.94f, cy)
                     close()
                 }
                 drawPath(
                     path = diamond,
                     brush = Brush.linearGradient(
-                        colors = if (isWarmFacet) {
-                            listOf(Color(0xFF47290D).copy(alpha = 0.52f), Color(0xFF1A0D04).copy(alpha = 0.72f))
+                        colors = if (isChampagneFacet) {
+                            listOf(
+                                Color(0xFFB59A73).copy(alpha = 0.42f),
+                                Color(0xFF7D623C).copy(alpha = 0.36f),
+                                Color(0xFF3E2711).copy(alpha = 0.55f)
+                            )
                         } else {
-                            listOf(Color(0xFF281507).copy(alpha = 0.60f), Color(0xFF0E0702).copy(alpha = 0.80f))
+                            listOf(
+                                Color(0xFF281608).copy(alpha = 0.78f),
+                                Color(0xFF120802).copy(alpha = 0.88f)
+                            )
                         },
                         start = Offset(cx - half, cy - half),
                         end = Offset(cx + half, cy + half)
                     )
                 )
+
+                // Brass/gold 8-pointed star bevel frame
+                val starOuter = half * 0.62f
+                val starSquareA = Path().apply {
+                    moveTo(cx - starOuter * 0.71f, cy - starOuter * 0.71f)
+                    lineTo(cx + starOuter * 0.71f, cy - starOuter * 0.71f)
+                    lineTo(cx + starOuter * 0.71f, cy + starOuter * 0.71f)
+                    lineTo(cx - starOuter * 0.71f, cy + starOuter * 0.71f)
+                    close()
+                }
+                val starDiamondB = Path().apply {
+                    moveTo(cx, cy - starOuter)
+                    lineTo(cx + starOuter, cy)
+                    lineTo(cx, cy + starOuter)
+                    lineTo(cx - starOuter, cy)
+                    close()
+                }
+                val starFrameBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFA98436).copy(alpha = if (isChampagneFacet) 0.44f else 0.34f),
+                        Color(0xFF634414).copy(alpha = 0.30f)
+                    ),
+                    start = Offset(cx - starOuter, cy - starOuter),
+                    end = Offset(cx + starOuter, cy + starOuter)
+                )
+                drawPath(path = starSquareA, brush = starFrameBrush)
+                drawPath(path = starDiamondB, brush = starFrameBrush)
+
+                // Dark espresso recessed 8-pointed star core
+                val innerR = half * 0.40f
+                val innerSquare = Path().apply {
+                    moveTo(cx - innerR * 0.71f, cy - innerR * 0.71f)
+                    lineTo(cx + innerR * 0.71f, cy - innerR * 0.71f)
+                    lineTo(cx + innerR * 0.71f, cy + innerR * 0.71f)
+                    lineTo(cx - innerR * 0.71f, cy + innerR * 0.71f)
+                    close()
+                }
+                val innerDiamond = Path().apply {
+                    moveTo(cx, cy - innerR)
+                    lineTo(cx + innerR, cy)
+                    lineTo(cx, cy + innerR)
+                    lineTo(cx - innerR, cy)
+                    close()
+                }
+                drawPath(path = innerSquare, color = Color(0xFF130902).copy(alpha = 0.85f))
+                drawPath(path = innerDiamond, color = Color(0xFF130902).copy(alpha = 0.85f))
+
                 drawPath(
                     path = diamond,
-                    color = GoldBronze.copy(alpha = if (isWarmFacet) 0.24f else 0.12f),
-                    style = Stroke(width = 0.8.dp.toPx())
+                    color = GoldBronze.copy(alpha = if (isChampagneFacet) 0.28f else 0.14f),
+                    style = Stroke(width = 0.9.dp.toPx())
                 )
-
-                // Inner 8-point star rotated square accent on alternating cells
-                if (isWarmFacet) {
-                    val innerR = half * 0.44f
-                    val starSquare = Path().apply {
-                        moveTo(cx - innerR, cy - innerR)
-                        lineTo(cx + innerR, cy - innerR)
-                        lineTo(cx + innerR, cy + innerR)
-                        lineTo(cx - innerR, cy + innerR)
-                        close()
-                    }
-                    drawPath(
-                        path = starSquare,
-                        color = Color(0xFF6B3F16).copy(alpha = 0.22f)
-                    )
-                    drawPath(
-                        path = starSquare,
-                        color = GoldPrimary.copy(alpha = 0.16f),
-                        style = Stroke(width = 0.7.dp.toPx())
-                    )
-                }
             }
         }
 
-        // Soft top/bottom vignette over the mosaic pattern
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.0f to Color(0xFF2B1707).copy(alpha = 0.55f),
-                0.28f to Color.Transparent,
-                0.70f to Color.Transparent,
-                1.0f to Color(0xFF160B03).copy(alpha = 0.72f)
-            )
+        // Warm central radial spotlight behind the logo and 3 cards
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFF6D3C12).copy(alpha = 0.48f),
+                    Color(0xFF2B1505).copy(alpha = 0.35f),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.5f, h * 0.12f),
+                radius = w * 0.38f
+            ),
+            radius = w * 0.38f,
+            center = Offset(w * 0.5f, h * 0.12f)
         )
 
-        // Liquid caramel-bronze horizontal ribbon sweep behind the 3 portrait cards
+        // Sweeping 3D liquid caramel-chocolate splash band behind the middle cards
         val midLiquidFill = Path().apply {
-            moveTo(0f, h * 0.46f)
-            cubicTo(w * 0.22f, h * 0.34f, w * 0.48f, h * 0.54f, w * 0.74f, h * 0.42f)
-            cubicTo(w * 0.86f, h * 0.36f, w * 0.94f, h * 0.30f, w, h * 0.26f)
-            lineTo(w, h * 0.62f)
-            cubicTo(w * 0.86f, h * 0.58f, w * 0.72f, h * 0.64f, w * 0.50f, h * 0.68f)
-            cubicTo(w * 0.28f, h * 0.72f, w * 0.12f, h * 0.60f, 0f, h * 0.68f)
+            moveTo(0f, h * 0.40f)
+            cubicTo(w * 0.16f, h * 0.52f, w * 0.36f, h * 0.46f, w * 0.56f, h * 0.50f)
+            cubicTo(w * 0.78f, h * 0.54f, w * 0.90f, h * 0.36f, w, h * 0.28f)
+            lineTo(w, h * 0.64f)
+            cubicTo(w * 0.86f, h * 0.66f, w * 0.68f, h * 0.72f, w * 0.48f, h * 0.70f)
+            cubicTo(w * 0.24f, h * 0.68f, w * 0.10f, h * 0.64f, 0f, h * 0.70f)
             close()
         }
         drawPath(
             path = midLiquidFill,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    GoldDeep.copy(alpha = 0.45f),
-                    GoldBronze.copy(alpha = 0.52f),
-                    GoldPrimary.copy(alpha = 0.30f),
-                    GoldBronze.copy(alpha = 0.56f),
-                    GoldDeep.copy(alpha = 0.42f)
+                    Color(0xFF8C531D).copy(alpha = 0.58f),
+                    Color(0xFF4F290A).copy(alpha = 0.65f),
+                    Color(0xFF9C5E22).copy(alpha = 0.42f),
+                    Color(0xFF6B3910).copy(alpha = 0.68f),
+                    Color(0xFFA96A27).copy(alpha = 0.58f)
                 )
             )
         )
 
-        // Lower sweeping liquid gold ribbon crest
+        // Lower sweeping translucent liquid gold ribbon
         val bottomRibbonFill = Path().apply {
             moveTo(0f, h * 0.74f)
-            cubicTo(w * 0.26f, h * 0.86f, w * 0.52f, h * 0.78f, w * 0.76f, h * 0.72f)
-            cubicTo(w * 0.88f, h * 0.69f, w * 0.95f, h * 0.60f, w, h * 0.54f)
+            cubicTo(w * 0.26f, h * 0.84f, w * 0.52f, h * 0.76f, w * 0.78f, h * 0.70f)
+            cubicTo(w * 0.90f, h * 0.67f, w * 0.96f, h * 0.58f, w, h * 0.52f)
             lineTo(w, h * 0.66f)
-            cubicTo(w * 0.90f, h * 0.74f, w * 0.78f, h * 0.84f, w * 0.56f, h * 0.88f)
-            cubicTo(w * 0.32f, h * 0.92f, w * 0.14f, h * 0.90f, 0f, h * 0.84f)
+            cubicTo(w * 0.88f, h * 0.75f, w * 0.72f, h * 0.84f, w * 0.48f, h * 0.87f)
+            cubicTo(w * 0.24f, h * 0.90f, w * 0.10f, h * 0.86f, 0f, h * 0.82f)
             close()
         }
         drawPath(
             path = bottomRibbonFill,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    GoldBronze.copy(alpha = 0.46f),
-                    GoldPrimary.copy(alpha = 0.34f),
-                    GoldHighlight.copy(alpha = 0.38f),
-                    GoldBronze.copy(alpha = 0.52f)
+                    GoldBronze.copy(alpha = 0.48f),
+                    GoldPrimary.copy(alpha = 0.36f),
+                    GoldHighlight.copy(alpha = 0.42f),
+                    GoldBronze.copy(alpha = 0.54f)
                 )
             )
         )
         drawPath(
             path = Path().apply {
                 moveTo(0f, h * 0.74f)
-                cubicTo(w * 0.26f, h * 0.86f, w * 0.52f, h * 0.78f, w * 0.76f, h * 0.72f)
-                cubicTo(w * 0.88f, h * 0.69f, w * 0.95f, h * 0.60f, w, h * 0.54f)
+                cubicTo(w * 0.26f, h * 0.84f, w * 0.52f, h * 0.76f, w * 0.78f, h * 0.70f)
+                cubicTo(w * 0.90f, h * 0.67f, w * 0.96f, h * 0.58f, w, h * 0.52f)
             },
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    GoldBronze.copy(alpha = 0.55f),
-                    GoldHighlight.copy(alpha = 0.85f),
-                    GoldPrimary.copy(alpha = 0.65f),
-                    GoldHighlight.copy(alpha = 0.80f)
+                    GoldBronze.copy(alpha = 0.60f),
+                    GoldHighlight.copy(alpha = 0.90f),
+                    GoldPrimary.copy(alpha = 0.72f),
+                    GoldHighlight.copy(alpha = 0.85f)
                 )
             ),
             style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        // Subtle golden bokeh dust along the caramel waves
+        // Edge vignette for depth & crisp foreground legibility
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.0f to Color(0xFF120802).copy(alpha = 0.42f),
+                0.22f to Color.Transparent,
+                0.76f to Color.Transparent,
+                1.0f to Color(0xFF0E0602).copy(alpha = 0.62f)
+            )
+        )
+
+        // Subtle golden bokeh sparkles around the waves and cards
         val dustOffsets = listOf(
-            Offset(0.04f, 0.28f), Offset(0.09f, 0.35f), Offset(0.06f, 0.58f), Offset(0.11f, 0.71f),
-            Offset(0.32f, 0.22f), Offset(0.49f, 0.19f), Offset(0.66f, 0.21f), Offset(0.84f, 0.27f),
-            Offset(0.92f, 0.33f), Offset(0.95f, 0.47f), Offset(0.89f, 0.62f), Offset(0.77f, 0.74f),
-            Offset(0.41f, 0.76f), Offset(0.24f, 0.78f), Offset(0.60f, 0.75f), Offset(0.90f, 0.73f)
+            Offset(0.05f, 0.28f), Offset(0.10f, 0.37f), Offset(0.07f, 0.58f), Offset(0.12f, 0.73f),
+            Offset(0.28f, 0.18f), Offset(0.49f, 0.17f), Offset(0.66f, 0.18f), Offset(0.84f, 0.26f),
+            Offset(0.92f, 0.33f), Offset(0.95f, 0.47f), Offset(0.89f, 0.64f), Offset(0.77f, 0.76f),
+            Offset(0.41f, 0.78f), Offset(0.24f, 0.80f), Offset(0.60f, 0.76f), Offset(0.90f, 0.72f)
         )
         dustOffsets.forEachIndexed { idx, rel ->
             val center = Offset(w * rel.x, h * rel.y)
             if (idx % 4 == 0) {
                 drawCircle(
-                    color = GoldHighlight.copy(alpha = 0.15f),
-                    radius = 5.5.dp.toPx(),
+                    color = GoldHighlight.copy(alpha = 0.18f),
+                    radius = 6.dp.toPx(),
                     center = center
                 )
             }
             drawCircle(
-                color = GoldHighlight.copy(alpha = if (idx % 2 == 0) 0.52f else 0.30f),
-                radius = if (idx % 3 == 0) 1.8.dp.toPx() else 1.1.dp.toPx(),
+                color = GoldHighlight.copy(alpha = if (idx % 2 == 0) 0.58f else 0.34f),
+                radius = if (idx % 3 == 0) 1.9.dp.toPx() else 1.2.dp.toPx(),
                 center = center
             )
         }
     }
 }
-

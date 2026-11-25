@@ -145,6 +145,12 @@ private fun One24TvApp(container: AppContainer) {
             }
 
         composable<DashboardRoute> {
+            LaunchedEffect(settings.isLoggedIn, liveCount, vodCount, seriesCount) {
+                if (settings.isLoggedIn && liveCount == 0 && vodCount == 0 && seriesCount == 0) {
+                    mainViewModel.ensureInitialContentSynced()
+                }
+            }
+
             LaunchedEffect(settings.autoPlayLastChannel, settings.lastChannelId) {
                 if (!autoPlayedOnce &&
                     settings.autoPlayLastChannel &&

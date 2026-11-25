@@ -1,6 +1,8 @@
 package com.example.data.remote
 
 import android.util.Base64
+import android.util.JsonReader
+import android.util.JsonToken
 import com.example.domain.model.AccountDetails
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
@@ -11,6 +13,9 @@ import com.example.domain.model.SeriesInfoDetail
 import com.example.domain.model.VodInfoDetail
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.PushbackReader
+import java.io.Reader
+import java.io.StringReader
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -18,8 +23,13 @@ import java.util.Locale
 
 object XtreamParser {
 
+    fun cleanJsonStart(raw: String): String {
+        return raw.trimStart('\uFEFF', ' ', '\t', '\r', '\n').trimEnd()
+    }
+
     fun parseAuthResponse(rawJson: String): AccountDetails {
-        val root = JSONObject(rawJson)
+        val cleaned = cleanJsonStart(rawJson)
+        val root = JSONObject(cleaned)
         val userInfo = root.optJSONObject("user_info") ?: JSONObject()
         val serverInfo = root.optJSONObject("server_info") ?: JSONObject()
 
@@ -49,110 +59,289 @@ object XtreamParser {
     }
 
     fun parseCategories(rawJson: String, type: MediaContentType): List<CategoryItem> {
-        val trimmed = rawJson.trim()
-        if (!trimmed.startsWith("[")) return emptyList()
-        val arr = JSONArray(trimmed)
-        val list = ArrayList<CategoryItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optStringSafe("category_id")
-            val name = obj.optStringSafe("category_name").ifBlank { "General" }
-            if (id.isNotBlank()) {
-                list.add(CategoryItem(categoryId = id, categoryName = name, type = type))
+        return parseCategoriesStream(StringReader(rawJson), type) ?: emptyList()
+    }
+
+    fun parseCategoriesStream(rawReader: Reader, type: MediaContentType): List<CategoryItem>? {
+        val reader = openLenientJsonReader(rawReader) ?: return null
+        return try {
+            val token = reader.peek()
+            val result = ArrayList<CategoryItem>(64)
+            when (token) {
+                JsonToken.BEGIN_ARRAY -> {
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                            readCategoryObject(reader, type)?.let { result.add(it) }
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    reader.endArray()
+                    result
+                }
+                JsonToken.BEGIN_OBJECT -> {
+                    reader.beginObject()
+                    var recognizedKeys = 0
+                    while (reader.hasNext()) {
+                        val key = reader.nextName()
+                        if (key == "user_info" || key == "server_info" || key == "error") {
+                            reader.skipValue()
+                            return null
+                        }
+                        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                            readCategoryObject(reader, type)?.let {
+                                result.add(it)
+                                recognizedKeys++
+                            }
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    reader.endObject()
+                    if (recognizedKeys == 0 && result.isEmpty()) emptyList() else result
+                }
+                else -> null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readCategoryObject(reader: JsonReader, type: MediaContentType): CategoryItem? {
+        var id = ""
+        var name = ""
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "category_id", "id" -> id = reader.nextStringSafe()
+                "category_name", "name" -> name = reader.nextStringSafe()
+                else -> reader.skipValue()
             }
         }
-        return list
+        reader.endObject()
+        if (id.isBlank()) return null
+        return CategoryItem(
+            categoryId = id,
+            categoryName = name.ifBlank { "General" },
+            type = type
+        )
     }
 
     fun parseLiveStreams(rawJson: String): List<ChannelItem> {
-        val trimmed = rawJson.trim()
-        if (!trimmed.startsWith("[")) return emptyList()
-        val arr = JSONArray(trimmed)
-        val list = ArrayList<ChannelItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optStringSafe("stream_id")
-            if (id.isBlank()) continue
-            list.add(
-                ChannelItem(
-                    id = id,
-                    name = obj.optStringSafe("name", "Channel $id"),
-                    icon = obj.optStringSafe("stream_icon"),
-                    categoryId = obj.optStringSafe("category_id", "0"),
-                    streamNumber = obj.optIntSafe("num", i + 1),
-                    directSource = obj.optStringSafe("direct_source"),
-                    containerExtension = "",
-                    rating = "",
-                    epgChannelId = obj.optStringSafe("epg_channel_id"),
-                    hasArchive = obj.optIntSafe("tv_archive", 0) == 1,
-                    addedTimestamp = obj.optLongSafe("added", 0L),
-                    type = MediaContentType.LIVE
-                )
-            )
-        }
-        return list
+        return parseStreamsStream(StringReader(rawJson), MediaContentType.LIVE) ?: emptyList()
     }
 
     fun parseVodStreams(rawJson: String): List<ChannelItem> {
-        val trimmed = rawJson.trim()
-        if (!trimmed.startsWith("[")) return emptyList()
-        val arr = JSONArray(trimmed)
-        val list = ArrayList<ChannelItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optStringSafe("stream_id")
-            if (id.isBlank()) continue
-            list.add(
-                ChannelItem(
-                    id = id,
-                    name = obj.optStringSafe("name", "Movie $id"),
-                    icon = obj.optStringSafe("stream_icon"),
-                    categoryId = obj.optStringSafe("category_id", "0"),
-                    streamNumber = obj.optIntSafe("num", i + 1),
-                    directSource = obj.optStringSafe("direct_source"),
-                    containerExtension = obj.optStringSafe("container_extension", "mp4"),
-                    rating = obj.optStringSafe("rating"),
-                    epgChannelId = "",
-                    hasArchive = false,
-                    addedTimestamp = obj.optLongSafe("added", 0L),
-                    type = MediaContentType.VOD
-                )
-            )
-        }
-        return list
+        return parseStreamsStream(StringReader(rawJson), MediaContentType.VOD) ?: emptyList()
     }
 
     fun parseSeriesList(rawJson: String): List<ChannelItem> {
-        val trimmed = rawJson.trim()
-        if (!trimmed.startsWith("[")) return emptyList()
-        val arr = JSONArray(trimmed)
-        val list = ArrayList<ChannelItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optStringSafe("series_id")
-            if (id.isBlank()) continue
-            list.add(
-                ChannelItem(
-                    id = id,
-                    name = obj.optStringSafe("name", "Series $id"),
-                    icon = obj.optStringSafe("cover"),
-                    categoryId = obj.optStringSafe("category_id", "0"),
-                    streamNumber = obj.optIntSafe("num", i + 1),
-                    directSource = "",
-                    containerExtension = "",
-                    rating = obj.optStringSafe("rating"),
-                    epgChannelId = "",
-                    hasArchive = false,
-                    addedTimestamp = obj.optLongSafe("last_modified", 0L),
-                    type = MediaContentType.SERIES
-                )
-            )
+        return parseStreamsStream(StringReader(rawJson), MediaContentType.SERIES) ?: emptyList()
+    }
+
+    fun parseStreamsStream(rawReader: Reader, type: MediaContentType): List<ChannelItem>? {
+        val reader = openLenientJsonReader(rawReader) ?: return null
+        return try {
+            val token = reader.peek()
+            val list = ArrayList<ChannelItem>(256)
+            when (token) {
+                JsonToken.BEGIN_ARRAY -> {
+                    reader.beginArray()
+                    var index = 0
+                    while (reader.hasNext()) {
+                        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                            readChannelObject(reader, type, index)?.let { list.add(it) }
+                            index++
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    reader.endArray()
+                    list
+                }
+                JsonToken.BEGIN_OBJECT -> {
+                    reader.beginObject()
+                    var index = 0
+                    while (reader.hasNext()) {
+                        val key = reader.nextName()
+                        if (key == "user_info" || key == "server_info" || key == "error") {
+                            reader.skipValue()
+                            return null
+                        }
+                        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                            readChannelObject(reader, type, index)?.let { list.add(it) }
+                            index++
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    reader.endObject()
+                    list
+                }
+                else -> null
+            }
+        } catch (_: Throwable) {
+            null
         }
-        return list
+    }
+
+    private fun readChannelObject(
+        reader: JsonReader,
+        type: MediaContentType,
+        index: Int
+    ): ChannelItem? {
+        var streamId = ""
+        var fallbackId = ""
+        var name = ""
+        var icon = ""
+        var categoryId = ""
+        var categoryIdsFirst = ""
+        var streamNumber = index + 1
+        var directSource = ""
+        var containerExtension = if (type == MediaContentType.VOD) "mp4" else ""
+        var rating = ""
+        var epgChannelId = ""
+        var hasArchive = false
+        var addedTimestamp = 0L
+
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "stream_id" -> if (type != MediaContentType.SERIES) streamId = reader.nextStringSafe() else reader.skipValue()
+                "series_id" -> if (type == MediaContentType.SERIES) streamId = reader.nextStringSafe() else reader.skipValue()
+                "id" -> fallbackId = reader.nextStringSafe()
+                "name" -> name = reader.nextStringSafe()
+                "stream_icon" -> if (type != MediaContentType.SERIES) icon = reader.nextStringSafe() else reader.skipValue()
+                "cover" -> if (type == MediaContentType.SERIES || icon.isBlank()) icon = reader.nextStringSafe() else reader.skipValue()
+                "category_id" -> categoryId = reader.nextStringSafe()
+                "category_ids" -> categoryIdsFirst = reader.readFirstArrayStringSafe()
+                "num" -> streamNumber = reader.nextIntSafe(index + 1)
+                "direct_source" -> directSource = reader.nextStringSafe()
+                "container_extension" -> containerExtension = reader.nextStringSafe().ifBlank {
+                    if (type == MediaContentType.VOD) "mp4" else ""
+                }
+                "rating" -> rating = reader.nextStringSafe()
+                "epg_channel_id" -> epgChannelId = reader.nextStringSafe()
+                "tv_archive" -> hasArchive = reader.nextIntSafe(0) == 1
+                "added" -> if (type != MediaContentType.SERIES) addedTimestamp = reader.nextLongSafe(0L) else reader.skipValue()
+                "last_modified" -> if (type == MediaContentType.SERIES) addedTimestamp = reader.nextLongSafe(0L) else reader.skipValue()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+
+        val resolvedId = streamId.ifBlank { fallbackId }
+        if (resolvedId.isBlank()) return null
+
+        val resolvedCategory = categoryId.ifBlank { categoryIdsFirst }.ifBlank { "0" }
+        val defaultName = when (type) {
+            MediaContentType.LIVE -> "Channel $resolvedId"
+            MediaContentType.VOD -> "Movie $resolvedId"
+            MediaContentType.SERIES -> "Series $resolvedId"
+        }
+        return ChannelItem(
+            id = resolvedId,
+            name = name.ifBlank { defaultName },
+            icon = icon,
+            categoryId = resolvedCategory,
+            streamNumber = streamNumber,
+            directSource = directSource,
+            containerExtension = if (type == MediaContentType.LIVE) "" else containerExtension,
+            rating = if (type == MediaContentType.LIVE) "" else rating,
+            epgChannelId = if (type == MediaContentType.LIVE) epgChannelId else "",
+            hasArchive = type == MediaContentType.LIVE && hasArchive,
+            addedTimestamp = addedTimestamp,
+            type = type
+        )
+    }
+
+    private fun openLenientJsonReader(rawReader: Reader): JsonReader? {
+        val pushback = PushbackReader(rawReader.buffered(), 4)
+        while (true) {
+            val ch = pushback.read()
+            if (ch == -1) return null
+            val c = ch.toChar()
+            if (c == '\uFEFF' || c.isWhitespace()) continue
+            if (c != '[' && c != '{') {
+                // Likely HTML error page (e.g., Cloudflare challenge or PHP fatal error)
+                return null
+            }
+            pushback.unread(ch)
+            break
+        }
+        return JsonReader(pushback).apply { isLenient = true }
+    }
+
+    private fun JsonReader.nextStringSafe(): String {
+        return when (peek()) {
+            JsonToken.NULL -> {
+                nextNull()
+                ""
+            }
+            JsonToken.STRING -> nextString().trim().let { if (it.equals("null", ignoreCase = true)) "" else it }
+            JsonToken.NUMBER -> nextString().trim()
+            JsonToken.BOOLEAN -> nextBoolean().toString()
+            else -> {
+                skipValue()
+                ""
+            }
+        }
+    }
+
+    private fun JsonReader.nextIntSafe(default: Int): Int {
+        return when (peek()) {
+            JsonToken.NULL -> {
+                nextNull()
+                default
+            }
+            JsonToken.NUMBER -> nextString().trim().toIntOrNull() ?: default
+            JsonToken.STRING -> nextString().trim().toIntOrNull() ?: default
+            JsonToken.BOOLEAN -> if (nextBoolean()) 1 else 0
+            else -> {
+                skipValue()
+                default
+            }
+        }
+    }
+
+    private fun JsonReader.nextLongSafe(default: Long): Long {
+        return when (peek()) {
+            JsonToken.NULL -> {
+                nextNull()
+                default
+            }
+            JsonToken.NUMBER -> nextString().trim().toLongOrNull() ?: default
+            JsonToken.STRING -> nextString().trim().toLongOrNull() ?: default
+            else -> {
+                skipValue()
+                default
+            }
+        }
+    }
+
+    private fun JsonReader.readFirstArrayStringSafe(): String {
+        return when (peek()) {
+            JsonToken.BEGIN_ARRAY -> {
+                var first = ""
+                beginArray()
+                while (hasNext()) {
+                    val v = nextStringSafe()
+                    if (first.isBlank() && v.isNotBlank()) first = v
+                }
+                endArray()
+                first
+            }
+            JsonToken.STRING, JsonToken.NUMBER -> nextStringSafe()
+            else -> {
+                skipValue()
+                ""
+            }
+        }
     }
 
     fun parseShortEpg(rawJson: String, use24h: Boolean): List<EpgProgram> {
-        val trimmed = rawJson.trim()
+        val trimmed = cleanJsonStart(rawJson)
         if (!trimmed.startsWith("{")) return emptyList()
         val root = JSONObject(trimmed)
         val listings = root.optJSONArray("epg_listings") ?: return emptyList()
@@ -192,7 +381,7 @@ object XtreamParser {
     }
 
     fun parseVodInfo(rawJson: String, vodId: String, fallbackName: String, fallbackIcon: String): VodInfoDetail {
-        val trimmed = rawJson.trim()
+        val trimmed = cleanJsonStart(rawJson)
         if (!trimmed.startsWith("{")) {
             return VodInfoDetail(
                 vodId = vodId,
@@ -245,7 +434,7 @@ object XtreamParser {
         fallbackName: String,
         fallbackIcon: String
     ): SeriesInfoDetail {
-        val trimmed = rawJson.trim()
+        val trimmed = cleanJsonStart(rawJson)
         if (!trimmed.startsWith("{")) {
             return SeriesInfoDetail(
                 seriesId = seriesId,

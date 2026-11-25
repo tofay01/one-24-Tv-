@@ -94,6 +94,26 @@ interface IptvDao {
     suspend fun deleteChannels(serverKey: String, type: String)
 
     @Transaction
+    suspend fun replaceCategories(
+        serverKey: String,
+        type: String,
+        categories: List<CachedCategoryEntity>
+    ) {
+        deleteCategories(serverKey, type)
+        if (categories.isNotEmpty()) insertCategories(categories)
+    }
+
+    @Transaction
+    suspend fun replaceChannels(
+        serverKey: String,
+        type: String,
+        channels: List<CachedChannelEntity>
+    ) {
+        deleteChannels(serverKey, type)
+        if (channels.isNotEmpty()) insertChannels(channels)
+    }
+
+    @Transaction
     suspend fun replaceContent(
         serverKey: String,
         type: String,
