@@ -453,6 +453,42 @@ class UiScreensRobolectricTest {
     }
 
     @Test
+    fun loginScreen_serverHostDialog_updatesHostUrlOnSubmit() {
+        var submittedHost = ""
+        var savedHostCallback = ""
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "en") {
+                    com.example.ui.screens.LoginScreen(
+                        savedCredentials = ServerCredentials(),
+                        authState = com.example.ui.viewmodel.AuthUiState.Error(
+                            com.example.data.repository.LoginErrorReason.NETWORK_ERROR,
+                            "HTTP 403"
+                        ),
+                        selectedLanguage = "en",
+                        onHostUrlChange = { savedHostCallback = it },
+                        onLoginClick = { _, host, _, _ -> submittedHost = host },
+                        onLoginSuccess = {},
+                        onClearError = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("login_error_change_server_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("server_host_dialog_input").performTextReplacement("alt.myhost.tv:8080")
+        composeRule.onNodeWithTag("server_host_dialog_save").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals("http://alt.myhost.tv:8080", savedHostCallback)
+
+        composeRule.onNodeWithTag("login_username_input").performTextInput("userA")
+        composeRule.onNodeWithTag("login_password_input").performTextInput("passA")
+        composeRule.onNodeWithTag("login_submit_button").performClick()
+        org.junit.Assert.assertEquals("http://alt.myhost.tv:8080", submittedHost)
+    }
+
+    @Test
     fun settingsScreen_bouquetsRequires445566Passcode() {
         var openedBouquets = false
 

@@ -13,6 +13,7 @@ import com.example.domain.model.SeriesInfoDetail
 import com.example.domain.model.VodInfoDetail
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.PushbackReader
 import java.io.Reader
 import java.io.StringReader
@@ -20,6 +21,11 @@ import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+data class ParsedM3uCatalog(
+    val categories: Map<MediaContentType, List<CategoryItem>>,
+    val channels: Map<MediaContentType, List<ChannelItem>>
+)
 
 object XtreamParser {
 
@@ -64,9 +70,9 @@ object XtreamParser {
 
     fun parseCategoriesStream(rawReader: Reader, type: MediaContentType): List<CategoryItem>? {
         val reader = openLenientJsonReader(rawReader) ?: return null
+        val result = ArrayList<CategoryItem>(64)
         return try {
             val token = reader.peek()
-            val result = ArrayList<CategoryItem>(64)
             when (token) {
                 JsonToken.BEGIN_ARRAY -> {
                     reader.beginArray()
@@ -82,29 +88,45 @@ object XtreamParser {
                 }
                 JsonToken.BEGIN_OBJECT -> {
                     reader.beginObject()
-                    var recognizedKeys = 0
                     while (reader.hasNext()) {
                         val key = reader.nextName()
-                        if (key == "user_info" || key == "server_info" || key == "error") {
+                        if (key == "user_info" || key == "server_info") {
                             reader.skipValue()
-                            return null
+                            return if (result.isNotEmpty()) result else null
                         }
-                        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
-                            readCategoryObject(reader, type)?.let {
-                                result.add(it)
-                                recognizedKeys++
+                        if (key == "error") {
+                            val errVal = reader.nextStringSafe()
+                            val hasError = errVal.isNotBlank() &&
+                                !errVal.equals("false", ignoreCase = true) &&
+                                errVal != "0"
+                            if (hasError && result.isEmpty()) return null
+                            continue
+                        }
+                        when (reader.peek()) {
+                            JsonToken.BEGIN_OBJECT -> {
+                                readCategoryObject(reader, type)?.let { result.add(it) }
                             }
-                        } else {
-                            reader.skipValue()
+                            JsonToken.BEGIN_ARRAY -> {
+                                reader.beginArray()
+                                while (reader.hasNext()) {
+                                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                        readCategoryObject(reader, type)?.let { result.add(it) }
+                                    } else {
+                                        reader.skipValue()
+                                    }
+                                }
+                                reader.endArray()
+                            }
+                            else -> reader.skipValue()
                         }
                     }
                     reader.endObject()
-                    if (recognizedKeys == 0 && result.isEmpty()) emptyList() else result
+                    result
                 }
                 else -> null
             }
         } catch (_: Throwable) {
-            null
+            if (result.isNotEmpty()) result else null
         }
     }
 
@@ -142,9 +164,9 @@ object XtreamParser {
 
     fun parseStreamsStream(rawReader: Reader, type: MediaContentType): List<ChannelItem>? {
         val reader = openLenientJsonReader(rawReader) ?: return null
+        val list = ArrayList<ChannelItem>(256)
         return try {
             val token = reader.peek()
-            val list = ArrayList<ChannelItem>(256)
             when (token) {
                 JsonToken.BEGIN_ARRAY -> {
                     reader.beginArray()
@@ -165,15 +187,36 @@ object XtreamParser {
                     var index = 0
                     while (reader.hasNext()) {
                         val key = reader.nextName()
-                        if (key == "user_info" || key == "server_info" || key == "error") {
+                        if (key == "user_info" || key == "server_info") {
                             reader.skipValue()
-                            return null
+                            return if (list.isNotEmpty()) list else null
                         }
-                        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
-                            readChannelObject(reader, type, index)?.let { list.add(it) }
-                            index++
-                        } else {
-                            reader.skipValue()
+                        if (key == "error") {
+                            val errVal = reader.nextStringSafe()
+                            val hasError = errVal.isNotBlank() &&
+                                !errVal.equals("false", ignoreCase = true) &&
+                                errVal != "0"
+                            if (hasError && list.isEmpty()) return null
+                            continue
+                        }
+                        when (reader.peek()) {
+                            JsonToken.BEGIN_OBJECT -> {
+                                readChannelObject(reader, type, index)?.let { list.add(it) }
+                                index++
+                            }
+                            JsonToken.BEGIN_ARRAY -> {
+                                reader.beginArray()
+                                while (reader.hasNext()) {
+                                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                        readChannelObject(reader, type, index)?.let { list.add(it) }
+                                        index++
+                                    } else {
+                                        reader.skipValue()
+                                    }
+                                }
+                                reader.endArray()
+                            }
+                            else -> reader.skipValue()
                         }
                     }
                     reader.endObject()
@@ -182,7 +225,7 @@ object XtreamParser {
                 else -> null
             }
         } catch (_: Throwable) {
-            null
+            if (list.isNotEmpty()) list else null
         }
     }
 
@@ -558,6 +601,134 @@ object XtreamParser {
         val parts = rawDateTime.trim().split(" ")
         val timePart = parts.getOrNull(1) ?: return ""
         return timePart.take(5)
+    }
+
+    fun parseM3uPlaylist(rawReader: Reader): ParsedM3uCatalog? {
+        val buffered = BufferedReader(rawReader, 64 * 1024)
+        var sawExtM3u = false
+        var checkedFirstLine = false
+        var pendingName = ""
+        var pendingLogo = ""
+        var pendingGroup = ""
+        var pendingEpgId = ""
+        var hasPendingExtInf = false
+
+        val categoriesByType = mapOf(
+            MediaContentType.LIVE to linkedMapOf<String, CategoryItem>(),
+            MediaContentType.VOD to linkedMapOf<String, CategoryItem>(),
+            MediaContentType.SERIES to linkedMapOf<String, CategoryItem>()
+        )
+        val channelsByType = mapOf(
+            MediaContentType.LIVE to ArrayList<ChannelItem>(256),
+            MediaContentType.VOD to ArrayList<ChannelItem>(128),
+            MediaContentType.SERIES to ArrayList<ChannelItem>(64)
+        )
+
+        var streamIndex = 0
+        while (true) {
+            val rawLine = buffered.readLine() ?: break
+            val line = rawLine.trimStart('\uFEFF').trim()
+            if (line.isEmpty()) continue
+
+            if (!checkedFirstLine) {
+                checkedFirstLine = true
+                if (line.startsWith("<", ignoreCase = true)) {
+                    return null
+                }
+            }
+
+            if (line.startsWith("#EXTM3U", ignoreCase = true)) {
+                sawExtM3u = true
+                continue
+            }
+
+            if (line.startsWith("#EXTINF", ignoreCase = true)) {
+                hasPendingExtInf = true
+                pendingLogo = extractM3uAttr(line, "tvg-logo")
+                pendingGroup = extractM3uAttr(line, "group-title").ifBlank { "General" }
+                pendingEpgId = extractM3uAttr(line, "tvg-id")
+                val tvgName = extractM3uAttr(line, "tvg-name")
+                val commaIdx = line.lastIndexOf(',')
+                val displayName = if (commaIdx != -1 && commaIdx < line.lastIndex) {
+                    line.substring(commaIdx + 1).trim()
+                } else ""
+                pendingName = displayName.ifBlank { tvgName }
+                continue
+            }
+
+            if (line.startsWith("#")) {
+                continue
+            }
+
+            if (line.startsWith("http://", ignoreCase = true) ||
+                line.startsWith("https://", ignoreCase = true)
+            ) {
+                streamIndex++
+                val lowerUrl = line.lowercase(Locale.ROOT)
+                val type = when {
+                    lowerUrl.contains("/movie/") -> MediaContentType.VOD
+                    lowerUrl.contains("/series/") -> MediaContentType.SERIES
+                    else -> MediaContentType.LIVE
+                }
+                val groupName = if (hasPendingExtInf && pendingGroup.isNotBlank()) pendingGroup else "General"
+                val catMap = categoriesByType.getValue(type)
+                val categoryItem = catMap.getOrPut(groupName.lowercase(Locale.ROOT)) {
+                    CategoryItem(
+                        categoryId = "m3u_${type.name.lowercase(Locale.ROOT)}_${catMap.size + 1}",
+                        categoryName = groupName,
+                        type = type
+                    )
+                }
+
+                val pathPart = line.substringBefore('?').trimEnd('/')
+                val lastSegment = pathPart.substringAfterLast('/')
+                val dotIdx = lastSegment.lastIndexOf('.')
+                val ext = if (dotIdx in 1 until lastSegment.lastIndex) {
+                    lastSegment.substring(dotIdx + 1).lowercase(Locale.ROOT)
+                } else ""
+                val rawId = if (dotIdx > 0) lastSegment.substring(0, dotIdx) else lastSegment
+                val resolvedId = if (rawId.isNotBlank() && rawId.all { it.isLetterOrDigit() || it == '_' || it == '-' }) {
+                    rawId
+                } else {
+                    "m3u_${type.name.lowercase(Locale.ROOT)}_$streamIndex"
+                }
+
+                val itemList = channelsByType.getValue(type)
+                itemList.add(
+                    ChannelItem(
+                        id = resolvedId,
+                        name = pendingName.ifBlank { "Stream $streamIndex" },
+                        icon = pendingLogo,
+                        categoryId = categoryItem.categoryId,
+                        streamNumber = itemList.size + 1,
+                        directSource = line,
+                        containerExtension = if (type == MediaContentType.LIVE) "" else ext.ifBlank { "mp4" },
+                        epgChannelId = if (type == MediaContentType.LIVE) pendingEpgId else "",
+                        type = type
+                    )
+                )
+                hasPendingExtInf = false
+                pendingName = ""
+                pendingLogo = ""
+                pendingGroup = ""
+                pendingEpgId = ""
+            }
+        }
+
+        val total = channelsByType.values.sumOf { it.size }
+        if (!sawExtM3u && total == 0) return null
+        if (total == 0) return null
+
+        return ParsedM3uCatalog(
+            categories = categoriesByType.mapValues { (_, map) -> map.values.toList() },
+            channels = channelsByType
+        )
+    }
+
+    private fun extractM3uAttr(line: String, attrName: String): String {
+        val pattern = Regex("""(?i)\b${Regex.escape(attrName)}\s*=\s*"([^"]*)"""")
+        val match = pattern.find(line) ?: return ""
+        return match.groupValues.getOrNull(1)?.trim().orEmpty()
     }
 
     private fun JSONObject.optStringSafe(key: String, default: String = ""): String {

@@ -131,6 +131,7 @@ private fun One24TvApp(container: AppContainer) {
                     authState = authState,
                     selectedLanguage = settings.appLanguage,
                     onLanguageChange = { mainViewModel.setAppLanguage(it) },
+                    onHostUrlChange = { mainViewModel.updateHostUrl(it) },
                     onLoginClick = { profile, host, user, pass ->
                         mainViewModel.login(profile, host, user, pass)
                     },
@@ -147,7 +148,7 @@ private fun One24TvApp(container: AppContainer) {
         composable<DashboardRoute> {
             LaunchedEffect(settings.isLoggedIn, liveCount, vodCount, seriesCount) {
                 if (settings.isLoggedIn && liveCount == 0 && vodCount == 0 && seriesCount == 0) {
-                    mainViewModel.ensureInitialContentSynced()
+                    mainViewModel.ensureInitialContentSynced(refreshErrorText)
                 }
             }
 
@@ -475,6 +476,11 @@ private fun One24TvApp(container: AppContainer) {
                 onParentalPinChange = { mainViewModel.setParentalPin(it) },
                 onToggleCategoryLock = { mainViewModel.toggleCategoryLock(it) },
                 onOpenBouquets = { navController.navigate(BouquetsRoute) },
+                onUpdateHostUrl = { newHost ->
+                    mainViewModel.updateHostAndRefresh(newHost, refreshSuccessText, refreshErrorText)
+                },
+                refreshMessage = refreshMessage,
+                onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
                 onClearCacheRefresh = {
                     mainViewModel.clearCacheAndRefresh(refreshSuccessText, refreshErrorText)
                 },

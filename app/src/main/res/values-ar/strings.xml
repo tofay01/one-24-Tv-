@@ -22,6 +22,11 @@
     <string name="skip_intro">تخطي</string>
     <string name="server_options_toggle">إعدادات الخادم المتقدمة</string>
     <string name="server_bound_badge">الخادم متصل: 20272028.com:2095</string>
+    <string name="change_server_host">تغيير الخادم</string>
+    <string name="server_host_dialog_title">تغيير رابط الخادم</string>
+    <string name="server_host_dialog_desc">أدخل رابط الخادم البديل إذا كان الخادم الحالي محجوباً أو لا يستجيب</string>
+    <string name="reset_default_host">الافتراضي</string>
+    <string name="setting_change_host">تغيير رابط الخادم (Host)</string>
 
     <!-- Dashboard -->
     <string name="section_live_tv">التلفزيون المباشر</string>

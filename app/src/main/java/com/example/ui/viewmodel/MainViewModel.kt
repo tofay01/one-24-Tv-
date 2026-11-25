@@ -152,13 +152,26 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         _authState.value = AuthUiState.Idle
     }
 
+    private fun formatRefreshError(baseError: String, error: Throwable?): String {
+        val detail = error?.message?.trim().orEmpty()
+        return if (detail.isNotBlank() && !baseError.contains(detail)) {
+            "$baseError ($detail)"
+        } else {
+            baseError
+        }
+    }
+
     fun refreshContent(successMsg: String, errorMsg: String) {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
             val result = repository.refreshSessionAndContent()
             _isRefreshing.value = false
-            _refreshMessage.value = if (result.isSuccess) successMsg else errorMsg
+            _refreshMessage.value = if (result.isSuccess) {
+                successMsg
+            } else {
+                formatRefreshError(errorMsg, result.exceptionOrNull())
+            }
         }
     }
 
@@ -168,7 +181,31 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
             _isRefreshing.value = true
             val result = repository.clearCacheAndRefresh()
             _isRefreshing.value = false
-            _refreshMessage.value = if (result.isSuccess) successMsg else errorMsg
+            _refreshMessage.value = if (result.isSuccess) {
+                successMsg
+            } else {
+                formatRefreshError(errorMsg, result.exceptionOrNull())
+            }
+        }
+    }
+
+    fun updateHostUrl(rawHostUrl: String) {
+        viewModelScope.launch {
+            repository.setHostUrl(rawHostUrl)
+        }
+    }
+
+    fun updateHostAndRefresh(rawHostUrl: String, successMsg: String, errorMsg: String) {
+        if (_isRefreshing.value) return
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            val result = repository.updateHostUrlAndSync(rawHostUrl)
+            _isRefreshing.value = false
+            _refreshMessage.value = if (result.isSuccess) {
+                successMsg
+            } else {
+                formatRefreshError(errorMsg, result.exceptionOrNull())
+            }
         }
     }
 
@@ -242,13 +279,19 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         }
     }
 
-    fun ensureInitialContentSynced() {
+    fun ensureInitialContentSynced(errorMsg: String = "") {
         if (initialSyncAttempted || _isRefreshing.value) return
         initialSyncAttempted = true
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                repository.ensureAllContentSyncedIfEmpty()
+                val res = repository.ensureAllContentSyncedIfEmpty()
+                if (res.isFailure) {
+                    val base = errorMsg.ifBlank { res.exceptionOrNull()?.message.orEmpty() }
+                    if (base.isNotBlank()) {
+                        _refreshMessage.value = formatRefreshError(base, res.exceptionOrNull())
+                    }
+                }
             } finally {
                 _isRefreshing.value = false
             }

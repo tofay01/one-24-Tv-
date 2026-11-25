@@ -180,5 +180,117 @@ class XtreamParserTest {
             db.close()
         }
     }
+
+    @Test
+    fun streamingParsers_handleWrapperArraysAndPartialRecovery() {
+        val wrappedCats = """{"error": false, "data": [{"category_id": "1", "category_name": "Sports"}]}"""
+        val cats = XtreamParser.parseCategories(wrappedCats, com.example.domain.model.MediaContentType.LIVE)
+        assertEquals(1, cats.size)
+        assertEquals("Sports", cats[0].categoryName)
+
+        val truncatedStreams = """[{"stream_id": 11, "name": "Ch One", "category_id": "1"}, {"stream_id": 12"""
+        val partial = XtreamParser.parseStreamsStream(
+            java.io.StringReader(truncatedStreams),
+            com.example.domain.model.MediaContentType.LIVE
+        )
+        assertEquals(1, partial?.size)
+        assertEquals("11", partial?.firstOrNull()?.id)
+    }
+
+    @Test
+    fun parseM3uPlaylist_classifiesLiveVodSeries() {
+        val m3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="ch1" tvg-logo="http://img/1.png" group-title="Arabic",MBC 1
+            http://srv.example.com:8080/live/u/p/101.ts
+            #EXTINF:-1 group-title="Action",Desert Film
+            http://srv.example.com:8080/movie/u/p/202.mp4
+            #EXTINF:-1 group-title="Drama",Al Hayba S01E01
+            http://srv.example.com:8080/series/u/p/303.mkv
+        """.trimIndent()
+
+        val parsed = XtreamParser.parseM3uPlaylist(java.io.StringReader(m3u))
+        org.junit.Assert.assertNotNull(parsed)
+        assertEquals(1, parsed?.channels?.get(com.example.domain.model.MediaContentType.LIVE)?.size)
+        assertEquals(1, parsed?.channels?.get(com.example.domain.model.MediaContentType.VOD)?.size)
+        assertEquals(1, parsed?.channels?.get(com.example.domain.model.MediaContentType.SERIES)?.size)
+        assertEquals("MBC 1", parsed?.channels?.get(com.example.domain.model.MediaContentType.LIVE)?.first()?.name)
+        assertEquals("mkv", parsed?.channels?.get(com.example.domain.model.MediaContentType.SERIES)?.first()?.containerExtension)
+    }
+
+    @Test
+    fun loginAndSync_blocksEmptyDashboardAndUsesM3uFallbackWhenStreams403() = kotlinx.coroutines.runBlocking {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            ctx,
+            com.example.data.local.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+        val emptyApi = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                if (url.endsWith("/get.php")) {
+                    return retrofit2.Response.error(403, okhttp3.ResponseBody.create(null, "Blocked"))
+                }
+                val action = params["action"].orEmpty()
+                val json = when (action) {
+                    "" -> """{"user_info":{"username":"u1","auth":1,"status":"Active"},"server_info":{"url":"alt.example.com","port":"2095","server_protocol":"http"}}"""
+                    else -> """[]"""
+                }
+                return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+            }
+        }
+
+        val m3uFallbackApi = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                if (url.endsWith("/get.php")) {
+                    val m3u = """
+                        #EXTM3U
+                        #EXTINF:-1 group-title="Sports",Live One
+                        http://alt.example.com:2095/live/u1/p1/55.ts
+                    """.trimIndent()
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, m3u))
+                }
+                val action = params["action"].orEmpty()
+                return if (action.isEmpty()) {
+                    retrofit2.Response.success(
+                        okhttp3.ResponseBody.create(
+                            null,
+                            """{"user_info":{"username":"u1","auth":1,"status":"Active"},"server_info":{"url":"alt.example.com","port":"2095","server_protocol":"http"}}"""
+                        )
+                    )
+                } else {
+                    retrofit2.Response.error(403, okhttp3.ResponseBody.create(null, "403 Forbidden"))
+                }
+            }
+        }
+
+        try {
+            val emptyRepo = com.example.data.repository.IptvRepository(emptyApi, db.iptvDao(), prefs)
+            val emptyRes = emptyRepo.loginAndSync(
+                com.example.domain.model.ServerCredentials(hostUrl = "http://alt.example.com:2095", username = "u1", password = "p1")
+            )
+            assertTrue(emptyRes is com.example.data.repository.LoginResult.Error)
+
+            val m3uRepo = com.example.data.repository.IptvRepository(m3uFallbackApi, db.iptvDao(), prefs)
+            val m3uRes = m3uRepo.loginAndSync(
+                com.example.domain.model.ServerCredentials(hostUrl = "http://alt.example.com:2095", username = "u1", password = "p1")
+            )
+            assertTrue(m3uRes is com.example.data.repository.LoginResult.Success)
+            val sKey = NetworkModule.buildServerKey("http://alt.example.com:2095", "u1")
+            assertEquals(1, db.iptvDao().getChannelCount(sKey, com.example.domain.model.MediaContentType.LIVE.name))
+        } finally {
+            db.close()
+        }
+    }
 }
+
 

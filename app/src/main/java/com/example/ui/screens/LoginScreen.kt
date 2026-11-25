@@ -43,7 +43,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -51,12 +53,18 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -126,20 +134,29 @@ fun LoginScreen(
     authState: AuthUiState,
     selectedLanguage: String = "system",
     onLanguageChange: (String) -> Unit = {},
+    onHostUrlChange: (String) -> Unit = {},
     onLoginClick: (profileName: String, hostUrl: String, username: String, password: String) -> Unit,
     onLoginSuccess: () -> Unit,
     onClearError: () -> Unit
 ) {
     var username by rememberSaveable { mutableStateOf(savedCredentials.username) }
     var password by rememberSaveable { mutableStateOf(savedCredentials.password) }
+    var activeHostUrl by rememberSaveable {
+        mutableStateOf(savedCredentials.hostUrl.ifBlank { NetworkModule.DEFAULT_HOST_URL })
+    }
+    var hostEditedManually by rememberSaveable { mutableStateOf(false) }
+    var showServerDialog by rememberSaveable { mutableStateOf(false) }
 
     // Populate saved credentials once if fields are still untouched
-    LaunchedEffect(savedCredentials.username, savedCredentials.password) {
+    LaunchedEffect(savedCredentials.username, savedCredentials.password, savedCredentials.hostUrl) {
         if (username.isEmpty() && savedCredentials.username.isNotEmpty()) {
             username = savedCredentials.username
         }
         if (password.isEmpty() && savedCredentials.password.isNotEmpty()) {
             password = savedCredentials.password
+        }
+        if (!hostEditedManually && savedCredentials.hostUrl.isNotBlank()) {
+            activeHostUrl = savedCredentials.hostUrl
         }
     }
 
@@ -150,6 +167,22 @@ fun LoginScreen(
         if (authState is AuthUiState.Success) {
             onLoginSuccess()
         }
+    }
+
+    if (showServerDialog) {
+        LoginServerHostDialog(
+            currentHost = activeHostUrl,
+            onSave = { newHost ->
+                val normalized = NetworkModule.normalizeHostUrl(newHost)
+                    .ifBlank { NetworkModule.DEFAULT_HOST_URL }
+                activeHostUrl = normalized
+                hostEditedManually = true
+                onHostUrlChange(normalized)
+                if (authState is AuthUiState.Error) onClearError()
+                showServerDialog = false
+            },
+            onDismiss = { showServerDialog = false }
+        )
     }
 
     val isLoading = authState is AuthUiState.Loading
@@ -174,7 +207,7 @@ fun LoginScreen(
             localEmptyError = false
             onLoginClick(
                 savedCredentials.profileName,
-                NetworkModule.DEFAULT_HOST_URL,
+                activeHostUrl.ifBlank { NetworkModule.DEFAULT_HOST_URL },
                 cleanUser,
                 cleanPass
             )
@@ -264,6 +297,7 @@ fun LoginScreen(
                                     isLoading = isLoading,
                                     localEmptyError = localEmptyError,
                                     authState = authState,
+                                    onOpenServerDialog = { showServerDialog = true },
                                     onSubmit = attemptLogin,
                                     modifier = Modifier
                                         .weight(1f, fill = false)
@@ -312,12 +346,67 @@ fun LoginScreen(
                             isLoading = isLoading,
                             localEmptyError = localEmptyError,
                             authState = authState,
+                            onOpenServerDialog = { showServerDialog = true },
                             onSubmit = attemptLogin,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 460.dp)
                         )
                     }
+                }
+            }
+
+            // Subtle server switcher chip in top-start corner (dialog-based, keeps Login card clean)
+            val serverChipInteraction = remember { MutableInteractionSource() }
+            val serverChipFocused by serverChipInteraction.collectIsFocusedAsState()
+            val displayHostLabel = remember(activeHostUrl) {
+                val uri = runCatching { Uri.parse(activeHostUrl) }.getOrNull()
+                val host = uri?.host.orEmpty()
+                val port = uri?.port ?: -1
+                when {
+                    host.isNotBlank() && port > 0 -> "$host:$port"
+                    host.isNotBlank() -> host
+                    else -> activeHostUrl
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (serverChipFocused) Color(0xFFFF6D00) else Color(0xFF1A0D04).copy(alpha = 0.86f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(50))
+                    .border(
+                        width = if (serverChipFocused) 1.5.dp else 1.dp,
+                        color = if (serverChipFocused) Color(0xFFFFE57F) else LoginGoldBronze.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(50)
+                    )
+                    .clickable(
+                        enabled = !isLoading,
+                        interactionSource = serverChipInteraction,
+                        indication = LocalIndication.current
+                    ) { showServerDialog = true }
+                    .testTag("login_server_dialog_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Dns,
+                        contentDescription = stringResource(R.string.change_server_host),
+                        tint = if (serverChipFocused) Color.White else LoginGoldPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = displayHostLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (serverChipFocused) Color.White else Color(0xFFE7DBC8),
+                        maxLines = 1
+                    )
                 }
             }
 
@@ -390,6 +479,57 @@ fun LoginScreen(
 }
 
 @Composable
+private fun LoginServerHostDialog(
+    currentHost: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draftHost by remember { mutableStateOf(currentHost) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.server_host_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.server_host_dialog_desc),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = draftHost,
+                    onValueChange = { draftHost = it },
+                    label = { Text(stringResource(R.string.host_url_label)) },
+                    placeholder = { Text(NetworkModule.DEFAULT_HOST_URL) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("server_host_dialog_input")
+                )
+                TextButton(
+                    onClick = { draftHost = NetworkModule.DEFAULT_HOST_URL },
+                    modifier = Modifier.testTag("server_host_dialog_reset")
+                ) {
+                    Text("${stringResource(R.string.reset_default_host)}: ${NetworkModule.DEFAULT_HOST_URL}")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(draftHost) },
+                colors = ButtonDefaults.buttonColors(containerColor = LoginGoldBronze),
+                modifier = Modifier.testTag("server_host_dialog_save")
+            ) {
+                Text(stringResource(R.string.save), color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
 private fun GoldenLoginFormCard(
     username: String,
     onUsernameChange: (String) -> Unit,
@@ -400,6 +540,7 @@ private fun GoldenLoginFormCard(
     isLoading: Boolean,
     localEmptyError: Boolean,
     authState: AuthUiState,
+    onOpenServerDialog: () -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false
@@ -559,10 +700,13 @@ private fun GoldenLoginFormCard(
                 }
             )
 
+            val showChangeServerInError = authState is AuthUiState.Error &&
+                (authState.reason == LoginErrorReason.NETWORK_ERROR || authState.reason == LoginErrorReason.INVALID_URL)
             val errorText = when {
                 localEmptyError -> stringResource(R.string.error_empty_fields)
                 authState is AuthUiState.Error -> when (authState.reason) {
-                    LoginErrorReason.INVALID_URL -> stringResource(R.string.error_connection_failed)
+                    LoginErrorReason.INVALID_URL -> stringResource(R.string.error_connection_failed) +
+                        if (authState.detail.isNotBlank()) " (${authState.detail})" else ""
                     LoginErrorReason.INVALID_CREDENTIALS -> stringResource(R.string.error_invalid_credentials)
                     LoginErrorReason.EXPIRED_OR_DISABLED -> stringResource(R.string.error_account_expired)
                     LoginErrorReason.NETWORK_ERROR -> stringResource(R.string.error_connection_failed) +
@@ -579,7 +723,7 @@ private fun GoldenLoginFormCard(
                             .padding(top = 12.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.errorContainer)
-                            .padding(10.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -592,8 +736,22 @@ private fun GoldenLoginFormCard(
                         Text(
                             text = errorText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (showChangeServerInError) {
+                            TextButton(
+                                onClick = onOpenServerDialog,
+                                modifier = Modifier.testTag("login_error_change_server_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.change_server_host),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -22,6 +22,11 @@
     <string name="skip_intro">Passer</string>
     <string name="server_options_toggle">Paramètres avancés du serveur</string>
     <string name="server_bound_badge">Serveur connecté : 20272028.com:2095</string>
+    <string name="change_server_host">Changer de serveur</string>
+    <string name="server_host_dialog_title">Modifier l\'URL du serveur</string>
+    <string name="server_host_dialog_desc">Entrez une URL alternative si le serveur actuel est bloqué ou inaccessible</string>
+    <string name="reset_default_host">Par défaut</string>
+    <string name="setting_change_host">Modifier l\'URL du serveur (Host)</string>
 
     <!-- Dashboard -->
     <string name="section_live_tv">TV en direct</string>

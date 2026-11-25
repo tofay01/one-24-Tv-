@@ -22,6 +22,11 @@
     <string name="skip_intro">Skip</string>
     <string name="server_options_toggle">Advanced Server Settings</string>
     <string name="server_bound_badge">Server connected: 20272028.com:2095</string>
+    <string name="change_server_host">Change Server</string>
+    <string name="server_host_dialog_title">Change Server URL</string>
+    <string name="server_host_dialog_desc">Enter an alternative server URL if the current host is blocked or unreachable</string>
+    <string name="reset_default_host">Default</string>
+    <string name="setting_change_host">Change Server Host URL</string>
 
     <!-- Dashboard -->
     <string name="section_live_tv">Live TV</string>

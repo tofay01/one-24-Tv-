@@ -187,6 +187,12 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setHostUrl(hostUrl: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HOST_URL] = hostUrl
+        }
+    }
+
     suspend fun logoutKeepHost() {
         context.dataStore.edit { prefs ->
             prefs[Keys.IS_LOGGED_IN] = false

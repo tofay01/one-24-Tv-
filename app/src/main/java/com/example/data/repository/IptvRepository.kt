@@ -76,7 +76,7 @@ class IptvRepository(
             return@withContext LoginResult.Error(LoginErrorReason.INVALID_URL)
         }
 
-        val candidates = buildCandidateHosts(normalizedHost, null)
+        val candidates = buildCandidateHosts(normalizedHost, null, null)
         var lastErrorCode: Int? = null
         var lastErrorMsg = ""
         var unknownHostCount = 0
@@ -103,8 +103,12 @@ class IptvRepository(
                         username = username,
                         password = password
                     )
-                    val syncOutcome = syncAllContentInternal(initialCredentials, details)
-                    if (syncOutcome.validResponses == 0) {
+                    val syncOutcome = syncAllContentInternal(
+                        credentials = initialCredentials,
+                        details = details,
+                        redirectedHost = authResult.redirectedHost
+                    )
+                    if (syncOutcome.validResponses == 0 || syncOutcome.totalItemsSaved == 0) {
                         return@withContext LoginResult.Error(
                             LoginErrorReason.NETWORK_ERROR,
                             syncOutcome.lastDetail.ifBlank { "No categories or channels returned" }
@@ -150,6 +154,7 @@ class IptvRepository(
         }
         try {
             var details = current.accountDetails
+            var redirectedHost: String? = null
             val url = NetworkModule.buildPlayerApiUrl(current.credentials.hostUrl)
             val authRes = fetchAuthWithUaFallback(
                 url = url,
@@ -159,21 +164,29 @@ class IptvRepository(
                 )
             )
             if (authRes is AuthFetchResult.SuccessJson) {
+                redirectedHost = authRes.redirectedHost
                 val parsed = XtreamParser.parseAuthResponse(authRes.json)
                 if (parsed.auth == 1) {
                     details = parsed
                     prefs.updateAccountDetails(parsed)
                 }
+            } else if (authRes is AuthFetchResult.HttpFailure && authRes.code in listOf(401, 403, 404)) {
+                // Continue into syncAllContentInternal so candidateHosts & M3U fallback still run
             }
-            val syncOutcome = syncAllContentInternal(current.credentials, details)
-            if (syncOutcome.validResponses > 0) {
+            val syncOutcome = syncAllContentInternal(current.credentials, details, redirectedHost)
+            if (syncOutcome.validResponses > 0 && syncOutcome.totalItemsSaved > 0) {
                 if (syncOutcome.effectiveHostUrl != current.credentials.hostUrl) {
                     prefs.saveSession(current.credentials.copy(hostUrl = syncOutcome.effectiveHostUrl), details)
                 }
                 prefs.setLastContentUpdate(System.currentTimeMillis())
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(syncOutcome.lastDetail.ifBlank { "Sync failed" }))
+                val fallbackMsg = if (authRes is AuthFetchResult.HttpFailure) {
+                    "HTTP ${authRes.code}"
+                } else {
+                    "No channels, movies, or series returned"
+                }
+                Result.failure(IllegalStateException(syncOutcome.lastDetail.ifBlank { fallbackMsg }))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -212,20 +225,23 @@ class IptvRepository(
 
     private suspend fun syncAllContentInternal(
         credentials: ServerCredentials,
-        details: AccountDetails? = null
+        details: AccountDetails? = null,
+        redirectedHost: String? = null
     ): SyncOutcome {
-        val candidateHosts = buildCandidateHosts(credentials.hostUrl, details)
+        val candidateHosts = buildCandidateHosts(credentials.hostUrl, details, redirectedHost)
         val baseParams = mapOf(
             "username" to credentials.username,
             "password" to credentials.password
         )
-        var effectiveHost = credentials.hostUrl
+        var effectiveHost = NetworkModule.normalizeHostUrl(credentials.hostUrl).ifBlank { credentials.hostUrl }
         var validResponses = 0
         var totalItems = 0
         var lastDetail = ""
 
-        // Step 1: Sync LIVE sequentially across candidate hosts until Live responds validly
+        // Step 1: Sync LIVE sequentially across candidate hosts until Live responds with content (or valid empty)
         var liveSynced = false
+        var firstValidHost: String? = null
+        var firstValidStats: TypeSyncStats? = null
         for (host in candidateHosts) {
             val sKey = NetworkModule.buildServerKey(host, credentials.username)
             val url = NetworkModule.buildPlayerApiUrl(host)
@@ -237,46 +253,89 @@ class IptvRepository(
                 catsAction = "get_live_categories",
                 itemsAction = "get_live_streams"
             )
-            if (liveStats.validResponses > 0) {
+            if (liveStats.itemsSaved > 0) {
                 effectiveHost = host
                 validResponses += liveStats.validResponses
                 totalItems += liveStats.itemsSaved
                 liveSynced = true
                 break
+            } else if (liveStats.validResponses > 0 && firstValidHost == null) {
+                firstValidHost = host
+                firstValidStats = liveStats
+                if (liveStats.lastDetail.isNotBlank()) lastDetail = liveStats.lastDetail
             } else if (liveStats.lastDetail.isNotBlank()) {
                 lastDetail = liveStats.lastDetail
             }
         }
+        if (!liveSynced && firstValidHost != null && firstValidStats != null) {
+            effectiveHost = firstValidHost
+            validResponses += firstValidStats.validResponses
+            liveSynced = true
+        }
 
-        // If working host differed from original credentials.hostUrl, keep consistent serverKey
         val activeServerKey = NetworkModule.buildServerKey(effectiveHost, credentials.username)
-        val activeUrl = NetworkModule.buildPlayerApiUrl(effectiveHost)
 
-        // Step 2: Sync VOD sequentially (avoid flooding Cloudflare/Xtream with 6 parallel calls)
-        val vodStats = syncTypeSequential(
-            serverKey = activeServerKey,
-            url = activeUrl,
-            baseParams = baseParams,
-            type = MediaContentType.VOD,
-            catsAction = "get_vod_categories",
-            itemsAction = "get_vod_streams"
-        )
-        validResponses += vodStats.validResponses
-        totalItems += vodStats.itemsSaved
-        if (!liveSynced && vodStats.lastDetail.isNotBlank()) lastDetail = vodStats.lastDetail
+        // Step 2: Sync VOD sequentially (try effectiveHost first, fall back to other hosts if empty/failed)
+        val orderedVodHosts = listOf(effectiveHost) + candidateHosts.filter { it != effectiveHost }
+        var vodBestValid = 0
+        var vodSaved = 0
+        for (host in orderedVodHosts) {
+            val vodStats = syncTypeSequential(
+                serverKey = activeServerKey,
+                url = NetworkModule.buildPlayerApiUrl(host),
+                baseParams = baseParams,
+                type = MediaContentType.VOD,
+                catsAction = "get_vod_categories",
+                itemsAction = "get_vod_streams"
+            )
+            if (vodStats.validResponses > vodBestValid) vodBestValid = vodStats.validResponses
+            if (vodStats.itemsSaved > 0) {
+                vodSaved = vodStats.itemsSaved
+                break
+            }
+            if (!liveSynced && vodStats.lastDetail.isNotBlank()) lastDetail = vodStats.lastDetail
+        }
+        validResponses += vodBestValid
+        totalItems += vodSaved
 
-        // Step 3: Sync SERIES sequentially
-        val seriesStats = syncTypeSequential(
-            serverKey = activeServerKey,
-            url = activeUrl,
-            baseParams = baseParams,
-            type = MediaContentType.SERIES,
-            catsAction = "get_series_categories",
-            itemsAction = "get_series"
-        )
-        validResponses += seriesStats.validResponses
-        totalItems += seriesStats.itemsSaved
-        if (!liveSynced && seriesStats.lastDetail.isNotBlank()) lastDetail = seriesStats.lastDetail
+        // Step 3: Sync SERIES sequentially (try effectiveHost first, fall back to other hosts if empty/failed)
+        var seriesBestValid = 0
+        var seriesSaved = 0
+        for (host in orderedVodHosts) {
+            val seriesStats = syncTypeSequential(
+                serverKey = activeServerKey,
+                url = NetworkModule.buildPlayerApiUrl(host),
+                baseParams = baseParams,
+                type = MediaContentType.SERIES,
+                catsAction = "get_series_categories",
+                itemsAction = "get_series"
+            )
+            if (seriesStats.validResponses > seriesBestValid) seriesBestValid = seriesStats.validResponses
+            if (seriesStats.itemsSaved > 0) {
+                seriesSaved = seriesStats.itemsSaved
+                break
+            }
+            if (!liveSynced && seriesStats.lastDetail.isNotBlank()) lastDetail = seriesStats.lastDetail
+        }
+        validResponses += seriesBestValid
+        totalItems += seriesSaved
+
+        // Step 4: Fallback to M3U Plus playlist (get.php) if player_api.php returned 0 total items
+        if (totalItems == 0) {
+            val m3uOutcome = trySyncFromM3uFallback(
+                serverKey = activeServerKey,
+                candidateHosts = orderedVodHosts,
+                baseParams = baseParams
+            )
+            if (m3uOutcome != null && m3uOutcome.itemsSaved > 0) {
+                effectiveHost = m3uOutcome.hostUrl
+                validResponses += m3uOutcome.validResponses
+                totalItems += m3uOutcome.itemsSaved
+                lastDetail = ""
+            } else if (m3uOutcome != null && m3uOutcome.lastDetail.isNotBlank() && lastDetail.isBlank()) {
+                lastDetail = m3uOutcome.lastDetail
+            }
+        }
 
         return SyncOutcome(
             effectiveHostUrl = effectiveHost,
@@ -305,51 +364,186 @@ class IptvRepository(
         var lastDetail = ""
 
         val catsFetch = fetchCategoriesWithFallback(url, baseParams + ("action" to catsAction), type)
-        if (catsFetch.items != null) {
+        val itemsFetch = fetchStreamsWithFallback(url, baseParams + ("action" to itemsAction), type)
+
+        val fetchedItems = itemsFetch.items
+        val fetchedCats = catsFetch.items
+
+        val resolvedCats: List<CategoryItem>? = when {
+            !fetchedCats.isNullOrEmpty() -> fetchedCats
+            !fetchedItems.isNullOrEmpty() -> synthesizeCategoriesFromItems(fetchedItems, type)
+            fetchedCats != null -> fetchedCats
+            else -> null
+        }
+
+        val existingCount = dao.getChannelCount(serverKey, type.name)
+
+        if (resolvedCats != null) {
             valid++
-            val catEntities = catsFetch.items.mapIndexed { idx, c ->
-                CachedCategoryEntity(
-                    compositeKey = "${serverKey}_${type.name}_${c.categoryId}",
-                    serverKey = serverKey,
-                    contentType = type.name,
-                    categoryId = c.categoryId,
-                    categoryName = c.categoryName,
-                    sortOrder = idx
-                )
+            if (resolvedCats.isNotEmpty() || existingCount == 0) {
+                val catEntities = resolvedCats.mapIndexed { idx, c ->
+                    CachedCategoryEntity(
+                        compositeKey = "${serverKey}_${type.name}_${c.categoryId}",
+                        serverKey = serverKey,
+                        contentType = type.name,
+                        categoryId = c.categoryId,
+                        categoryName = c.categoryName,
+                        sortOrder = idx
+                    )
+                }
+                dao.replaceCategories(serverKey, type.name, catEntities)
             }
-            dao.replaceCategories(serverKey, type.name, catEntities)
         } else if (catsFetch.detail.isNotBlank()) {
             lastDetail = catsFetch.detail
         }
 
-        val itemsFetch = fetchStreamsWithFallback(url, baseParams + ("action" to itemsAction), type)
-        if (itemsFetch.items != null) {
+        if (fetchedItems != null) {
             valid++
-            savedCount = itemsFetch.items.size
-            val itemEntities = itemsFetch.items.map { ch ->
-                CachedChannelEntity(
-                    compositeKey = "${serverKey}_${type.name}_${ch.id}",
-                    serverKey = serverKey,
-                    contentType = type.name,
-                    itemId = ch.id,
-                    name = ch.name,
-                    icon = ch.icon,
-                    categoryId = ch.categoryId,
-                    streamNumber = ch.streamNumber,
-                    directSource = ch.directSource,
-                    containerExtension = ch.containerExtension,
-                    rating = ch.rating,
-                    epgChannelId = ch.epgChannelId,
-                    hasArchive = ch.hasArchive,
-                    addedTimestamp = ch.addedTimestamp
-                )
+            savedCount = fetchedItems.size
+            if (fetchedItems.isNotEmpty() || existingCount == 0) {
+                val itemEntities = fetchedItems.map { ch ->
+                    CachedChannelEntity(
+                        compositeKey = "${serverKey}_${type.name}_${ch.id}",
+                        serverKey = serverKey,
+                        contentType = type.name,
+                        itemId = ch.id,
+                        name = ch.name,
+                        icon = ch.icon,
+                        categoryId = ch.categoryId,
+                        streamNumber = ch.streamNumber,
+                        directSource = ch.directSource,
+                        containerExtension = ch.containerExtension,
+                        rating = ch.rating,
+                        epgChannelId = ch.epgChannelId,
+                        hasArchive = ch.hasArchive,
+                        addedTimestamp = ch.addedTimestamp
+                    )
+                }
+                dao.replaceChannels(serverKey, type.name, itemEntities)
             }
-            dao.replaceChannels(serverKey, type.name, itemEntities)
         } else if (itemsFetch.detail.isNotBlank()) {
             lastDetail = itemsFetch.detail
         }
 
         return TypeSyncStats(validResponses = valid, itemsSaved = savedCount, lastDetail = lastDetail)
+    }
+
+    private fun synthesizeCategoriesFromItems(
+        items: List<ChannelItem>,
+        type: MediaContentType
+    ): List<CategoryItem> {
+        val seen = LinkedHashSet<String>()
+        val result = ArrayList<CategoryItem>()
+        for (item in items) {
+            val catId = item.categoryId.ifBlank { "0" }
+            if (seen.add(catId)) {
+                val label = if (catId == "0") "General" else "Bouquet $catId"
+                result.add(
+                    CategoryItem(
+                        categoryId = catId,
+                        categoryName = label,
+                        type = type
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    private data class M3uSyncResult(
+        val hostUrl: String,
+        val validResponses: Int,
+        val itemsSaved: Int,
+        val lastDetail: String
+    )
+
+    private suspend fun trySyncFromM3uFallback(
+        serverKey: String,
+        candidateHosts: List<String>,
+        baseParams: Map<String, String>
+    ): M3uSyncResult? {
+        val uas = buildUserAgentTryList()
+        var lastDetail = ""
+        for (host in candidateHosts) {
+            val getPhpUrl = "${NetworkModule.normalizeHostUrl(host)}/get.php"
+            for (outputFmt in listOf("ts", "m3u8")) {
+                val params = baseParams + mapOf("type" to "m3u_plus", "output" to outputFmt)
+                for ((idx, ua) in uas.withIndex()) {
+                    try {
+                        val res = api.callApi(url = getPhpUrl, params = params, userAgent = ua)
+                        if (res.isSuccessful) {
+                            val body = res.body()
+                            if (body != null) {
+                                val catalog = body.use { rb ->
+                                    BufferedReader(InputStreamReader(rb.byteStream(), StandardCharsets.UTF_8), 64 * 1024).use { reader ->
+                                        XtreamParser.parseM3uPlaylist(reader)
+                                    }
+                                }
+                                if (catalog != null) {
+                                    var totalSaved = 0
+                                    var typesSaved = 0
+                                    MediaContentType.entries.forEach { type ->
+                                        val cats = catalog.categories[type].orEmpty()
+                                        val chs = catalog.channels[type].orEmpty()
+                                        if (chs.isNotEmpty()) {
+                                            typesSaved++
+                                            totalSaved += chs.size
+                                            dao.replaceContent(
+                                                serverKey = serverKey,
+                                                type = type.name,
+                                                categories = cats.mapIndexed { cIdx, c ->
+                                                    CachedCategoryEntity(
+                                                        compositeKey = "${serverKey}_${type.name}_${c.categoryId}",
+                                                        serverKey = serverKey,
+                                                        contentType = type.name,
+                                                        categoryId = c.categoryId,
+                                                        categoryName = c.categoryName,
+                                                        sortOrder = cIdx
+                                                    )
+                                                },
+                                                channels = chs.map { ch ->
+                                                    CachedChannelEntity(
+                                                        compositeKey = "${serverKey}_${type.name}_${ch.id}",
+                                                        serverKey = serverKey,
+                                                        contentType = type.name,
+                                                        itemId = ch.id,
+                                                        name = ch.name,
+                                                        icon = ch.icon,
+                                                        categoryId = ch.categoryId,
+                                                        streamNumber = ch.streamNumber,
+                                                        directSource = ch.directSource,
+                                                        containerExtension = ch.containerExtension,
+                                                        rating = ch.rating,
+                                                        epgChannelId = ch.epgChannelId,
+                                                        hasArchive = ch.hasArchive,
+                                                        addedTimestamp = ch.addedTimestamp
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (totalSaved > 0) {
+                                        preferredUserAgent = ua
+                                        return M3uSyncResult(
+                                            hostUrl = host,
+                                            validResponses = typesSaved * 2,
+                                            itemsSaved = totalSaved,
+                                            lastDetail = ""
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            lastDetail = "HTTP ${res.code()}"
+                        }
+                    } catch (e: Throwable) {
+                        lastDetail = e.localizedMessage.orEmpty()
+                    }
+                    if (idx < uas.lastIndex) delay(200L)
+                }
+            }
+        }
+        return if (lastDetail.isNotBlank()) M3uSyncResult("", 0, 0, lastDetail) else null
     }
 
     suspend fun ensureContentTypeSyncedIfEmpty(type: MediaContentType) = withContext(Dispatchers.IO) {
@@ -368,30 +562,28 @@ class IptvRepository(
             MediaContentType.SERIES -> "get_series_categories" to "get_series"
         }
 
-        val candidates = buildCandidateHosts(current.credentials.hostUrl, current.accountDetails)
+        val candidates = buildCandidateHosts(current.credentials.hostUrl, current.accountDetails, null)
         for (host in candidates) {
-            val hostKey = NetworkModule.buildServerKey(host, current.credentials.username)
             val url = NetworkModule.buildPlayerApiUrl(host)
-            val stats = syncTypeSequential(hostKey, url, baseParams, type, catsAction, itemsAction)
-            if (stats.validResponses > 0) {
-                if (host != current.credentials.hostUrl) {
-                    prefs.saveSession(current.credentials.copy(hostUrl = host), current.accountDetails)
-                }
+            val stats = syncTypeSequential(sKey, url, baseParams, type, catsAction, itemsAction)
+            if (stats.itemsSaved > 0) {
                 break
             }
         }
     }
 
-    suspend fun ensureAllContentSyncedIfEmpty() = withContext(Dispatchers.IO) {
+    suspend fun ensureAllContentSyncedIfEmpty(): Result<Unit> = withContext(Dispatchers.IO) {
         val current = prefs.settingsFlow.first()
-        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withContext
+        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) {
+            return@withContext Result.success(Unit)
+        }
         val sKey = serverKeyFor(current.credentials)
         val liveCount = dao.getChannelCount(sKey, MediaContentType.LIVE.name)
         val vodCount = dao.getChannelCount(sKey, MediaContentType.VOD.name)
         val seriesCount = dao.getChannelCount(sKey, MediaContentType.SERIES.name)
         if (liveCount == 0 && vodCount == 0 && seriesCount == 0) {
-            val outcome = syncAllContentInternal(current.credentials, current.accountDetails)
-            if (outcome.validResponses > 0) {
+            val outcome = syncAllContentInternal(current.credentials, current.accountDetails, null)
+            if (outcome.validResponses > 0 && outcome.totalItemsSaved > 0) {
                 if (outcome.effectiveHostUrl != current.credentials.hostUrl) {
                     prefs.saveSession(
                         current.credentials.copy(hostUrl = outcome.effectiveHostUrl),
@@ -399,12 +591,21 @@ class IptvRepository(
                     )
                 }
                 prefs.setLastContentUpdate(System.currentTimeMillis())
+                Result.success(Unit)
+            } else {
+                Result.failure(
+                    IllegalStateException(
+                        outcome.lastDetail.ifBlank { "No channels, movies, or series returned" }
+                    )
+                )
             }
+        } else {
+            Result.success(Unit)
         }
     }
 
     private sealed interface AuthFetchResult {
-        data class SuccessJson(val json: String) : AuthFetchResult
+        data class SuccessJson(val json: String, val redirectedHost: String? = null) : AuthFetchResult
         data class HttpFailure(val code: Int) : AuthFetchResult
         data class NetworkFailure(val message: String, val isUnknownHost: Boolean) : AuthFetchResult
     }
@@ -423,7 +624,8 @@ class IptvRepository(
                     val cleaned = XtreamParser.cleanJsonStart(bodyStr)
                     if (cleaned.startsWith("{")) {
                         preferredUserAgent = ua
-                        return AuthFetchResult.SuccessJson(cleaned)
+                        val redirected = extractRedirectedBaseUrl(res)
+                        return AuthFetchResult.SuccessJson(cleaned, redirected)
                     }
                     lastResult = AuthFetchResult.HttpFailure(403)
                 } else {
@@ -440,6 +642,23 @@ class IptvRepository(
             if (index < uas.lastIndex) delay(250L)
         }
         return lastResult
+    }
+
+    private fun extractRedirectedBaseUrl(res: retrofit2.Response<*>): String? {
+        return runCatching {
+            val finalUrl = res.raw().request.url
+            if (finalUrl.host.isBlank() || finalUrl.host.equals("localhost", ignoreCase = true)) {
+                return@runCatching null
+            }
+            val portSuffix = if ((finalUrl.scheme == "http" && finalUrl.port != 80) ||
+                (finalUrl.scheme == "https" && finalUrl.port != 443)
+            ) {
+                ":${finalUrl.port}"
+            } else {
+                ""
+            }
+            "${finalUrl.scheme}://${finalUrl.host}$portSuffix"
+        }.getOrNull()
     }
 
     private data class ParsedFetch<T>(
@@ -531,11 +750,15 @@ class IptvRepository(
 
     private fun buildCandidateHosts(
         primaryHost: String,
-        details: AccountDetails?
+        details: AccountDetails?,
+        redirectedHost: String?
     ): List<String> {
         val list = LinkedHashSet<String>()
         val normalized = NetworkModule.normalizeHostUrl(primaryHost)
         if (normalized.isNotBlank()) list.add(normalized)
+
+        val normRedirected = redirectedHost?.let { NetworkModule.normalizeHostUrl(it) }.orEmpty()
+        if (normRedirected.isNotBlank()) list.add(normRedirected)
 
         val hostOnly = runCatching { Uri.parse(normalized).host.orEmpty() }.getOrDefault("")
         val currentPort = runCatching { Uri.parse(normalized).port }.getOrDefault(-1)
@@ -1086,6 +1309,31 @@ class IptvRepository(
     suspend fun setParentalEnabled(enabled: Boolean) = prefs.setParentalEnabled(enabled)
     suspend fun setParentalPin(pin: String) = prefs.setParentalPin(pin)
     suspend fun setAppLanguage(languageCode: String) = prefs.setAppLanguage(languageCode)
+
+    suspend fun setHostUrl(rawHostUrl: String) {
+        val normalized = NetworkModule.normalizeHostUrl(rawHostUrl)
+        if (normalized.isNotBlank()) {
+            prefs.setHostUrl(normalized)
+        }
+    }
+
+    suspend fun updateHostUrlAndSync(rawHostUrl: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val normalized = NetworkModule.normalizeHostUrl(rawHostUrl)
+        if (normalized.isBlank() || (!normalized.startsWith("http://") && !normalized.startsWith("https://"))) {
+            return@withContext Result.failure(IllegalArgumentException("Invalid host URL"))
+        }
+        val current = prefs.settingsFlow.first()
+        val oldKey = serverKeyFor(current.credentials)
+        dao.clearCachedCategories(oldKey)
+        dao.clearCachedChannels(oldKey)
+        if (current.isLoggedIn && current.credentials.username.isNotBlank()) {
+            prefs.saveSession(current.credentials.copy(hostUrl = normalized), current.accountDetails)
+            refreshSessionAndContent()
+        } else {
+            prefs.setHostUrl(normalized)
+            Result.success(Unit)
+        }
+    }
 
     suspend fun clearCacheAndRefresh(): Result<Unit> = withContext(Dispatchers.IO) {
         val current = prefs.settingsFlow.first()
