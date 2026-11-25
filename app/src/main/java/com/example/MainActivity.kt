@@ -27,6 +27,7 @@ import coil.Coil
 import com.example.di.AppContainer
 import com.example.domain.model.MediaContentType
 import com.example.ui.navigation.AccountRoute
+import com.example.ui.navigation.BouquetsRoute
 import com.example.ui.navigation.CatalogRoute
 import com.example.ui.navigation.DashboardRoute
 import com.example.ui.navigation.FavoritesRoute
@@ -38,6 +39,7 @@ import com.example.ui.navigation.SettingsRoute
 import com.example.ui.navigation.SplashRoute
 import com.example.ui.components.ProvideAppLocale
 import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.BouquetsScreen
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FavoritesScreen
@@ -92,6 +94,7 @@ private fun One24TvApp(container: AppContainer) {
     val favorites by mainViewModel.favorites.collectAsStateWithLifecycle()
     val watchHistory by mainViewModel.watchHistory.collectAsStateWithLifecycle()
     val liveCategories by mainViewModel.liveCategories.collectAsStateWithLifecycle()
+    val hiddenLiveIds by mainViewModel.hiddenLiveCategoryIds.collectAsStateWithLifecycle()
     val preferredLiveChannel by mainViewModel.preferredLiveChannel.collectAsStateWithLifecycle()
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
     val refreshMessage by mainViewModel.refreshMessage.collectAsStateWithLifecycle()
@@ -171,17 +174,17 @@ private fun One24TvApp(container: AppContainer) {
                 refreshMessage = refreshMessage,
                 onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
                 onOpenCatalog = { type ->
-                    val ch = preferredLiveChannel
-                    if (type == MediaContentType.LIVE && ch != null) {
+                    if (type == MediaContentType.LIVE) {
+                        val ch = preferredLiveChannel
                         navController.navigate(
                             PlayerRoute(
                                 contentType = MediaContentType.LIVE,
-                                streamId = ch.id,
-                                title = ch.name,
-                                icon = ch.icon,
-                                categoryId = ch.categoryId,
-                                containerExtension = ch.containerExtension,
-                                directSource = ch.directSource,
+                                streamId = ch?.id ?: "",
+                                title = ch?.name ?: "",
+                                icon = ch?.icon ?: "",
+                                categoryId = ch?.categoryId ?: "",
+                                containerExtension = ch?.containerExtension ?: "",
+                                directSource = ch?.directSource ?: "",
                                 initialShowChannels = true
                             )
                         )
@@ -202,7 +205,20 @@ private fun One24TvApp(container: AppContainer) {
                     mainViewModel.refreshContent(refreshSuccessText, refreshErrorText)
                 },
                 onResumeLastChannel = {
-                    if (settings.lastChannelId.isNotBlank()) {
+                    val ch = preferredLiveChannel
+                    if (ch != null) {
+                        navController.navigate(
+                            PlayerRoute(
+                                contentType = MediaContentType.LIVE,
+                                streamId = ch.id,
+                                title = ch.name,
+                                icon = ch.icon,
+                                categoryId = ch.categoryId,
+                                containerExtension = ch.containerExtension,
+                                directSource = ch.directSource
+                            )
+                        )
+                    } else if (settings.lastChannelId.isNotBlank()) {
                         navController.navigate(
                             PlayerRoute(
                                 contentType = MediaContentType.LIVE,
@@ -452,6 +468,7 @@ private fun One24TvApp(container: AppContainer) {
                 onParentalEnabledChange = { mainViewModel.setParentalEnabled(it) },
                 onParentalPinChange = { mainViewModel.setParentalPin(it) },
                 onToggleCategoryLock = { mainViewModel.toggleCategoryLock(it) },
+                onOpenBouquets = { navController.navigate(BouquetsRoute) },
                 onClearCacheRefresh = {
                     mainViewModel.clearCacheAndRefresh(refreshSuccessText, refreshErrorText)
                 },
@@ -461,6 +478,20 @@ private fun One24TvApp(container: AppContainer) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
+                }
+            )
+        }
+
+        composable<BouquetsRoute> {
+            LaunchedEffect(Unit) {
+                mainViewModel.ensureLiveSynced()
+            }
+            BouquetsScreen(
+                categories = liveCategories,
+                hiddenCategoryIds = hiddenLiveIds,
+                onBack = { navController.popBackStack() },
+                onToggleBouquet = { categoryId, enabled ->
+                    mainViewModel.setBouquetEnabled(categoryId, enabled)
                 }
             )
         }
@@ -486,6 +517,7 @@ private fun One24TvApp(container: AppContainer) {
             val epgPrograms by playerVm.epgPrograms.collectAsStateWithLifecycle()
             val liveChannels by playerVm.filteredLiveChannels.collectAsStateWithLifecycle()
             val playerLiveCategories by playerVm.liveCategories.collectAsStateWithLifecycle()
+            val playerHiddenLiveIds by playerVm.hiddenLiveCategoryIds.collectAsStateWithLifecycle()
             val selectedPackageId by playerVm.selectedPackageId.collectAsStateWithLifecycle()
             val liveSearchQuery by playerVm.liveSearchQuery.collectAsStateWithLifecycle()
             val resumePromptPos by playerVm.resumePromptPositionMs.collectAsStateWithLifecycle()
@@ -496,6 +528,7 @@ private fun One24TvApp(container: AppContainer) {
                 epgPrograms = epgPrograms,
                 liveChannels = liveChannels,
                 liveCategories = playerLiveCategories,
+                hiddenPackageIds = playerHiddenLiveIds,
                 selectedPackageId = selectedPackageId,
                 liveSearchQuery = liveSearchQuery,
                 initialShowChannels = route.initialShowChannels,

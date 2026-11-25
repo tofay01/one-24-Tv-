@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,19 +18,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pin
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,17 +57,24 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UserSettings
@@ -72,6 +86,8 @@ import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.TextSecondary
+
+private const val BOUQUETS_SECRET_CODE = "445566"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,12 +103,14 @@ fun SettingsScreen(
     onParentalEnabledChange: (Boolean) -> Unit,
     onParentalPinChange: (String) -> Unit,
     onToggleCategoryLock: (CategoryItem) -> Unit,
+    onOpenBouquets: () -> Unit = {},
     onClearCacheRefresh: () -> Unit,
     onLogoutConfirm: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showCategoryLocksDialog by remember { mutableStateOf(false) }
+    var showBouquetsPinDialog by remember { mutableStateOf(false) }
 
     if (showPinDialog) {
         ChangePinDialog(
@@ -102,6 +120,16 @@ fun SettingsScreen(
                 showPinDialog = false
             },
             onDismiss = { showPinDialog = false }
+        )
+    }
+
+    if (showBouquetsPinDialog) {
+        BouquetsPasscodeDialog(
+            onSuccess = {
+                showBouquetsPinDialog = false
+                onOpenBouquets()
+            },
+            onDismiss = { showBouquetsPinDialog = false }
         )
     }
 
@@ -212,6 +240,73 @@ fun SettingsScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val bouquetsInteraction = remember { MutableInteractionSource() }
+            val bouquetsFocused by bouquetsInteraction.collectIsFocusedAsState()
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (bouquetsFocused) Color(0xFF421218) else ObsidianCard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(
+                        width = if (bouquetsFocused) 2.5.dp else 1.dp,
+                        color = if (bouquetsFocused) Color(0xFFFFE57F) else CrimsonPrimary.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .clickable(
+                        interactionSource = bouquetsInteraction,
+                        indication = LocalIndication.current,
+                        onClick = { showBouquetsPinDialog = true }
+                    )
+                    .testTag("settings_bouquets_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(CrimsonPrimary.copy(alpha = 0.22f))
+                            .border(1.dp, CrimsonPrimary.copy(alpha = 0.7f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.setting_bouquets),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = stringResource(R.string.setting_bouquets_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = if (bouquetsFocused) Color(0xFFFFE57F) else TextSecondary
+                    )
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = ObsidianCard,
@@ -426,8 +521,22 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String
 ) {
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchFocused by switchInteraction.collectIsFocusedAsState()
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (switchFocused) {
+                    Modifier
+                        .background(Color(0xFFFF6D00).copy(alpha = 0.20f))
+                        .border(1.5.dp, Color(0xFFFFE57F), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                } else {
+                    Modifier
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -440,9 +549,89 @@ private fun SettingsToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            interactionSource = switchInteraction,
             modifier = Modifier.testTag(testTag)
         )
     }
+}
+
+@Composable
+private fun BouquetsPasscodeDialog(
+    onSuccess: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var enteredCode by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
+    val inputFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { inputFocusRequester.requestFocus() }
+    }
+
+    fun submitCode() {
+        if (enteredCode == BOUQUETS_SECRET_CODE) {
+            onSuccess()
+        } else {
+            isError = true
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bouquets_pin_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.bouquets_pin_desc),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedTextField(
+                    value = enteredCode,
+                    onValueChange = { value ->
+                        if (value.length <= 6 && value.all(Char::isDigit)) {
+                            enteredCode = value
+                            isError = false
+                        }
+                    },
+                    label = { Text(stringResource(R.string.bouquets_pin_hint)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submitCode() }),
+                    isError = isError,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(inputFocusRequester)
+                        .testTag("bouquets_pin_input")
+                )
+                if (isError) {
+                    Text(
+                        text = stringResource(R.string.bouquets_pin_wrong),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { submitCode() },
+                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                modifier = Modifier.testTag("bouquets_pin_confirm_button")
+            ) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable

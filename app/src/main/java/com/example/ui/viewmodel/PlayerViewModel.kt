@@ -85,11 +85,25 @@ class PlayerViewModel(
     private val settings: StateFlow<UserSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
 
+    val hiddenLiveCategoryIds: StateFlow<Set<String>> = settings.flatMapLatest { s ->
+        if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
+            flowOf(emptySet())
+        } else {
+            repository.observeHiddenCategoryIds(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val liveChannels: StateFlow<List<ChannelItem>> = settings.flatMapLatest { s ->
         if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
             flowOf(emptyList())
         } else {
-            repository.observeChannels(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+            val sKey = repository.serverKeyFor(s.credentials)
+            combine(
+                repository.observeChannels(sKey, MediaContentType.LIVE),
+                repository.observeHiddenCategoryIds(sKey, MediaContentType.LIVE)
+            ) { channels, hiddenIds ->
+                if (hiddenIds.isEmpty()) channels else channels.filterNot { it.categoryId in hiddenIds }
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -97,7 +111,7 @@ class PlayerViewModel(
         if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
             flowOf(emptyList())
         } else {
-            repository.observeCategories(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+            repository.observeEnabledCategories(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -137,9 +151,61 @@ class PlayerViewModel(
     private var allSeriesEpisodes: Map<Int, List<EpisodeItem>> = emptyMap()
 
     init {
-        prepareActiveMedia(_activeMedia.value)
+        if (initialContentType == MediaContentType.LIVE && initialStreamId.isBlank()) {
+            resolveAndPreparePreferredLiveChannel()
+        } else {
+            prepareActiveMedia(_activeMedia.value)
+        }
+        if (initialContentType == MediaContentType.LIVE) {
+            viewModelScope.launch {
+                combine(hiddenLiveCategoryIds, liveCategories) { hidden, cats ->
+                    hidden to cats
+                }.collect { (hidden, cats) ->
+                    if (_selectedPackageId.value in hidden) {
+                        _selectedPackageId.value = resolveFallbackPackageId("", hidden, cats)
+                    }
+                }
+            }
+        }
         if (initialContentType == MediaContentType.SERIES && initialSeriesId.isNotBlank()) {
             loadSeriesEpisodes(initialSeriesId)
+        }
+    }
+
+    private fun resolveFallbackPackageId(
+        candidate: String,
+        hiddenIds: Set<String>,
+        enabledCategories: List<CategoryItem>
+    ): String {
+        if (candidate.isNotBlank() && candidate !in hiddenIds) return candidate
+        if (LIVE_PKG_ALL !in hiddenIds) return LIVE_PKG_ALL
+        if (LIVE_PKG_FAVORITE !in hiddenIds) return LIVE_PKG_FAVORITE
+        return enabledCategories.firstOrNull()?.categoryId ?: LIVE_PKG_ALL
+    }
+
+    private fun resolveAndPreparePreferredLiveChannel() {
+        viewModelScope.launch {
+            repository.ensureContentTypeSyncedIfEmpty(MediaContentType.LIVE)
+            val s = repository.settingsFlow.first()
+            if (!s.isLoggedIn) return@launch
+            val sKey = repository.serverKeyFor(s.credentials)
+            val preferred = repository.observePreferredLiveChannel(sKey, s.lastChannelId).first()
+            if (preferred != null) {
+                val hiddenIds = repository.observeHiddenCategoryIds(sKey, MediaContentType.LIVE).first()
+                val enabledCats = repository.observeEnabledCategories(sKey, MediaContentType.LIVE).first()
+                _selectedPackageId.value = resolveFallbackPackageId(preferred.categoryId, hiddenIds, enabledCats)
+                prepareActiveMedia(
+                    ActiveMediaItem(
+                        contentType = MediaContentType.LIVE,
+                        streamId = preferred.id,
+                        title = preferred.name,
+                        icon = preferred.icon,
+                        categoryId = preferred.categoryId,
+                        containerExtension = preferred.containerExtension,
+                        directSource = preferred.directSource
+                    )
+                )
+            }
         }
     }
 

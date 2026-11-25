@@ -82,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -161,6 +162,7 @@ fun PlayerScreen(
     epgPrograms: List<EpgProgram>,
     liveChannels: List<ChannelItem>,
     liveCategories: List<CategoryItem> = emptyList(),
+    hiddenPackageIds: Set<String> = emptySet(),
     selectedPackageId: String = LIVE_PKG_ALL,
     liveSearchQuery: String = "",
     initialShowChannels: Boolean = false,
@@ -456,6 +458,13 @@ fun PlayerScreen(
                 }
             }
             .focusRequester(rootFocusRequester)
+            .focusProperties {
+                canFocus = if (isLive) {
+                    liveOverlayMode == LiveOverlayMode.HIDDEN
+                } else {
+                    !controlsVisible
+                }
+            }
             .focusable()
             .pointerInput(isLive) {
                 detectTapGestures {
@@ -564,6 +573,7 @@ fun PlayerScreen(
                 activeMedia = activeMedia,
                 channels = liveChannels,
                 categories = liveCategories,
+                hiddenPackageIds = hiddenPackageIds,
                 selectedPackageId = selectedPackageId,
                 searchQuery = liveSearchQuery,
                 showSearchBar = showLiveSearchBar,
@@ -861,6 +871,7 @@ private fun LiveTvPlayerOverlay(
     activeMedia: ActiveMediaItem,
     channels: List<ChannelItem>,
     categories: List<CategoryItem>,
+    hiddenPackageIds: Set<String> = emptySet(),
     selectedPackageId: String,
     searchQuery: String,
     showSearchBar: Boolean,
@@ -881,11 +892,18 @@ private fun LiveTvPlayerOverlay(
     val favLabel = stringResource(R.string.category_favorites)
     val allLabel = stringResource(R.string.category_all)
 
-    val packageRows = remember(categories, favLabel, allLabel) {
-        buildList(categories.size + 2) {
-            add(CategoryItem(categoryId = LIVE_PKG_FAVORITE, categoryName = favLabel, type = MediaContentType.LIVE))
-            add(CategoryItem(categoryId = LIVE_PKG_ALL, categoryName = allLabel, type = MediaContentType.LIVE))
+    val packageRows = remember(categories, hiddenPackageIds, favLabel, allLabel) {
+        val items = buildList(categories.size + 2) {
+            if (LIVE_PKG_FAVORITE !in hiddenPackageIds) {
+                add(CategoryItem(categoryId = LIVE_PKG_FAVORITE, categoryName = favLabel, type = MediaContentType.LIVE))
+            }
+            if (LIVE_PKG_ALL !in hiddenPackageIds) {
+                add(CategoryItem(categoryId = LIVE_PKG_ALL, categoryName = allLabel, type = MediaContentType.LIVE))
+            }
             addAll(categories)
+        }
+        items.ifEmpty {
+            listOf(CategoryItem(categoryId = LIVE_PKG_ALL, categoryName = allLabel, type = MediaContentType.LIVE))
         }
     }
 
@@ -927,32 +945,26 @@ private fun LiveTvPlayerOverlay(
         }
     }
 
-    // Scroll & focus Channels cleanly only when the overlay opens (never reset scroll when expanding packages!)
-    LaunchedEffect(showAny) {
-        if (showAny) {
-            if (channels.isNotEmpty()) {
-                channelsListState.scrollToItem(selectedChannelIndex)
-            }
-            androidx.compose.runtime.withFrameNanos { }
-            androidx.compose.runtime.withFrameNanos { }
-            if (!showPackages) {
+    // Scroll & focus the appropriate column cleanly without competing LaunchedEffects
+    LaunchedEffect(mode, channels.isNotEmpty(), packageRows.isNotEmpty()) {
+        when (mode) {
+            LiveOverlayMode.HIDDEN -> Unit
+            LiveOverlayMode.CHANNELS_ONLY -> {
+                if (channels.isNotEmpty()) {
+                    channelsListState.scrollToItem(selectedChannelIndex)
+                }
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
                 focusChannelsList()
             }
-        }
-    }
-
-    // Scroll & focus Packages cleanly when Packages opens
-    LaunchedEffect(showPackages) {
-        if (showPackages) {
-            if (packageRows.isNotEmpty()) {
-                packagesListState.scrollToItem(selectedPackageIndex)
+            LiveOverlayMode.PACKAGES_AND_CHANNELS -> {
+                if (packageRows.isNotEmpty()) {
+                    packagesListState.scrollToItem(selectedPackageIndex)
+                }
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                focusPackagesList()
             }
-            androidx.compose.runtime.withFrameNanos { }
-            androidx.compose.runtime.withFrameNanos { }
-            focusPackagesList()
-        } else if (showAny) {
-            androidx.compose.runtime.withFrameNanos { }
-            focusChannelsList()
         }
     }
 

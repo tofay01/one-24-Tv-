@@ -76,6 +76,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -485,6 +487,13 @@ private fun PackagesSidebar(
     onSelectCategory: (String, CategoryItem?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val selectedRowFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { selectedRowFocusRequester.requestFocus() }
+    }
+
     Column(modifier = modifier) {
         Box(
             modifier = Modifier
@@ -515,6 +524,7 @@ private fun PackagesSidebar(
                     selected = selectedCategoryId == CATEGORY_ALL,
                     locked = false,
                     compact = compact,
+                    focusRequester = if (selectedCategoryId == CATEGORY_ALL) selectedRowFocusRequester else null,
                     onClick = { onSelectCategory(CATEGORY_ALL, null) }
                 )
             }
@@ -524,6 +534,7 @@ private fun PackagesSidebar(
                     selected = selectedCategoryId == CATEGORY_FAVORITES,
                     locked = false,
                     compact = compact,
+                    focusRequester = if (selectedCategoryId == CATEGORY_FAVORITES) selectedRowFocusRequester else null,
                     onClick = { onSelectCategory(CATEGORY_FAVORITES, null) }
                 )
             }
@@ -533,6 +544,7 @@ private fun PackagesSidebar(
                     selected = selectedCategoryId == CATEGORY_RECENT,
                     locked = false,
                     compact = compact,
+                    focusRequester = if (selectedCategoryId == CATEGORY_RECENT) selectedRowFocusRequester else null,
                     onClick = { onSelectCategory(CATEGORY_RECENT, null) }
                 )
             }
@@ -543,6 +555,7 @@ private fun PackagesSidebar(
                     selected = selectedCategoryId == cat.categoryId,
                     locked = isLocked,
                     compact = compact,
+                    focusRequester = if (selectedCategoryId == cat.categoryId) selectedRowFocusRequester else null,
                     onClick = { onSelectCategory(cat.categoryId, cat) }
                 )
             }
@@ -556,6 +569,7 @@ private fun PackageRowItem(
     selected: Boolean,
     locked: Boolean,
     compact: Boolean,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -565,6 +579,7 @@ private fun PackageRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .scale(scale)
             .zIndex(if (isFocused) 2f else 0f)
             .minimumInteractiveComponentSize()

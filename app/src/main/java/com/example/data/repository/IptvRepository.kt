@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.data.local.CachedCategoryEntity
 import com.example.data.local.CachedChannelEntity
 import com.example.data.local.FavoriteEntity
+import com.example.data.local.HiddenCategoryEntity
 import com.example.data.local.IptvDao
 import com.example.data.local.LockedCategoryEntity
 import com.example.data.local.UserPreferencesRepository
@@ -311,6 +312,20 @@ class IptvRepository(
         }
     }
 
+    fun observeHiddenCategoryIds(serverKey: String, type: MediaContentType): Flow<Set<String>> {
+        return dao.observeHiddenCategoryIds(serverKey, type.name)
+            .map { it.toHashSet() }
+    }
+
+    fun observeEnabledCategories(serverKey: String, type: MediaContentType): Flow<List<CategoryItem>> {
+        return combine(
+            observeCategories(serverKey, type),
+            observeHiddenCategoryIds(serverKey, type)
+        ) { cats, hiddenIds ->
+            if (hiddenIds.isEmpty()) cats else cats.filterNot { it.categoryId in hiddenIds }
+        }
+    }
+
     fun observeChannels(serverKey: String, type: MediaContentType): Flow<List<ChannelItem>> =
         combineChannelFlow(dao.observeChannels(serverKey, type.name), serverKey, type)
 
@@ -516,6 +531,27 @@ class IptvRepository(
                     categoryId = category.categoryId
                 )
             )
+        }
+    }
+
+    suspend fun setCategoryHidden(
+        serverKey: String,
+        type: MediaContentType,
+        categoryId: String,
+        hidden: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val key = "${serverKey}_${type.name}_$categoryId"
+        if (hidden) {
+            dao.hideCategory(
+                HiddenCategoryEntity(
+                    compositeKey = key,
+                    serverKey = serverKey,
+                    contentType = type.name,
+                    categoryId = categoryId
+                )
+            )
+        } else {
+            dao.showCategory(key)
         }
     }
 

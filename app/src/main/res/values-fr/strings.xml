@@ -26,6 +26,8 @@
     <!-- Dashboard -->
     <string name="section_live_tv">TV en direct</string>
     <string name="tile_live_tv">TV en direct</string>
+    <string name="tile_movies">Films</string>
+    <string name="tile_series">Séries</string>
     <string name="section_movies">Films &amp; Cinéma</string>
     <string name="section_series">Séries &amp; Drames</string>
     <string name="section_epg">Guide TV</string>
@@ -116,6 +118,14 @@
     <string name="setting_change_pin">Modifier le code PIN</string>
     <string name="setting_edit_server">Changer de compte / Déconnexion</string>
     <string name="setting_clear_cache">Vider le cache et recharger</string>
+    <string name="setting_bouquets">Sélection des bouquets</string>
+    <string name="setting_bouquets_desc">Afficher ou masquer les bouquets TV (protégé par code)</string>
+    <string name="bouquets_header">BOUQUETS</string>
+    <string name="bouquets_pin_title">Code d\'accès aux bouquets</string>
+    <string name="bouquets_pin_desc">Entrez le code secret pour gérer les bouquets</string>
+    <string name="bouquets_pin_hint">Code secret</string>
+    <string name="bouquets_pin_wrong">Code secret incorrect</string>
+    <string name="bouquets_empty">Aucun bouquet disponible</string>
     <string name="logout_confirm_title">Déconnexion</string>
     <string name="logout_confirm_msg">La session actuelle sera effacée pour revenir à la connexion. Continuer ?</string>
     <string name="confirm">Confirmer</string>

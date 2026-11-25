@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -11,9 +13,10 @@ import androidx.room.RoomDatabase
         CachedChannelEntity::class,
         FavoriteEntity::class,
         WatchHistoryEntity::class,
-        LockedCategoryEntity::class
+        LockedCategoryEntity::class,
+        HiddenCategoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,6 +26,23 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `hidden_categories` (" +
+                        "`compositeKey` TEXT NOT NULL, " +
+                        "`serverKey` TEXT NOT NULL, " +
+                        "`contentType` TEXT NOT NULL, " +
+                        "`categoryId` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`compositeKey`))"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_hidden_categories_serverKey_contentType` " +
+                        "ON `hidden_categories` (`serverKey`, `contentType`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -30,6 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "one24tv_database.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

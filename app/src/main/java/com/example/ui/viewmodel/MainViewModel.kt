@@ -96,6 +96,13 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val hiddenLiveCategoryIds: StateFlow<Set<String>> = settings
+        .flatMapLatest { s ->
+            if (!s.isLoggedIn) flowOf(emptySet())
+            else repository.observeHiddenCategoryIds(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val preferredLiveChannel: StateFlow<ChannelItem?> = settings
         .flatMapLatest { s ->
             if (!s.isLoggedIn) flowOf(null)
@@ -210,6 +217,26 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         viewModelScope.launch {
             val sKey = repository.serverKeyFor(settings.value.credentials)
             repository.toggleCategoryLock(sKey, category)
+        }
+    }
+
+    fun setBouquetEnabled(categoryId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val s = settings.value
+            if (!s.isLoggedIn) return@launch
+            val sKey = repository.serverKeyFor(s.credentials)
+            repository.setCategoryHidden(
+                serverKey = sKey,
+                type = MediaContentType.LIVE,
+                categoryId = categoryId,
+                hidden = !enabled
+            )
+        }
+    }
+
+    fun ensureLiveSynced() {
+        viewModelScope.launch {
+            repository.ensureContentTypeSyncedIfEmpty(MediaContentType.LIVE)
         }
     }
 

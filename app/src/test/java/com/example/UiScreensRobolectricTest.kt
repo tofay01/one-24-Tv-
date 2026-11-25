@@ -12,13 +12,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
+import kotlinx.coroutines.flow.first
 import com.example.data.local.UserSettings
 import com.example.domain.model.AccountDetails
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.ServerCredentials
+import com.example.ui.screens.BouquetsScreen
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.PlayerScreen
@@ -47,24 +50,26 @@ class UiScreensRobolectricTest {
 
         composeRule.setContent {
             One24TvTheme {
-                DashboardScreen(
-                    settings = settings,
-                    liveCount = 120,
-                    vodCount = 80,
-                    seriesCount = 40,
-                    favoritesCount = 5,
-                    historyCount = 2,
-                    isRefreshing = false,
-                    refreshMessage = null,
-                    onConsumeRefreshMessage = {},
-                    onOpenCatalog = {},
-                    onOpenFavorites = {},
-                    onOpenAccount = {},
-                    onOpenSettings = {},
-                    onRefreshClick = {},
-                    onResumeLastChannel = {},
-                    onLogoutConfirm = {}
-                )
+                com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
+                    DashboardScreen(
+                        settings = settings,
+                        liveCount = 120,
+                        vodCount = 80,
+                        seriesCount = 40,
+                        favoritesCount = 5,
+                        historyCount = 2,
+                        isRefreshing = false,
+                        refreshMessage = null,
+                        onConsumeRefreshMessage = {},
+                        onOpenCatalog = {},
+                        onOpenFavorites = {},
+                        onOpenAccount = {},
+                        onOpenSettings = {},
+                        onRefreshClick = {},
+                        onResumeLastChannel = {},
+                        onLogoutConfirm = {}
+                    )
+                }
             }
         }
 
@@ -76,6 +81,9 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("card_live_tv").assertIsDisplayed()
         composeRule.onNodeWithTag("card_movies").assertIsDisplayed()
         composeRule.onNodeWithTag("card_series").assertIsDisplayed()
+        composeRule.onNodeWithText("التلفزيون").assertIsDisplayed()
+        composeRule.onNodeWithText("مكتبة الأفلام").assertIsDisplayed()
+        composeRule.onNodeWithText("مكتبة المسلسلات").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard_refresh_button").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard_settings_button").assertIsDisplayed()
         composeRule.onNodeWithTag("card_account").assertIsDisplayed()
@@ -443,4 +451,120 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Enter your username and password to access ONE 24 TV").assertIsDisplayed()
     }
+
+    @Test
+    fun settingsScreen_bouquetsRequires445566Passcode() {
+        var openedBouquets = false
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "en") {
+                    com.example.ui.screens.SettingsScreen(
+                        settings = UserSettings(appLanguage = "en"),
+                        liveCategories = emptyList(),
+                        isRefreshing = false,
+                        onBack = {},
+                        onLanguageChange = {},
+                        onStreamFormatChange = {},
+                        onTimeFormat24hChange = {},
+                        onAutoPlayLastChange = {},
+                        onParentalEnabledChange = {},
+                        onParentalPinChange = {},
+                        onToggleCategoryLock = {},
+                        onOpenBouquets = { openedBouquets = true },
+                        onClearCacheRefresh = {},
+                        onLogoutConfirm = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("settings_bouquets_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("bouquets_pin_input").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("bouquets_pin_input").performTextInput("123456")
+        composeRule.onNodeWithTag("bouquets_pin_confirm_button").performClick()
+        org.junit.Assert.assertFalse(openedBouquets)
+        composeRule.onNodeWithText("Incorrect passcode").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("bouquets_pin_input").performClick()
+        composeRule.onNodeWithTag("bouquets_pin_input").performTextReplacement("445566")
+        composeRule.onNodeWithTag("bouquets_pin_confirm_button").performClick()
+        org.junit.Assert.assertTrue(openedBouquets)
+    }
+
+    @Test
+    fun bouquetsScreen_displaysHeaderAndTogglesBouquetVisibility() {
+        val cats = listOf(
+            CategoryItem(categoryId = "cat_fr", categoryName = "France HD", type = MediaContentType.LIVE),
+            CategoryItem(categoryId = "cat_sp", categoryName = "France Sports", type = MediaContentType.LIVE)
+        )
+        var toggled: Pair<String, Boolean>? = null
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "fr") {
+                    BouquetsScreen(
+                        categories = cats,
+                        hiddenCategoryIds = setOf("cat_sp"),
+                        onBack = {},
+                        onToggleBouquet = { id, enabled -> toggled = id to enabled }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("bouquets_header_title").assertIsDisplayed()
+        composeRule.onNodeWithText("BOUQUETS").assertIsDisplayed()
+        composeRule.onNodeWithText("FRANCE HD").assertIsDisplayed()
+        composeRule.onNodeWithText("FRANCE SPORTS").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("bouquet_row_cat_fr").performClick()
+        org.junit.Assert.assertEquals("cat_fr" to false, toggled)
+
+        composeRule.onNodeWithTag("bouquet_row_cat_sp").performClick()
+        org.junit.Assert.assertEquals("cat_sp" to true, toggled)
+    }
+
+    @Test
+    fun iptvDao_preferredChannel_picksFirstChannelOfFirstBouquet_andSkipsHidden() =
+        kotlinx.coroutines.runBlocking {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val db = androidx.room.Room.inMemoryDatabaseBuilder(
+                ctx,
+                com.example.data.local.AppDatabase::class.java
+            ).allowMainThreadQueries().build()
+            try {
+                val dao = db.iptvDao()
+                val sKey = "srv_demo"
+                val type = MediaContentType.LIVE.name
+                dao.replaceContent(
+                    serverKey = sKey,
+                    type = type,
+                    categories = listOf(
+                        com.example.data.local.CachedCategoryEntity("${sKey}_${type}_b1", sKey, type, "b1", "First Bouquet", 0),
+                        com.example.data.local.CachedCategoryEntity("${sKey}_${type}_b2", sKey, type, "b2", "Second Bouquet", 1)
+                    ),
+                    channels = listOf(
+                        com.example.data.local.CachedChannelEntity("${sKey}_${type}_c20", sKey, type, "c20", "Second Bq Ch", "", "b2", 1, "", "", "", "", false, 0L),
+                        com.example.data.local.CachedChannelEntity("${sKey}_${type}_c10", sKey, type, "c10", "First Bq Ch 1", "", "b1", 10, "", "", "", "", false, 0L),
+                        com.example.data.local.CachedChannelEntity("${sKey}_${type}_c11", sKey, type, "c11", "First Bq Ch 2", "", "b1", 11, "", "", "", "", false, 0L)
+                    )
+                )
+
+                val firstLaunch = dao.observePreferredChannel(sKey, type, "").first()
+                org.junit.Assert.assertEquals("c10", firstLaunch?.itemId)
+
+                val resumeLast = dao.observePreferredChannel(sKey, type, "c11").first()
+                org.junit.Assert.assertEquals("c11", resumeLast?.itemId)
+
+                dao.hideCategory(
+                    com.example.data.local.HiddenCategoryEntity("${sKey}_${type}_b1", sKey, type, "b1")
+                )
+                val afterHidingFirst = dao.observePreferredChannel(sKey, type, "c11").first()
+                org.junit.Assert.assertEquals("c20", afterHidingFirst?.itemId)
+            } finally {
+                db.close()
+            }
+        }
 }

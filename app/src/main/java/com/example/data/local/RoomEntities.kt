@@ -87,3 +87,15 @@ data class LockedCategoryEntity(
     val contentType: String,
     val categoryId: String
 )
+
+@Entity(
+    tableName = "hidden_categories",
+    indices = [Index(value = ["serverKey", "contentType"])]
+)
+data class HiddenCategoryEntity(
+    @PrimaryKey val compositeKey: String,
+    val serverKey: String,
+    val contentType: String,
+    val categoryId: String
+)
+

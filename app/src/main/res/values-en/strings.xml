@@ -26,6 +26,8 @@
     <!-- Dashboard -->
     <string name="section_live_tv">Live TV</string>
     <string name="tile_live_tv">Live TV</string>
+    <string name="tile_movies">Movies</string>
+    <string name="tile_series">Series</string>
     <string name="section_movies">Movies &amp; Cinema</string>
     <string name="section_series">Series &amp; Drama</string>
     <string name="section_epg">TV Guide</string>
@@ -116,6 +118,14 @@
     <string name="setting_change_pin">Change PIN</string>
     <string name="setting_edit_server">Switch Account / Sign Out</string>
     <string name="setting_clear_cache">Clear Cache &amp; Reload</string>
+    <string name="setting_bouquets">Select Bouquets</string>
+    <string name="setting_bouquets_desc">Show or hide Live TV bouquets (passcode protected)</string>
+    <string name="bouquets_header">BOUQUETS</string>
+    <string name="bouquets_pin_title">Bouquets Passcode</string>
+    <string name="bouquets_pin_desc">Enter the passcode to manage bouquets</string>
+    <string name="bouquets_pin_hint">Passcode</string>
+    <string name="bouquets_pin_wrong">Incorrect passcode</string>
+    <string name="bouquets_empty">No bouquets available</string>
     <string name="logout_confirm_title">Sign Out</string>
     <string name="logout_confirm_msg">The current server session will be cleared to return to sign in. Are you sure?</string>
     <string name="confirm">Confirm</string>

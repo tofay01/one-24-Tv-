@@ -45,6 +45,9 @@ data object AccountRoute
 data object SettingsRoute
 
 @Serializable
+data object BouquetsRoute
+
+@Serializable
 data class PlayerRoute(
     val contentType: MediaContentType,
     val streamId: String,

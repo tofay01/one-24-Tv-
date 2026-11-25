@@ -17,8 +17,16 @@ interface IptvDao {
     fun observeChannels(serverKey: String, type: String): Flow<List<CachedChannelEntity>>
 
     @Query(
-        "SELECT * FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type " +
-            "ORDER BY CASE WHEN itemId = :preferredId THEN 0 ELSE 1 END, streamNumber ASC LIMIT 1"
+        "SELECT ch.* FROM cached_channels ch " +
+            "LEFT JOIN cached_categories cat ON cat.serverKey = ch.serverKey " +
+            "AND cat.contentType = ch.contentType AND cat.categoryId = ch.categoryId " +
+            "WHERE ch.serverKey = :serverKey AND ch.contentType = :type " +
+            "AND NOT EXISTS (" +
+            "SELECT 1 FROM hidden_categories h WHERE h.serverKey = ch.serverKey " +
+            "AND h.contentType = ch.contentType AND h.categoryId = ch.categoryId" +
+            ") " +
+            "ORDER BY CASE WHEN :preferredId != '' AND ch.itemId = :preferredId THEN 0 ELSE 1 END, " +
+            "COALESCE(cat.sortOrder, 999999) ASC, ch.streamNumber ASC, ch.rowid ASC LIMIT 1"
     )
     fun observePreferredChannel(serverKey: String, type: String, preferredId: String): Flow<CachedChannelEntity?>
 
@@ -70,6 +78,9 @@ interface IptvDao {
     @Query("SELECT categoryId FROM locked_categories WHERE serverKey = :serverKey AND contentType = :type")
     fun observeLockedCategoryIds(serverKey: String, type: String): Flow<List<String>>
 
+    @Query("SELECT categoryId FROM hidden_categories WHERE serverKey = :serverKey AND contentType = :type")
+    fun observeHiddenCategoryIds(serverKey: String, type: String): Flow<List<String>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategories(categories: List<CachedCategoryEntity>)
 
@@ -112,6 +123,12 @@ interface IptvDao {
 
     @Query("DELETE FROM locked_categories WHERE compositeKey = :key")
     suspend fun unlockCategory(key: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun hideCategory(entity: HiddenCategoryEntity)
+
+    @Query("DELETE FROM hidden_categories WHERE compositeKey = :key")
+    suspend fun showCategory(key: String)
 
     @Query("DELETE FROM cached_categories WHERE serverKey = :serverKey")
     suspend fun clearCachedCategories(serverKey: String)

@@ -104,14 +104,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val NavyMidnightDeep = Color(0xFF040A14)
-private val NavyMidnightCenter = Color(0xFF0A1629)
-private val LuxuryBgDeep = Color(0xFF070402)
-private val GoldHighlight = Color(0xFFFFE59E)
+private val EspressoCenterGlow = Color(0xFF3E2209)
+private val EspressoDark = Color(0xFF170C03)
+private val LuxuryBgDeep = Color(0xFF0A0501)
+private val GoldHighlight = Color(0xFFFFE7A6)
 private val GoldPrimary = Color(0xFFF5B951)
 private val GoldBronze = Color(0xFFC87B24)
 private val GoldDeep = Color(0xFF5C2F08)
-private val BronzeCardSurface = Color(0xFF1E1106)
+private val BronzeCardSurface = Color(0xFF211206)
 
 @Composable
 fun DashboardScreen(
@@ -136,6 +136,11 @@ fun DashboardScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var selectedTileIndex by remember { mutableIntStateOf(0) }
     val tileFocusRequesters = remember { List(3) { FocusRequester() } }
+
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { tileFocusRequesters[selectedTileIndex].requestFocus() }
+    }
 
     LaunchedEffect(refreshMessage) {
         if (refreshMessage != null) {
@@ -184,7 +189,7 @@ fun DashboardScreen(
     }
 
     Scaffold(
-        containerColor = NavyMidnightDeep,
+        containerColor = LuxuryBgDeep,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
@@ -193,12 +198,12 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(NavyMidnightCenter, NavyMidnightDeep, LuxuryBgDeep),
+                        colors = listOf(EspressoCenterGlow, EspressoDark, LuxuryBgDeep),
                         radius = 1500f
                     )
                 )
         ) {
-            LuxuryNavyGoldWavesBackground(modifier = Modifier.fillMaxSize())
+            LuxuryMosaicGoldBackground(modifier = Modifier.fillMaxSize())
 
             BoxWithConstraints(
                 modifier = Modifier
@@ -208,17 +213,17 @@ fun DashboardScreen(
                 val containerHeight = maxHeight
                 val isWide = maxWidth >= 520.dp
                 val arrowSize = if (isWide) 40.dp else 28.dp
-                val tileSpacing = if (isWide) 20.dp else 8.dp
+                val tileSpacing = if (isWide) 18.dp else 8.dp
                 val tileWidth = if (isWide) {
                     minOf(
-                        (maxWidth * 0.72f - 40.dp) / 3f,
-                        containerHeight * 0.45f,
-                        216.dp
-                    ).coerceAtLeast(118.dp)
+                        (maxWidth * 0.68f - 36.dp) / 3f,
+                        containerHeight * 0.42f,
+                        196.dp
+                    ).coerceAtLeast(108.dp)
                 } else {
-                    ((maxWidth - 88.dp) / 3f).coerceIn(82.dp, 120.dp)
+                    ((maxWidth - 88.dp) / 3f).coerceIn(82.dp, 114.dp)
                 }
-                val tileHeight = tileWidth * (if (isWide) 0.90f else 0.96f)
+                val tileHeight = tileWidth * (if (isWide) 1.18f else 1.22f)
 
                 Column(
                     modifier = Modifier
@@ -296,17 +301,32 @@ fun DashboardScreen(
                                 )
 
                                 val refreshCircleSize = if (isWide) 38.dp else 32.dp
+                                val refreshInteraction = remember { MutableInteractionSource() }
+                                val refreshFocused by refreshInteraction.collectIsFocusedAsState()
                                 Box(
                                     modifier = Modifier
                                         .size(refreshCircleSize)
                                         .clip(CircleShape)
                                         .background(
                                             Brush.radialGradient(
-                                                colors = listOf(Color(0xFF4F2B0B), Color(0xFF1A0D03))
+                                                colors = if (refreshFocused) {
+                                                    listOf(GoldPrimary, GoldBronze)
+                                                } else {
+                                                    listOf(Color(0xFF4F2B0B), Color(0xFF1A0D03))
+                                                }
                                             )
                                         )
-                                        .border(1.5.dp, GoldPrimary, CircleShape)
-                                        .clickable(enabled = !isRefreshing, onClick = onRefreshClick)
+                                        .border(
+                                            width = if (refreshFocused) 2.5.dp else 1.5.dp,
+                                            color = if (refreshFocused) Color.White else GoldPrimary,
+                                            shape = CircleShape
+                                        )
+                                        .clickable(
+                                            interactionSource = refreshInteraction,
+                                            indication = LocalIndication.current,
+                                            enabled = !isRefreshing,
+                                            onClick = onRefreshClick
+                                        )
                                         .testTag("dashboard_refresh_button"),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -383,11 +403,11 @@ fun DashboardScreen(
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.Top
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    LuxuryMedallionTile(
+                                    LuxuryPortraitTile(
                                         title = stringResource(R.string.tile_live_tv),
-                                        drawableRes = R.drawable.img_tile_v2_tv,
+                                        drawableRes = R.drawable.img_tile_v3_tv,
                                         isCompact = !isWide,
                                         isSelected = selectedTileIndex == 0,
                                         focusRequester = tileFocusRequesters[0],
@@ -400,9 +420,9 @@ fun DashboardScreen(
                                         tileWidth = tileWidth,
                                         tileHeight = tileHeight
                                     )
-                                    LuxuryMedallionTile(
-                                        title = stringResource(R.string.section_movies),
-                                        drawableRes = R.drawable.img_tile_v2_movies,
+                                    LuxuryPortraitTile(
+                                        title = stringResource(R.string.tile_movies),
+                                        drawableRes = R.drawable.img_tile_v3_movies,
                                         isCompact = !isWide,
                                         isSelected = selectedTileIndex == 1,
                                         focusRequester = tileFocusRequesters[1],
@@ -415,9 +435,9 @@ fun DashboardScreen(
                                         tileWidth = tileWidth,
                                         tileHeight = tileHeight
                                     )
-                                    LuxuryMedallionTile(
-                                        title = stringResource(R.string.section_series),
-                                        drawableRes = R.drawable.img_tile_v2_series,
+                                    LuxuryPortraitTile(
+                                        title = stringResource(R.string.tile_series),
+                                        drawableRes = R.drawable.img_tile_v3_series,
                                         isCompact = !isWide,
                                         isSelected = selectedTileIndex == 2,
                                         focusRequester = tileFocusRequesters[2],
@@ -449,14 +469,24 @@ fun DashboardScreen(
                         }
 
                         if (settings.lastChannelId.isNotBlank() && settings.lastChannelName.isNotBlank()) {
+                            val resumeInteraction = remember { MutableInteractionSource() }
+                            val resumeFocused by resumeInteraction.collectIsFocusedAsState()
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = BronzeCardSurface.copy(alpha = 0.88f),
+                                color = if (resumeFocused) GoldBronze.copy(alpha = 0.92f) else BronzeCardSurface.copy(alpha = 0.88f),
                                 modifier = Modifier
                                     .widthIn(max = 380.dp)
-                                    .border(1.dp, GoldPrimary.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                    .border(
+                                        width = if (resumeFocused) 2.dp else 1.dp,
+                                        color = if (resumeFocused) Color.White else GoldPrimary.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(50)
+                                    )
                                     .clip(RoundedCornerShape(50))
-                                    .clickable(onClick = onResumeLastChannel)
+                                    .clickable(
+                                        interactionSource = resumeInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = onResumeLastChannel
+                                    )
                                     .testTag("dashboard_resume_last_channel")
                             ) {
                                 Row(
@@ -506,35 +536,63 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.align(Alignment.CenterStart)
                             ) {
+                                val favInteraction = remember { MutableInteractionSource() }
+                                val favFocused by favInteraction.collectIsFocusedAsState()
                                 IconButton(
                                     onClick = onOpenFavorites,
+                                    interactionSource = favInteraction,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .then(
+                                            if (favFocused) {
+                                                Modifier
+                                                    .clip(CircleShape)
+                                                    .background(GoldBronze.copy(alpha = 0.45f))
+                                                    .border(2.dp, GoldHighlight, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .testTag("card_favorites")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Favorite,
                                         contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
-                                        tint = GoldPrimary.copy(alpha = 0.9f),
+                                        tint = if (favFocused) Color.White else GoldPrimary.copy(alpha = 0.9f),
                                         modifier = Modifier.size(21.dp)
                                     )
                                 }
 
+                                val logoutInteraction = remember { MutableInteractionSource() }
+                                val logoutFocused by logoutInteraction.collectIsFocusedAsState()
                                 IconButton(
                                     onClick = { showLogoutDialog = true },
+                                    interactionSource = logoutInteraction,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .then(
+                                            if (logoutFocused) {
+                                                Modifier
+                                                    .clip(CircleShape)
+                                                    .background(CrimsonPrimary.copy(alpha = 0.5f))
+                                                    .border(2.dp, GoldHighlight, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .testTag("dashboard_logout_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Logout,
                                         contentDescription = stringResource(R.string.dashboard_logout),
-                                        tint = Color.White.copy(alpha = 0.72f),
+                                        tint = if (logoutFocused) Color.White else Color.White.copy(alpha = 0.72f),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
 
+                            val accountInteraction = remember { MutableInteractionSource() }
+                            val accountFocused by accountInteraction.collectIsFocusedAsState()
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
@@ -542,7 +600,20 @@ fun DashboardScreen(
                                     .align(Alignment.Center)
                                     .padding(horizontal = 72.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .clickable(onClick = onOpenAccount)
+                                    .then(
+                                        if (accountFocused) {
+                                            Modifier
+                                                .background(GoldBronze.copy(alpha = 0.4f))
+                                                .border(1.5.dp, GoldHighlight, RoundedCornerShape(50))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable(
+                                        interactionSource = accountInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = onOpenAccount
+                                    )
                                     .padding(horizontal = 6.dp, vertical = 6.dp)
                                     .testTag("card_account")
                             ) {
@@ -564,20 +635,35 @@ fun DashboardScreen(
                                 }
                             }
 
+                            val settingsInteraction = remember { MutableInteractionSource() }
+                            val settingsFocused by settingsInteraction.collectIsFocusedAsState()
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .minimumInteractiveComponentSize()
                                     .size(44.dp)
-                                    .shadow(10.dp, CircleShape, ambientColor = GoldPrimary, spotColor = GoldPrimary)
+                                    .shadow(
+                                        elevation = if (settingsFocused) 16.dp else 10.dp,
+                                        shape = CircleShape,
+                                        ambientColor = GoldPrimary,
+                                        spotColor = GoldPrimary
+                                    )
                                     .clip(CircleShape)
                                     .background(
                                         Brush.radialGradient(
                                             colors = listOf(GoldHighlight, GoldPrimary, GoldBronze, Color(0xFF5A300A))
                                         )
                                     )
-                                    .border(1.5.dp, GoldHighlight, CircleShape)
-                                    .clickable(onClick = onOpenSettings)
+                                    .border(
+                                        width = if (settingsFocused) 2.5.dp else 1.5.dp,
+                                        color = if (settingsFocused) Color.White else GoldHighlight,
+                                        shape = CircleShape
+                                    )
+                                    .clickable(
+                                        interactionSource = settingsInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = onOpenSettings
+                                    )
                                     .testTag("dashboard_settings_button"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -697,7 +783,9 @@ private fun GoldTopCircleButton(
     testTag: String,
     onClick: () -> Unit
 ) {
-    val bgBrush = if (brightStyle) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val bgBrush = if (brightStyle || isFocused) {
         Brush.radialGradient(colors = listOf(GoldPrimary, GoldBronze, Color(0xFF5D3109)))
     } else {
         Brush.radialGradient(colors = listOf(Color(0xFF4F2B0B), Color(0xFF1A0D03)))
@@ -708,25 +796,29 @@ private fun GoldTopCircleButton(
             .clip(CircleShape)
             .background(bgBrush)
             .border(
-                width = 1.5.dp,
-                color = if (brightStyle) GoldHighlight else GoldPrimary.copy(alpha = 0.85f),
+                width = if (isFocused) 2.5.dp else 1.5.dp,
+                color = if (isFocused) Color.White else if (brightStyle) GoldHighlight else GoldPrimary.copy(alpha = 0.85f),
                 shape = CircleShape
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (brightStyle) Color.White else GoldHighlight,
+            tint = if (brightStyle || isFocused) Color.White else GoldHighlight,
             modifier = Modifier.size(buttonSize * 0.52f)
         )
     }
 }
 
 @Composable
-private fun LuxuryMedallionTile(
+private fun LuxuryPortraitTile(
     title: String,
     drawableRes: Int,
     isCompact: Boolean,
@@ -743,323 +835,287 @@ private fun LuxuryMedallionTile(
     val activeGlow = isFocused || isSelected
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.06f else if (isSelected) 1.02f else 1f,
-        label = "medallion_scale"
+        label = "portrait_tile_scale"
     )
-    val medallionShape = RoundedCornerShape(percent = 45)
+    val cardShape = RoundedCornerShape(16.dp)
+    val footerHeight = if (isCompact) 30.dp else 42.dp
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    Box(
+        modifier = Modifier
+            .width(tileWidth)
+            .height(tileHeight)
+            .scale(scale)
+            .then(
+                if (activeGlow) {
+                    Modifier.shadow(
+                        elevation = if (isFocused) 24.dp else 16.dp,
+                        shape = cardShape,
+                        ambientColor = GoldHighlight,
+                        spotColor = GoldPrimary
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(cardShape)
+            .background(EspressoDark)
+            .border(
+                width = if (isFocused) 3.dp else if (isSelected) 2.2.dp else 1.2.dp,
+                brush = Brush.linearGradient(
+                    colors = if (activeGlow) {
+                        listOf(Color(0xFFFFF8DC), GoldHighlight, GoldPrimary, GoldBronze, Color(0xFFFFF3C8))
+                    } else {
+                        listOf(GoldPrimary.copy(alpha = 0.65f), GoldDeep, GoldBronze.copy(alpha = 0.55f))
+                    }
+                ),
+                shape = cardShape
+            )
+            .focusRequester(focusRequester)
+            .onFocusChanged { if (it.isFocused) onFocused() }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .testTag(testTag)
     ) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = footerHeight - 2.dp)
+        )
+
+        // Subtle diagonal glass highlight across upper edge of artwork
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val sheenPath = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(w * 0.72f, 0f)
+                lineTo(w * 0.25f, h * 0.58f)
+                lineTo(0f, h * 0.58f)
+                close()
+            }
+            drawPath(
+                path = sheenPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.11f), Color.Transparent),
+                    start = Offset.Zero,
+                    end = Offset(w * 0.5f, h * 0.5f)
+                )
+            )
+        }
+
+        // Sleek dark satin-bronze bottom caption bar
         Box(
             modifier = Modifier
-                .width(tileWidth)
-                .height(tileHeight)
-                .scale(scale)
-                .then(
-                    if (activeGlow) {
-                        Modifier.shadow(
-                            elevation = if (isFocused) 22.dp else 14.dp,
-                            shape = medallionShape,
-                            ambientColor = GoldHighlight,
-                            spotColor = GoldPrimary
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-                .clip(medallionShape)
-                .background(NavyMidnightCenter)
-                .border(
-                    width = if (isFocused) 3.dp else if (isSelected) 2.2.dp else 1.5.dp,
-                    brush = Brush.linearGradient(
-                        colors = if (activeGlow) {
-                            listOf(GoldHighlight, GoldPrimary, Color(0xFFFFF3C8), GoldBronze, GoldHighlight)
-                        } else {
-                            listOf(GoldPrimary.copy(alpha = 0.85f), GoldDeep, GoldBronze)
-                        }
-                    ),
-                    shape = medallionShape
-                )
-                .focusRequester(focusRequester)
-                .onFocusChanged { if (it.isFocused) onFocused() }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = onClick
-                )
-                .testTag(testTag)
-        ) {
-            Image(
-                painter = painterResource(id = drawableRes),
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = if (isCompact) 22.dp else 34.dp)
-            )
-
-            // Diagonal glass highlight sheen across top-left half of medallion
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val sheenPath = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(w * 0.68f, 0f)
-                    lineTo(w * 0.28f, h * 0.72f)
-                    lineTo(0f, h * 0.72f)
-                    close()
-                }
-                drawPath(
-                    path = sheenPath,
-                    brush = Brush.linearGradient(
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(footerHeight)
+                .background(
+                    Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.14f),
-                            Color.Transparent
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(w * 0.55f, h * 0.65f)
+                            Color(0xFF331D0A).copy(alpha = 0.96f),
+                            Color(0xFF1D0F04).copy(alpha = 0.98f),
+                            Color(0xFF110802)
+                        )
                     )
-                )
-            }
-
-            // Curved satin-bronze bottom caption ribbon
+                ),
+            contentAlignment = Alignment.Center
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(if (isCompact) 28.dp else 44.dp)
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val curvePath = Path().apply {
-                        moveTo(0f, h * 0.18f)
-                        quadraticTo(w * 0.5f, -h * 0.12f, w, h * 0.18f)
-                        lineTo(w, h)
-                        lineTo(0f, h)
-                        close()
-                    }
-                    drawPath(
-                        path = curvePath,
-                        brush = Brush.verticalGradient(
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xFF512D0F).copy(alpha = 0.92f),
-                                Color(0xFF281405).copy(alpha = 0.96f),
-                                Color(0xFF140902).copy(alpha = 0.98f)
+                                Color.Transparent,
+                                GoldHighlight.copy(alpha = 0.65f),
+                                Color.Transparent
                             )
                         )
                     )
-                    val rimPath = Path().apply {
-                        moveTo(0f, h * 0.18f)
-                        quadraticTo(w * 0.5f, -h * 0.12f, w, h * 0.18f)
-                    }
-                    drawPath(
-                        path = rimPath,
-                        color = GoldHighlight.copy(alpha = 0.68f),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = if (isCompact) 10.sp else 13.5.sp,
-                        lineHeight = if (isCompact) 12.sp else 16.sp,
-                        color = Color(0xFFFFF7E2),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-
-        // Golden downward triangle pointer directly below active medallion
-        Box(
-            modifier = Modifier.height(10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (activeGlow) {
-                Canvas(modifier = Modifier.size(width = 16.dp, height = 8.dp)) {
-                    val tri = Path().apply {
-                        moveTo(0f, 0f)
-                        lineTo(size.width, 0f)
-                        lineTo(size.width * 0.5f, size.height)
-                        close()
-                    }
-                    drawPath(
-                        path = tri,
-                        brush = Brush.verticalGradient(listOf(GoldHighlight, GoldPrimary))
-                    )
-                }
-            }
+            )
+            Text(
+                text = title,
+                fontSize = if (isCompact) 10.5.sp else 14.sp,
+                lineHeight = if (isCompact) 12.sp else 17.sp,
+                color = Color(0xFFFFF4DC),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun LuxuryNavyGoldWavesBackground(modifier: Modifier = Modifier) {
+private fun LuxuryMosaicGoldBackground(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Warm bronze ambient glows at top and bottom behind the golden silk ribbons
+        // Geometric Islamic 8-pointed star & diamond tessellation in warm bronze/espresso
+        val cellSize = 72.dp.toPx()
+        val half = cellSize * 0.5f
+        val cols = (w / cellSize).toInt() + 2
+        val rows = (h / cellSize).toInt() + 2
+
+        for (r in -1..rows) {
+            for (c in -1..cols) {
+                val cx = c * cellSize + (if (r % 2 != 0) half else 0f)
+                val cy = r * cellSize
+                val isWarmFacet = ((r + c) and 1) == 0
+
+                val diamond = Path().apply {
+                    moveTo(cx, cy - half * 0.92f)
+                    lineTo(cx + half * 0.92f, cy)
+                    lineTo(cx, cy + half * 0.92f)
+                    lineTo(cx - half * 0.92f, cy)
+                    close()
+                }
+                drawPath(
+                    path = diamond,
+                    brush = Brush.linearGradient(
+                        colors = if (isWarmFacet) {
+                            listOf(Color(0xFF47290D).copy(alpha = 0.52f), Color(0xFF1A0D04).copy(alpha = 0.72f))
+                        } else {
+                            listOf(Color(0xFF281507).copy(alpha = 0.60f), Color(0xFF0E0702).copy(alpha = 0.80f))
+                        },
+                        start = Offset(cx - half, cy - half),
+                        end = Offset(cx + half, cy + half)
+                    )
+                )
+                drawPath(
+                    path = diamond,
+                    color = GoldBronze.copy(alpha = if (isWarmFacet) 0.24f else 0.12f),
+                    style = Stroke(width = 0.8.dp.toPx())
+                )
+
+                // Inner 8-point star rotated square accent on alternating cells
+                if (isWarmFacet) {
+                    val innerR = half * 0.44f
+                    val starSquare = Path().apply {
+                        moveTo(cx - innerR, cy - innerR)
+                        lineTo(cx + innerR, cy - innerR)
+                        lineTo(cx + innerR, cy + innerR)
+                        lineTo(cx - innerR, cy + innerR)
+                        close()
+                    }
+                    drawPath(
+                        path = starSquare,
+                        color = Color(0xFF6B3F16).copy(alpha = 0.22f)
+                    )
+                    drawPath(
+                        path = starSquare,
+                        color = GoldPrimary.copy(alpha = 0.16f),
+                        style = Stroke(width = 0.7.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        // Soft top/bottom vignette over the mosaic pattern
         drawRect(
             brush = Brush.verticalGradient(
-                0.0f to Color(0xFF422108).copy(alpha = 0.72f),
-                0.18f to Color(0xFF1D130B).copy(alpha = 0.42f),
+                0.0f to Color(0xFF2B1707).copy(alpha = 0.55f),
                 0.28f to Color.Transparent,
-                0.72f to Color.Transparent,
-                0.86f to Color(0xFF281506).copy(alpha = 0.55f),
-                1.0f to Color(0xFF3E2008).copy(alpha = 0.78f)
+                0.70f to Color.Transparent,
+                1.0f to Color(0xFF160B03).copy(alpha = 0.72f)
             )
         )
 
-        // Geometric thin golden wireframe lines in right/top-right midnight field
-        val wireStroke = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round)
-        val wireColor = GoldPrimary.copy(alpha = 0.22f)
-        drawLine(wireColor, Offset(w * 0.58f, h * 0.20f), Offset(w * 0.85f, h * 0.34f), wireStroke.width)
-        drawLine(wireColor, Offset(w * 0.85f, h * 0.34f), Offset(w * 0.74f, h * 0.16f), wireStroke.width)
-        drawLine(wireColor, Offset(w * 0.74f, h * 0.16f), Offset(w * 0.96f, h * 0.24f), wireStroke.width)
-        drawLine(wireColor, Offset(w * 0.78f, h * 0.66f), Offset(w * 0.95f, h * 0.74f), wireStroke.width)
-        drawLine(wireColor, Offset(w * 0.68f, h * 0.78f), Offset(w * 0.88f, h * 0.62f), wireStroke.width)
-
-        // Upper sweeping golden wave ribbon
-        val topRibbonFill = Path().apply {
-            moveTo(0f, h * 0.18f)
-            cubicTo(w * 0.24f, h * 0.08f, w * 0.44f, h * 0.22f, w * 0.62f, h * 0.17f)
-            cubicTo(w * 0.78f, h * 0.12f, w * 0.90f, h * 0.16f, w, h * 0.24f)
-            lineTo(w, h * 0.28f)
-            cubicTo(w * 0.88f, h * 0.20f, w * 0.74f, h * 0.16f, w * 0.58f, h * 0.21f)
-            cubicTo(w * 0.38f, h * 0.27f, w * 0.20f, h * 0.13f, 0f, h * 0.23f)
+        // Liquid caramel-bronze horizontal ribbon sweep behind the 3 portrait cards
+        val midLiquidFill = Path().apply {
+            moveTo(0f, h * 0.46f)
+            cubicTo(w * 0.22f, h * 0.34f, w * 0.48f, h * 0.54f, w * 0.74f, h * 0.42f)
+            cubicTo(w * 0.86f, h * 0.36f, w * 0.94f, h * 0.30f, w, h * 0.26f)
+            lineTo(w, h * 0.62f)
+            cubicTo(w * 0.86f, h * 0.58f, w * 0.72f, h * 0.64f, w * 0.50f, h * 0.68f)
+            cubicTo(w * 0.28f, h * 0.72f, w * 0.12f, h * 0.60f, 0f, h * 0.68f)
             close()
         }
         drawPath(
-            path = topRibbonFill,
+            path = midLiquidFill,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    GoldDeep.copy(alpha = 0.32f),
-                    GoldBronze.copy(alpha = 0.44f),
-                    GoldPrimary.copy(alpha = 0.28f),
-                    GoldBronze.copy(alpha = 0.46f),
-                    GoldDeep.copy(alpha = 0.28f)
+                    GoldDeep.copy(alpha = 0.45f),
+                    GoldBronze.copy(alpha = 0.52f),
+                    GoldPrimary.copy(alpha = 0.30f),
+                    GoldBronze.copy(alpha = 0.56f),
+                    GoldDeep.copy(alpha = 0.42f)
                 )
             )
         )
-        drawPath(
-            path = Path().apply {
-                moveTo(0f, h * 0.18f)
-                cubicTo(w * 0.24f, h * 0.08f, w * 0.44f, h * 0.22f, w * 0.62f, h * 0.17f)
-                cubicTo(w * 0.78f, h * 0.12f, w * 0.90f, h * 0.16f, w, h * 0.24f)
-            },
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    GoldBronze.copy(alpha = 0.5f),
-                    GoldHighlight.copy(alpha = 0.92f),
-                    GoldPrimary.copy(alpha = 0.55f),
-                    GoldHighlight.copy(alpha = 0.85f),
-                    GoldBronze.copy(alpha = 0.4f)
-                )
-            ),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-        )
 
-        // Secondary subtle upper inner curve (like gold cradle beneath ONE 24 TV)
-        drawPath(
-            path = Path().apply {
-                moveTo(w * 0.14f, h * 0.02f)
-                cubicTo(w * 0.36f, h * 0.18f, w * 0.64f, h * 0.18f, w * 0.86f, h * 0.02f)
-            },
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, GoldHighlight.copy(alpha = 0.72f), Color.Transparent)
-            ),
-            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Lower sweeping golden silk wave ribbon
+        // Lower sweeping liquid gold ribbon crest
         val bottomRibbonFill = Path().apply {
-            moveTo(0f, h * 0.75f)
-            cubicTo(w * 0.24f, h * 0.88f, w * 0.48f, h * 0.84f, w * 0.70f, h * 0.78f)
-            cubicTo(w * 0.85f, h * 0.74f, w * 0.93f, h * 0.65f, w, h * 0.59f)
-            lineTo(w, h * 0.68f)
-            cubicTo(w * 0.90f, h * 0.74f, w * 0.80f, h * 0.84f, w * 0.62f, h * 0.86f)
-            cubicTo(w * 0.38f, h * 0.89f, w * 0.18f, h * 0.95f, 0f, h * 0.84f)
+            moveTo(0f, h * 0.74f)
+            cubicTo(w * 0.26f, h * 0.86f, w * 0.52f, h * 0.78f, w * 0.76f, h * 0.72f)
+            cubicTo(w * 0.88f, h * 0.69f, w * 0.95f, h * 0.60f, w, h * 0.54f)
+            lineTo(w, h * 0.66f)
+            cubicTo(w * 0.90f, h * 0.74f, w * 0.78f, h * 0.84f, w * 0.56f, h * 0.88f)
+            cubicTo(w * 0.32f, h * 0.92f, w * 0.14f, h * 0.90f, 0f, h * 0.84f)
             close()
         }
         drawPath(
             path = bottomRibbonFill,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    GoldBronze.copy(alpha = 0.36f),
-                    GoldDeep.copy(alpha = 0.28f),
-                    GoldPrimary.copy(alpha = 0.42f),
-                    GoldBronze.copy(alpha = 0.48f)
+                    GoldBronze.copy(alpha = 0.46f),
+                    GoldPrimary.copy(alpha = 0.34f),
+                    GoldHighlight.copy(alpha = 0.38f),
+                    GoldBronze.copy(alpha = 0.52f)
                 )
             )
         )
         drawPath(
             path = Path().apply {
-                moveTo(0f, h * 0.75f)
-                cubicTo(w * 0.24f, h * 0.88f, w * 0.48f, h * 0.84f, w * 0.70f, h * 0.78f)
-                cubicTo(w * 0.85f, h * 0.74f, w * 0.93f, h * 0.65f, w, h * 0.59f)
+                moveTo(0f, h * 0.74f)
+                cubicTo(w * 0.26f, h * 0.86f, w * 0.52f, h * 0.78f, w * 0.76f, h * 0.72f)
+                cubicTo(w * 0.88f, h * 0.69f, w * 0.95f, h * 0.60f, w, h * 0.54f)
             },
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    GoldPrimary.copy(alpha = 0.82f),
-                    GoldBronze.copy(alpha = 0.45f),
-                    GoldHighlight.copy(alpha = 0.94f),
-                    GoldPrimary.copy(alpha = 0.76f)
+                    GoldBronze.copy(alpha = 0.55f),
+                    GoldHighlight.copy(alpha = 0.85f),
+                    GoldPrimary.copy(alpha = 0.65f),
+                    GoldHighlight.copy(alpha = 0.80f)
                 )
             ),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        drawPath(
-            path = Path().apply {
-                moveTo(0f, h * 0.88f)
-                cubicTo(w * 0.30f, h * 0.83f, w * 0.58f, h * 0.95f, w, h * 0.86f)
-            },
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    GoldBronze.copy(alpha = 0.32f),
-                    GoldHighlight.copy(alpha = 0.82f),
-                    GoldBronze.copy(alpha = 0.45f)
-                )
-            ),
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Sparkling golden bokeh dust & stars across the midnight field
+        // Subtle golden bokeh dust along the caramel waves
         val dustOffsets = listOf(
-            Offset(0.04f, 0.28f), Offset(0.08f, 0.34f), Offset(0.11f, 0.25f), Offset(0.05f, 0.44f),
-            Offset(0.09f, 0.56f), Offset(0.04f, 0.63f), Offset(0.12f, 0.69f), Offset(0.17f, 0.74f),
-            Offset(0.32f, 0.26f), Offset(0.46f, 0.23f), Offset(0.55f, 0.25f), Offset(0.66f, 0.22f),
-            Offset(0.36f, 0.73f), Offset(0.49f, 0.76f), Offset(0.61f, 0.72f), Offset(0.73f, 0.70f),
-            Offset(0.84f, 0.27f), Offset(0.90f, 0.31f), Offset(0.95f, 0.36f), Offset(0.88f, 0.42f),
-            Offset(0.94f, 0.48f), Offset(0.87f, 0.55f), Offset(0.92f, 0.60f), Offset(0.79f, 0.24f)
+            Offset(0.04f, 0.28f), Offset(0.09f, 0.35f), Offset(0.06f, 0.58f), Offset(0.11f, 0.71f),
+            Offset(0.32f, 0.22f), Offset(0.49f, 0.19f), Offset(0.66f, 0.21f), Offset(0.84f, 0.27f),
+            Offset(0.92f, 0.33f), Offset(0.95f, 0.47f), Offset(0.89f, 0.62f), Offset(0.77f, 0.74f),
+            Offset(0.41f, 0.76f), Offset(0.24f, 0.78f), Offset(0.60f, 0.75f), Offset(0.90f, 0.73f)
         )
         dustOffsets.forEachIndexed { idx, rel ->
             val center = Offset(w * rel.x, h * rel.y)
             if (idx % 4 == 0) {
                 drawCircle(
-                    color = GoldHighlight.copy(alpha = 0.16f),
-                    radius = 6.dp.toPx(),
+                    color = GoldHighlight.copy(alpha = 0.15f),
+                    radius = 5.5.dp.toPx(),
                     center = center
                 )
             }
             drawCircle(
-                color = if (idx % 2 == 0) GoldHighlight.copy(alpha = 0.65f) else GoldPrimary.copy(alpha = 0.42f),
-                radius = if (idx % 3 == 0) 2.1.dp.toPx() else 1.2.dp.toPx(),
+                color = GoldHighlight.copy(alpha = if (idx % 2 == 0) 0.52f else 0.30f),
+                radius = if (idx % 3 == 0) 1.8.dp.toPx() else 1.1.dp.toPx(),
                 center = center
             )
         }
     }
 }
+
