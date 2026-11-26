@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
             One24TvTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = ObsidianBackground
+                    color = Color.Black
                 ) {
                     One24TvApp(container = container)
                 }

@@ -214,15 +214,15 @@ fun DashboardScreen(
                 val tileHeight: Dp
                 val tileWidth: Dp
                 if (isWide) {
-                    val maxRowWidthForTiles = (maxWidth - arrowSize * 2 - tileSpacing * 4 - 44.dp).coerceAtLeast(300.dp)
+                    val maxRowWidthForTiles = (maxWidth - arrowSize * 2 - tileSpacing * 4 - 44.dp).coerceAtLeast(280.dp)
                     val maxWidthPerTile = maxRowWidthForTiles / 3f
-                    val desiredHeight = (containerHeight * 0.56f).coerceIn(185.dp, 340.dp)
-                    val candidateWidth = desiredHeight * 0.80f
-                    tileWidth = minOf(candidateWidth, maxWidthPerTile).coerceAtLeast(100.dp)
-                    tileHeight = (tileWidth / 0.80f).coerceAtMost(containerHeight * 0.58f)
+                    val desiredHeight = (containerHeight * 0.64f).coerceIn(200.dp, 380.dp)
+                    val candidateWidth = desiredHeight * 0.64f
+                    tileWidth = minOf(candidateWidth, maxWidthPerTile).coerceAtLeast(96.dp)
+                    tileHeight = (tileWidth / 0.64f).coerceAtMost(containerHeight * 0.66f)
                 } else {
-                    tileWidth = ((maxWidth - 94.dp) / 3f).coerceIn(82.dp, 126.dp)
-                    tileHeight = tileWidth * 1.28f
+                    tileWidth = ((maxWidth - 96.dp) / 3f).coerceIn(78.dp, 118.dp)
+                    tileHeight = tileWidth * 1.54f
                 }
 
                 Column(
@@ -801,53 +801,44 @@ private fun LuxuryPortraitTile(
         targetValue = if (isFocused) 1.045f else if (isSelected) 1.015f else 1f,
         label = "portrait_tile_scale"
     )
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(20.dp)
+    val outerGoldBrush = remember(activeGlow) {
+        Brush.linearGradient(
+            colors = if (activeGlow) {
+                listOf(
+                    Color(0xFFA87018),
+                    Color(0xFFFFFCE0),
+                    Color(0xFFF6C24E),
+                    Color(0xFF9C6514),
+                    Color(0xFFFFEA9E),
+                    Color(0xFFCC8822)
+                )
+            } else {
+                listOf(
+                    Color(0xFF8C5D14),
+                    Color(0xFFFFEEAC),
+                    Color(0xFFE0A940),
+                    Color(0xFF7B4E10),
+                    Color(0xFFF5D178),
+                    Color(0xFFB5781E)
+                )
+            }
+        )
+    }
 
     Box(
         modifier = Modifier
             .width(tileWidth)
             .height(tileHeight)
             .scale(scale)
-            .then(
-                if (activeGlow) {
-                    Modifier.shadow(
-                        elevation = if (isFocused) 28.dp else 20.dp,
-                        shape = cardShape,
-                        ambientColor = GoldHighlight,
-                        spotColor = GoldPrimary
-                    )
-                } else {
-                    Modifier.shadow(
-                        elevation = 10.dp,
-                        shape = cardShape,
-                        ambientColor = Color.Black,
-                        spotColor = Color.Black
-                    )
-                }
+            .shadow(
+                elevation = if (isFocused) 30.dp else if (isSelected) 22.dp else 14.dp,
+                shape = cardShape,
+                ambientColor = GoldPrimary,
+                spotColor = GoldHighlight
             )
             .clip(cardShape)
             .background(EspressoDark)
-            .border(
-                width = if (isFocused) 3.dp else if (isSelected) 2.4.dp else 1.2.dp,
-                brush = Brush.linearGradient(
-                    colors = if (activeGlow) {
-                        listOf(
-                            Color(0xFFFFFDF0),
-                            GoldHighlight,
-                            GoldPrimary,
-                            GoldHighlight,
-                            Color(0xFFFFF8DC)
-                        )
-                    } else {
-                        listOf(
-                            GoldHighlight.copy(alpha = 0.55f),
-                            GoldBronze.copy(alpha = 0.45f),
-                            GoldHighlight.copy(alpha = 0.45f)
-                        )
-                    }
-                ),
-                shape = cardShape
-            )
             .focusRequester(focusRequester)
             .onFocusChanged { if (it.isFocused) onFocused() }
             .clickable(
@@ -857,7 +848,7 @@ private fun LuxuryPortraitTile(
             )
             .testTag(testTag)
     ) {
-        // Artwork fills the entire portrait card cleanly like the reference design
+        // Artwork fills the entire portrait card cleanly
         Image(
             painter = painterResource(id = drawableRes),
             contentDescription = title,
@@ -892,9 +883,26 @@ private fun LuxuryPortraitTile(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = if (isCompact) 7.dp else 11.dp)
+                    .padding(horizontal = 8.dp, vertical = if (isCompact) 8.dp else 12.dp)
             )
         }
+
+        // Thick shiny metallic golden frame around the vertical card + crisp specular inner bevel
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(
+                    width = if (isFocused) 5.dp else 4.dp,
+                    brush = outerGoldBrush,
+                    shape = cardShape
+                )
+                .padding(if (isFocused) 5.dp else 4.dp)
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFFFFAE0).copy(alpha = if (activeGlow) 0.85f else 0.55f),
+                    shape = RoundedCornerShape(15.dp)
+                )
+        )
     }
 }
 
