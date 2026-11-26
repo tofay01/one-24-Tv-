@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -60,7 +61,12 @@ class IptvRepository(
     @Volatile
     private var preferredUserAgent: String = NetworkModule.IPTV_USER_AGENT
 
+    @Volatile
+    var latestSettings: UserSettings? = null
+        private set
+
     val settingsFlow: Flow<UserSettings> = prefs.settingsFlow
+        .onEach { latestSettings = it }
 
     fun serverKeyFor(credentials: ServerCredentials): String {
         return NetworkModule.buildServerKey(credentials.hostUrl, credentials.username)

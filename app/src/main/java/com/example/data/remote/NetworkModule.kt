@@ -91,6 +91,42 @@ object NetworkModule {
             .build()
     }
 
+    /**
+     * Dedicated HTTP client for media streaming (Live TV / VOD / Series) so video playlists
+     * and segments never contend with concurrent channel logo loads or EPG/API calls, avoid
+     * HttpLoggingInterceptor overhead on binary chunks, keep warm TCP sockets across zaps,
+     * and fail over quickly to fallback URLs if an endpoint stalls.
+     */
+    val streamingOkHttpClient: OkHttpClient by lazy {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 16
+            maxRequestsPerHost = 8
+        }
+        OkHttpClient.Builder()
+            .cookieJar(inMemoryCookieJar)
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .retryOnConnectionFailure(true)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor { chain ->
+                val original = chain.request()
+                if (original.header("User-Agent").isNullOrBlank()) {
+                    chain.proceed(
+                        original.newBuilder()
+                            .header("User-Agent", IPTV_USER_AGENT)
+                            .build()
+                    )
+                } else {
+                    chain.proceed(original)
+                }
+            }
+            .build()
+    }
+
     val retrofit: Retrofit by lazy {
         Retrofit.Builder()
             .baseUrl("http://localhost/")

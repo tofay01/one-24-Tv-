@@ -744,4 +744,28 @@ class UiScreensRobolectricTest {
                 db.close()
             }
         }
+
+    @Test
+    fun livePlayerPool_reusesWarmExoPlayerAndUsesDedicatedStreamingHttpClient() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val container = com.example.di.AppContainer.get(ctx)
+        val first = container.acquireLivePlayer(ctx)
+        val second = container.acquireLivePlayer(ctx)
+        org.junit.Assert.assertSame(first, second)
+
+        first.setMediaItem(androidx.media3.common.MediaItem.fromUri("http://20272028.com:2095/live/u/p/101.m3u8"))
+        org.junit.Assert.assertEquals(1, first.mediaItemCount)
+
+        container.parkLivePlayer(first)
+        org.junit.Assert.assertFalse(first.playWhenReady)
+        org.junit.Assert.assertEquals(0, first.mediaItemCount)
+
+        val streamHttp = com.example.data.remote.NetworkModule.streamingOkHttpClient
+        val apiHttp = com.example.data.remote.NetworkModule.okHttpClient
+        org.junit.Assert.assertNotSame(apiHttp, streamHttp)
+        org.junit.Assert.assertEquals(8_000, streamHttp.connectTimeoutMillis)
+        org.junit.Assert.assertEquals(20_000, streamHttp.readTimeoutMillis)
+
+        container.releaseLivePlayer()
+    }
 }

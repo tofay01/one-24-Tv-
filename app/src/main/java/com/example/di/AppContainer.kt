@@ -1,6 +1,14 @@
 package com.example.di
 
 import android.content.Context
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -15,6 +23,12 @@ class AppContainer(context: Context) {
     private val preferencesRepository: UserPreferencesRepository by lazy {
         UserPreferencesRepository(appContext)
     }
+
+    @Volatile
+    private var sharedLivePlayer: ExoPlayer? = null
+
+    @Volatile
+    private var sharedLiveLooper: Looper? = null
 
     val iptvRepository: IptvRepository by lazy {
         IptvRepository(
@@ -42,13 +56,83 @@ class AppContainer(context: Context) {
             .build()
     }
 
+    @OptIn(UnstableApi::class)
+    fun acquireLivePlayer(context: Context): ExoPlayer {
+        val currentLooper = Looper.myLooper() ?: Looper.getMainLooper()
+        synchronized(this) {
+            val existing = sharedLivePlayer
+            if (existing != null && sharedLiveLooper == currentLooper) {
+                return existing
+            }
+            runCatching { existing?.release() }
+            val targetApp = context.applicationContext
+            val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.streamingOkHttpClient)
+                .setUserAgent(NetworkModule.IPTV_USER_AGENT)
+            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            val trackSelector = DefaultTrackSelector(targetApp).apply {
+                parameters = buildUponParameters()
+                    .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                    .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                    .build()
+            }
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(10_000, 30_000, 250, 1_500)
+                .setBackBuffer(0, false)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+            val created = ExoPlayer.Builder(targetApp)
+                .setMediaSourceFactory(mediaSourceFactory)
+                .setTrackSelector(trackSelector)
+                .setLoadControl(loadControl)
+                .build()
+                .apply {
+                    playWhenReady = true
+                }
+            sharedLivePlayer = created
+            sharedLiveLooper = currentLooper
+            return created
+        }
+    }
+
+    fun parkLivePlayer(player: ExoPlayer) {
+        synchronized(this) {
+            if (sharedLivePlayer === player) {
+                runCatching {
+                    player.playWhenReady = false
+                    player.stop()
+                    player.clearMediaItems()
+                    player.clearVideoSurface()
+                }
+            }
+        }
+    }
+
+    fun releaseLivePlayer() {
+        synchronized(this) {
+            runCatching { sharedLivePlayer?.release() }
+            sharedLivePlayer = null
+            sharedLiveLooper = null
+        }
+    }
+
     companion object {
         @Volatile
         private var INSTANCE: AppContainer? = null
 
         fun get(context: Context): AppContainer {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: AppContainer(context).also { INSTANCE = it }
+            val appCtx = context.applicationContext
+            val current = INSTANCE
+            if (current != null && current.appContext === appCtx) {
+                return current
+            }
+            return synchronized(this) {
+                val checked = INSTANCE
+                if (checked != null && checked.appContext === appCtx) {
+                    checked
+                } else {
+                    checked?.releaseLivePlayer()
+                    AppContainer(appCtx).also { INSTANCE = it }
+                }
             }
         }
     }

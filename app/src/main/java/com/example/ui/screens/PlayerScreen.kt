@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -121,6 +122,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -135,6 +137,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.remote.NetworkModule
+import com.example.di.AppContainer
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
 import com.example.domain.model.EpgProgram
@@ -247,22 +250,27 @@ fun PlayerScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val isLive = activeMedia.contentType == MediaContentType.LIVE
 
-    val exoPlayer = remember(context) {
-        val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.okHttpClient)
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        val trackSelector = DefaultTrackSelector(context)
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 35_000, 600, 1_500)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setTrackSelector(trackSelector)
-            .setLoadControl(loadControl)
-            .build()
-            .apply {
-                playWhenReady = true
-            }
+    val exoPlayer = remember(context, isLive) {
+        if (isLive) {
+            AppContainer.get(context).acquireLivePlayer(context)
+        } else {
+            val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.streamingOkHttpClient)
+                .setUserAgent(NetworkModule.IPTV_USER_AGENT)
+            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            val trackSelector = DefaultTrackSelector(context)
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15_000, 35_000, 600, 1_500)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(mediaSourceFactory)
+                .setTrackSelector(trackSelector)
+                .setLoadControl(loadControl)
+                .build()
+                .apply {
+                    playWhenReady = true
+                }
+        }
     }
 
     var isPlaying by remember { mutableStateOf(true) }
@@ -290,6 +298,16 @@ fun PlayerScreen(
     var zapBannerVisible by remember { mutableStateOf(false) }
     var zapBannerSeq by remember { mutableIntStateOf(0) }
     var hasLoadedFirstStream by remember { mutableStateOf(false) }
+    var pendingZapDebounce by remember { mutableStateOf(false) }
+    var stoppedByLifecycle by remember { mutableStateOf(false) }
+
+    val stopCurrentStreamImmediately: () -> Unit = {
+        if (exoPlayer.playWhenReady || exoPlayer.mediaItemCount > 0 || exoPlayer.isPlaying) {
+            exoPlayer.playWhenReady = false
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+        }
+    }
 
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showTracksDialog by remember { mutableStateOf(false) }
@@ -330,23 +348,27 @@ fun PlayerScreen(
         }
     }
 
-    // Load active media URL into ExoPlayer (debounce rapid live zapping after initial start)
-    LaunchedEffect(currentUrl, isLive) {
+    // Load active media URL into ExoPlayer (0ms on initial open & list clicks; 100ms coalesce only for rapid D-pad zaps)
+    LaunchedEffect(activeMedia.streamId, currentUrl, isLive) {
         if (currentUrl.isNotBlank()) {
             playbackError = null
             isBuffering = true
             if (isLive && hasLoadedFirstStream) {
-                delay(180L)
+                stopCurrentStreamImmediately()
+                if (pendingZapDebounce) {
+                    delay(100L)
+                }
             }
+            pendingZapDebounce = false
             hasLoadedFirstStream = true
-            exoPlayer.setMediaItem(MediaItem.fromUri(currentUrl))
+            exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, isLive), /* resetPosition = */ true)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
         }
     }
 
     // Player listener
-    DisposableEffect(exoPlayer, activeMedia.fallbackUrl) {
+    DisposableEffect(exoPlayer, activeMedia.fallbackUrl, isLive) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 isBuffering = false
@@ -375,8 +397,15 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (isLive && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    exoPlayer.seekToDefaultPosition()
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = true
+                    return
+                }
                 val fb = activeMedia.fallbackUrl
                 if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
+                    pendingZapDebounce = false
                     triedFallback = true
                     currentUrl = fb
                 } else {
@@ -391,19 +420,39 @@ fun PlayerScreen(
         }
     }
 
-    // Lifecycle management & release ExoPlayer
-    DisposableEffect(lifecycleOwner, exoPlayer) {
+    // Lifecycle management & warm Live player recycling / VOD player release
+    DisposableEffect(lifecycleOwner, exoPlayer, isLive) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
-                exoPlayer.pause()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (isLive) {
+                        stoppedByLifecycle = true
+                        stopCurrentStreamImmediately()
+                    } else {
+                        onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
+                        exoPlayer.pause()
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (isLive && stoppedByLifecycle && currentUrl.isNotBlank()) {
+                        stoppedByLifecycle = false
+                        exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, true), true)
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = true
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
-            exoPlayer.release()
+            if (isLive) {
+                AppContainer.get(context).parkLivePlayer(exoPlayer)
+            } else {
+                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
+                exoPlayer.release()
+            }
             context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
@@ -513,6 +562,8 @@ fun PlayerScreen(
                                 if (liveChannels.isNotEmpty()) {
                                     val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                     val nextIdx = if (curIdx < 0) 0 else (curIdx + 1) % liveChannels.size
+                                    pendingZapDebounce = true
+                                    stopCurrentStreamImmediately()
                                     onSwitchChannel(liveChannels[nextIdx])
                                     zapBannerSeq++
                                 }
@@ -522,6 +573,8 @@ fun PlayerScreen(
                                 if (liveChannels.isNotEmpty()) {
                                     val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                     val prevIdx = if (curIdx <= 0) liveChannels.lastIndex else curIdx - 1
+                                    pendingZapDebounce = true
+                                    stopCurrentStreamImmediately()
                                     onSwitchChannel(liveChannels[prevIdx])
                                     zapBannerSeq++
                                 }
@@ -590,6 +643,8 @@ fun PlayerScreen(
                 PlayerView(ctx).apply {
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    setKeepContentOnPlayerReset(false)
                     keepScreenOn = true
                     isClickable = false
                     isFocusable = false
@@ -642,7 +697,7 @@ fun PlayerScreen(
                             onClick = {
                                 playbackError = null
                                 isBuffering = true
-                                exoPlayer.setMediaItem(MediaItem.fromUri(currentUrl))
+                                exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, isLive), true)
                                 exoPlayer.prepare()
                                 exoPlayer.play()
                             },
@@ -704,6 +759,10 @@ fun PlayerScreen(
                 onCollapsePackages = { liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY },
                 onSelectPackage = { pkgId -> onSelectPackage(pkgId) },
                 onSelectChannel = { channel ->
+                    pendingZapDebounce = false
+                    if (channel.id != activeMedia.streamId) {
+                        stopCurrentStreamImmediately()
+                    }
                     onSwitchChannel(channel)
                     showLiveSearchBar = false
                     onLiveSearchChange("")
@@ -1843,5 +1902,18 @@ private fun LiveDockButton(
             modifier = Modifier.size(26.dp)
         )
     }
+}
+
+private fun buildPlaybackMediaItem(url: String, isLive: Boolean): MediaItem {
+    val builder = MediaItem.Builder().setUri(url)
+    if (isLive) {
+        val path = Uri.parse(url).path.orEmpty()
+        if (path.endsWith(".m3u8", ignoreCase = true) ||
+            url.contains(".m3u8", ignoreCase = true)
+        ) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+    }
+    return builder.build()
 }
 
