@@ -291,6 +291,71 @@ class XtreamParserTest {
             db.close()
         }
     }
+
+    @Test
+    fun loginAndSync_fallsBackToM3uWhenPlayerApiAuth403_andAcceptsTrialStatus() = kotlinx.coroutines.runBlocking {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            ctx,
+            com.example.data.local.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+        val apiBlockedAuth = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                if (url.endsWith("/get.php")) {
+                    val m3u = """
+                        #EXTM3U
+                        #EXTINF:-1 group-title="General",Channel Alpha
+                        http://host403.example.com:8080/live/u1/p1/77.ts
+                    """.trimIndent()
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, m3u))
+                }
+                return retrofit2.Response.error(403, okhttp3.ResponseBody.create(null, "403 Forbidden"))
+            }
+        }
+
+        val apiTrialStatus = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                val action = params["action"].orEmpty()
+                val json = when (action) {
+                    "" -> """{"user_info":{"username":"u2","auth":1,"status":"Trial"},"server_info":{"url":"trial.example.com","port":"8080","server_protocol":"http"}}"""
+                    "get_live_categories" -> """[{"category_id":"1","category_name":"Trial Bouquet"}]"""
+                    "get_live_streams" -> """[{"stream_id":88,"name":"Trial Live","category_id":"1","num":1}]"""
+                    else -> """[]"""
+                }
+                return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+            }
+        }
+
+        try {
+            val repoBlocked = com.example.data.repository.IptvRepository(apiBlockedAuth, db.iptvDao(), prefs)
+            val blockedRes = repoBlocked.loginAndSync(
+                com.example.domain.model.ServerCredentials(hostUrl = "http://host403.example.com:8080", username = "u1", password = "p1")
+            )
+            assertTrue(blockedRes is com.example.data.repository.LoginResult.Success)
+            val blockedSKey = NetworkModule.buildServerKey("http://host403.example.com:8080", "u1")
+            assertEquals(1, db.iptvDao().getChannelCount(blockedSKey, com.example.domain.model.MediaContentType.LIVE.name))
+
+            val repoTrial = com.example.data.repository.IptvRepository(apiTrialStatus, db.iptvDao(), prefs)
+            val trialRes = repoTrial.loginAndSync(
+                com.example.domain.model.ServerCredentials(hostUrl = "http://trial.example.com:8080", username = "u2", password = "p2")
+            )
+            assertTrue(trialRes is com.example.data.repository.LoginResult.Success)
+            val trialSKey = NetworkModule.buildServerKey("http://trial.example.com:8080", "u2")
+            assertEquals(1, db.iptvDao().getChannelCount(trialSKey, com.example.domain.model.MediaContentType.LIVE.name))
+        } finally {
+            db.close()
+        }
+    }
 }
 
 

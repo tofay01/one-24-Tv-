@@ -320,6 +320,148 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_downAndUpZapsNextAndPreviousChannelSmoothly() {
+        val channels = listOf(
+            ChannelItem(id = "101", name = "Channel One", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 1),
+            ChannelItem(id = "102", name = "Channel Two", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 2),
+            ChannelItem(id = "103", name = "Channel Three", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 3)
+        )
+        var currentMedia by mutableStateOf(
+            ActiveMediaItem(
+                contentType = MediaContentType.LIVE,
+                streamId = "101",
+                title = "Channel One",
+                icon = "",
+                categoryId = "cat_1",
+                containerExtension = "",
+                directSource = ""
+            )
+        )
+        val switchedIds = mutableListOf<String>()
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = currentMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = listOf(CategoryItem("cat_1", "News", MediaContentType.LIVE)),
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = { ch ->
+                        switchedIds += ch.id
+                        currentMedia = ActiveMediaItem(
+                            contentType = MediaContentType.LIVE,
+                            streamId = ch.id,
+                            title = ch.name,
+                            icon = ch.icon,
+                            categoryId = ch.categoryId,
+                            containerExtension = "",
+                            directSource = ""
+                        )
+                    },
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Down -> switches from 101 to 102 and shows zap banner (without opening full overlay)
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("102"), switchedIds)
+        composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
+
+        // Up twice -> 102 -> 101 -> wraps to 103
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionUp)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionUp)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("102", "101", "103"), switchedIds)
+        composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
+
+        // Center/OK still opens the channel list overlay
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+    }
+
+    @Test
+    fun livePlayerScreen_luxuryDock_togglesSearchAndQuickMenuPackages() {
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.LIVE,
+            streamId = "102",
+            title = "beIN:Sport2.4K",
+            icon = "",
+            categoryId = "cat_bein_4k",
+            containerExtension = "",
+            directSource = ""
+        )
+        val categories = listOf(
+            CategoryItem("cat_bein", "BEIN SPORT", MediaContentType.LIVE),
+            CategoryItem("cat_bein_4k", "BEINSPORT 4k", MediaContentType.LIVE)
+        )
+        val channels = listOf(
+            ChannelItem(id = "101", name = "beIN:Sport1.4K", icon = "", type = MediaContentType.LIVE, categoryId = "cat_bein_4k", streamNumber = 1),
+            ChannelItem(id = "102", name = "beIN:Sport2.4K", icon = "", type = MediaContentType.LIVE, categoryId = "cat_bein_4k", streamNumber = 2)
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = categories,
+                    initialShowChannels = true,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_right_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_dock_search").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_dock_menu").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_aspect_button").assertIsDisplayed()
+
+        // Search icon reveals clean search pill inside channels card
+        composeRule.onNodeWithTag("player_dock_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_live_search_input").assertIsDisplayed()
+
+        // Menu (3 lines) icon opens quick menu with Packages toggle
+        composeRule.onNodeWithTag("player_dock_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_dock_quick_menu").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_packages_toggle_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_package_row_cat_bein_4k").assertIsDisplayed()
+    }
+
     @Test
     fun vodPlayerScreen_startsWithoutRedCenterOverlay_untilTapped() {
         val activeMedia = ActiveMediaItem(

@@ -93,7 +93,13 @@ class IptvRepository(
                     if (details.auth != 1) {
                         return@withContext LoginResult.Error(LoginErrorReason.INVALID_CREDENTIALS)
                     }
-                    if (details.status.isNotBlank() && !details.status.equals("Active", ignoreCase = true)) {
+                    val statusLower = details.status.trim().lowercase()
+                    val isAllowedStatus = statusLower.isEmpty() ||
+                        statusLower == "active" ||
+                        statusLower == "trial" ||
+                        statusLower == "enabled" ||
+                        statusLower == "1"
+                    if (!isAllowedStatus) {
                         return@withContext LoginResult.Error(LoginErrorReason.EXPIRED_OR_DISABLED, details.status)
                     }
 
@@ -134,6 +140,37 @@ class IptvRepository(
                     if (authResult.isUnknownHost) unknownHostCount++
                     lastErrorMsg = authResult.message
                 }
+            }
+        }
+
+        // Last-resort M3U get.php fallback when player_api.php auth is blocked (e.g. 403)
+        if (unknownHostCount < candidates.size && lastErrorCode != 401 && lastErrorCode != 404) {
+            val baseParams = mapOf("username" to username, "password" to password)
+            val primarySKey = NetworkModule.buildServerKey(candidates.first(), username)
+            val m3uFallback = trySyncFromM3uFallback(
+                serverKey = primarySKey,
+                candidateHosts = candidates,
+                baseParams = baseParams
+            )
+            if (m3uFallback != null && m3uFallback.itemsSaved > 0) {
+                val activeCreds = ServerCredentials(
+                    profileName = profileName,
+                    hostUrl = m3uFallback.hostUrl,
+                    username = username,
+                    password = password
+                )
+                val targetSKey = NetworkModule.buildServerKey(m3uFallback.hostUrl, username)
+                if (targetSKey != primarySKey) {
+                    trySyncFromM3uFallback(targetSKey, listOf(m3uFallback.hostUrl), baseParams)
+                }
+                val fallbackDetails = AccountDetails(
+                    username = username,
+                    status = "Active",
+                    auth = 1
+                )
+                prefs.saveSession(activeCreds, fallbackDetails)
+                prefs.setLastContentUpdate(System.currentTimeMillis())
+                return@withContext LoginResult.Success(fallbackDetails)
             }
         }
 

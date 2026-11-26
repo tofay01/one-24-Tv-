@@ -7,10 +7,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,16 +36,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -80,14 +83,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -97,6 +105,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -148,12 +158,69 @@ enum class LiveOverlayMode {
     PACKAGES_AND_CHANNELS
 }
 
-private val LiveOrangeHighlight = Color(0xFFF57C00)
-private val LiveOrangeFocused = Color(0xFFFF6D00)
-private val LiveFocusRim = Color(0xFFFFE57F)
-private val LiveOverlayDarkPanel = Color.Black.copy(alpha = 0.80f)
-private val LivePackagesDarkPanel = Color.Black.copy(alpha = 0.86f)
-private val LiveDividerColor = Color.White.copy(alpha = 0.10f)
+private val LiveOrangeHighlight = Color(0xFFC4923B)
+private val LiveFocusRim = Color(0xFFFFF0B8)
+private val LiveGlassTop = Color(0xE01A130B)
+private val LiveGlassMid = Color(0xEB2A1F12)
+private val LiveGlassBottom = Color(0xE0140E08)
+private val LiveGoldBorderBrush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFF99773E),
+        Color(0xFFE6C275),
+        Color(0xFF6B5027),
+        Color(0xFFD6AE60),
+        Color(0xFF8C6B35)
+    )
+)
+private val LiveGlassFillBrush = Brush.verticalGradient(
+    colors = listOf(LiveGlassTop, LiveGlassMid, LiveGlassBottom)
+)
+private val LivePackageSelectedFill = Brush.horizontalGradient(
+    colors = listOf(Color(0xFF422D11), Color(0xFF875E22), Color(0xFF5D3F16), Color(0xFF35230C))
+)
+private val LivePackageFocusedFill = Brush.horizontalGradient(
+    colors = listOf(Color(0xFF543915), Color(0xFFA7752B), Color(0xFF7D551D), Color(0xFF422C10))
+)
+private val LivePackageSelectedBorder = Brush.horizontalGradient(
+    colors = listOf(Color(0xFFF3D58C), Color(0xFFA37936), Color(0xFFF7DD9B))
+)
+private val LiveChannelFocusedFill = Brush.horizontalGradient(
+    colors = listOf(Color(0xFFB58636), Color(0xFFF7DC8F), Color(0xFFE3BA62), Color(0xFF9C7029))
+)
+private val LiveChannelFocusedBorder = Brush.horizontalGradient(
+    colors = listOf(Color(0xFFFFF4CA), Color(0xFFD7AA54), Color(0xFFFFECA9))
+)
+private val LiveChannelCurrentFill = Brush.horizontalGradient(
+    colors = listOf(Color(0xFF473112), Color(0xFF845C20), Color(0xFF3E2A0F))
+)
+private val LiveGoldTextMuted = Color(0xFFD5C8AE)
+private val LiveIvoryText = Color(0xFFF4EFE4)
+private val LiveGoldIconTint = Color(0xFFE5C47D)
+
+private fun buildPackagesCurvedPath(width: Float, height: Float, leftRadiusPx: Float, curveInsetPx: Float): Path {
+    val r = leftRadiusPx.coerceAtMost(minOf(width * 0.35f, height * 0.25f))
+    val inset = curveInsetPx.coerceAtMost(width * 0.14f)
+    val topRightJoinX = (width - inset * 1.45f).coerceAtLeast(r + 4f)
+    return Path().apply {
+        moveTo(r, 0f)
+        lineTo(topRightJoinX, 0f)
+        cubicTo(
+            width - inset * 0.30f, 0f,
+            width, height * 0.22f,
+            width, height * 0.5f
+        )
+        cubicTo(
+            width, height * 0.78f,
+            width - inset * 0.30f, height,
+            topRightJoinX, height
+        )
+        lineTo(r, height)
+        quadraticTo(0f, height, 0f, height - r)
+        lineTo(0f, r)
+        quadraticTo(0f, 0f, r, 0f)
+        close()
+    }
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -220,6 +287,9 @@ fun PlayerScreen(
     }
     var showLiveSearchBar by remember { mutableStateOf(false) }
     var suppressNextConfirmKeyUp by remember { mutableStateOf(false) }
+    var zapBannerVisible by remember { mutableStateOf(false) }
+    var zapBannerSeq by remember { mutableIntStateOf(0) }
+    var hasLoadedFirstStream by remember { mutableStateOf(false) }
 
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showTracksDialog by remember { mutableStateOf(false) }
@@ -252,11 +322,23 @@ fun PlayerScreen(
         }
     }
 
-    // Load active media URL into ExoPlayer
-    LaunchedEffect(currentUrl) {
+    LaunchedEffect(zapBannerSeq) {
+        if (zapBannerSeq > 0) {
+            zapBannerVisible = true
+            delay(2500L)
+            zapBannerVisible = false
+        }
+    }
+
+    // Load active media URL into ExoPlayer (debounce rapid live zapping after initial start)
+    LaunchedEffect(currentUrl, isLive) {
         if (currentUrl.isNotBlank()) {
             playbackError = null
             isBuffering = true
+            if (isLive && hasLoadedFirstStream) {
+                delay(180L)
+            }
+            hasLoadedFirstStream = true
             exoPlayer.setMediaItem(MediaItem.fromUri(currentUrl))
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
@@ -423,15 +505,36 @@ fun PlayerScreen(
                         LiveOverlayMode.HIDDEN -> when (keyEvent.key) {
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                                 suppressNextConfirmKeyUp = true
+                                zapBannerVisible = false
                                 liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
                                 true
                             }
-                            Key.DirectionUp, Key.DirectionDown -> {
-                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                            Key.DirectionDown, Key.ChannelDown, Key.PageDown -> {
+                                if (liveChannels.isNotEmpty()) {
+                                    val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
+                                    val nextIdx = if (curIdx < 0) 0 else (curIdx + 1) % liveChannels.size
+                                    onSwitchChannel(liveChannels[nextIdx])
+                                    zapBannerSeq++
+                                }
+                                true
+                            }
+                            Key.DirectionUp, Key.ChannelUp, Key.PageUp -> {
+                                if (liveChannels.isNotEmpty()) {
+                                    val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
+                                    val prevIdx = if (curIdx <= 0) liveChannels.lastIndex else curIdx - 1
+                                    onSwitchChannel(liveChannels[prevIdx])
+                                    zapBannerSeq++
+                                }
                                 true
                             }
                             Key.DirectionLeft -> {
+                                zapBannerVisible = false
                                 liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                zapBannerVisible = false
+                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
                                 true
                             }
                             else -> false
@@ -568,6 +671,25 @@ fun PlayerScreen(
         }
 
         if (isLive) {
+            AnimatedVisibility(
+                visible = zapBannerVisible && liveOverlayMode == LiveOverlayMode.HIDDEN,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
+                val curIdx = remember(liveChannels, activeMedia.streamId) {
+                    liveChannels.indexOfFirst { it.id == activeMedia.streamId }
+                }
+                LiveZapMiniBanner(
+                    channelNumber = if (curIdx >= 0) curIdx + 1 else 0,
+                    title = activeMedia.title,
+                    icon = activeMedia.icon
+                )
+            }
+
             LiveTvPlayerOverlay(
                 mode = liveOverlayMode,
                 activeMedia = activeMedia,
@@ -910,9 +1032,7 @@ private fun LiveTvPlayerOverlay(
     val packagesListState = rememberLazyListState()
     val channelsListState = rememberLazyListState()
     val activePackageFocusRequester = remember { FocusRequester() }
-    val fallbackPackageFocusRequester = remember { FocusRequester() }
     val activeChannelFocusRequester = remember { FocusRequester() }
-    val fallbackChannelFocusRequester = remember { FocusRequester() }
 
     val selectedPackageIndex = remember(packageRows, selectedPackageId) {
         packageRows.indexOfFirst { it.categoryId == selectedPackageId }.coerceAtLeast(0)
@@ -920,16 +1040,16 @@ private fun LiveTvPlayerOverlay(
     val selectedChannelIndex = remember(channels, activeMedia.streamId) {
         channels.indexOfFirst { it.id == activeMedia.streamId }.coerceAtLeast(0)
     }
+    var focusedPackageIndex by remember { mutableIntStateOf(selectedPackageIndex) }
+    var focusedChannelIndex by remember { mutableIntStateOf(selectedChannelIndex) }
+    val focusManager = LocalFocusManager.current
 
     val focusPackagesList: () -> Boolean = {
         runCatching {
             activePackageFocusRequester.requestFocus()
             true
         }.getOrElse {
-            runCatching {
-                fallbackPackageFocusRequester.requestFocus()
-                true
-            }.getOrDefault(false)
+            focusManager.moveFocus(FocusDirection.Left)
         }
     }
 
@@ -938,22 +1058,24 @@ private fun LiveTvPlayerOverlay(
             activeChannelFocusRequester.requestFocus()
             true
         }.getOrElse {
-            runCatching {
-                fallbackChannelFocusRequester.requestFocus()
-                true
-            }.getOrDefault(false)
+            focusManager.moveFocus(FocusDirection.Right) ||
+                runCatching {
+                    rightDockFocusRequester.requestFocus()
+                    true
+                }.getOrDefault(false)
         }
     }
 
-    // Scroll & focus the appropriate column cleanly without competing LaunchedEffects
-    LaunchedEffect(mode, channels.isNotEmpty(), packageRows.isNotEmpty()) {
+    // Scroll & focus the appropriate column cleanly ONLY when overlay visibility/mode opens or switches
+    LaunchedEffect(mode) {
+        focusedPackageIndex = selectedPackageIndex
+        focusedChannelIndex = selectedChannelIndex
         when (mode) {
             LiveOverlayMode.HIDDEN -> Unit
             LiveOverlayMode.CHANNELS_ONLY -> {
                 if (channels.isNotEmpty()) {
                     channelsListState.scrollToItem(selectedChannelIndex)
                 }
-                androidx.compose.runtime.withFrameNanos { }
                 androidx.compose.runtime.withFrameNanos { }
                 focusChannelsList()
             }
@@ -962,25 +1084,48 @@ private fun LiveTvPlayerOverlay(
                     packagesListState.scrollToItem(selectedPackageIndex)
                 }
                 androidx.compose.runtime.withFrameNanos { }
-                androidx.compose.runtime.withFrameNanos { }
                 focusPackagesList()
             }
         }
     }
 
-    // Keep channels list positioned cleanly when user selects a different package
-    LaunchedEffect(selectedPackageId, channels.size, channels.firstOrNull()?.id) {
+    // Scroll channel list to top/active channel when user explicitly switches package while overlay is visible
+    LaunchedEffect(selectedPackageId) {
         if (showAny && channels.isNotEmpty()) {
             val targetIdx = channels.indexOfFirst { it.id == activeMedia.streamId }.coerceAtLeast(0)
+            focusedChannelIndex = targetIdx
             channelsListState.scrollToItem(targetIdx)
+        }
+    }
+
+    var showDockMenu by remember(mode) { mutableStateOf(false) }
+    val dockMenuFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(showDockMenu) {
+        if (showDockMenu) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { dockMenuFocusRequester.requestFocus() }
         }
     }
 
     if (!showAny) return
 
-    val isCompact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-    val packagesWidth = if (isCompact) 140.dp else 192.dp
-    val channelsWidth = if (isCompact) 186.dp else 248.dp
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = LocalDensity.current
+    val isCompactWidth = config.screenWidthDp < 600
+    val isCompactHeight = config.screenHeightDp < 480
+    val packagesWidth = if (isCompactWidth) 168.dp else 234.dp
+    val channelsWidth = if (isCompactWidth) 216.dp else 296.dp
+    val outerVerticalPadding = if (isCompactHeight) 10.dp else 20.dp
+    val outerStartPadding = if (isCompactWidth) 8.dp else 16.dp
+    val panelGap = if (isCompactWidth) 10.dp else 18.dp
+    val packagesShape = remember(density) {
+        GenericShape { size, _ ->
+            val leftRadiusPx = with(density) { 24.dp.toPx() }
+            val curveInsetPx = with(density) { 20.dp.toPx() }
+            addPath(buildPackagesCurvedPath(size.width, size.height, leftRadiusPx, curveInsetPx))
+        }
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -992,13 +1137,38 @@ private fun LiveTvPlayerOverlay(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
+                    .padding(start = outerStartPadding, top = outerVerticalPadding, bottom = outerVerticalPadding),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showPackages) {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .width(packagesWidth)
                             .fillMaxHeight()
-                            .background(LivePackagesDarkPanel)
+                            .drawWithCache {
+                                val rPx = 24.dp.toPx()
+                                val insetPx = 20.dp.toPx()
+                                val borderStroke = Stroke(width = 1.25.dp.toPx())
+                                val panelPath = buildPackagesCurvedPath(size.width, size.height, rPx, insetPx)
+                                val leftFlare = Brush.radialGradient(
+                                    colors = listOf(Color(0x55FFD680), Color.Transparent),
+                                    center = Offset(0f, size.height * 0.50f),
+                                    radius = size.height * 0.24f
+                                )
+                                val rightFlare = Brush.radialGradient(
+                                    colors = listOf(Color(0x55FFD680), Color.Transparent),
+                                    center = Offset(size.width, size.height * 0.50f),
+                                    radius = size.height * 0.24f
+                                )
+                                onDrawBehind {
+                                    drawPath(path = panelPath, brush = LiveGlassFillBrush)
+                                    drawPath(path = panelPath, brush = leftFlare)
+                                    drawPath(path = panelPath, brush = rightFlare)
+                                    drawPath(path = panelPath, brush = LiveGoldBorderBrush, style = borderStroke)
+                                }
+                            }
+                            .clip(packagesShape)
+                            .focusGroup()
                             .pointerInput(Unit) {
                                 detectTapGestures { /* absorb taps inside packages panel */ }
                             }
@@ -1012,6 +1182,8 @@ private fun LiveTvPlayerOverlay(
                                 when (ev.key) {
                                     Key.DirectionRight -> focusChannelsList()
                                     Key.DirectionLeft -> true
+                                    Key.DirectionUp -> focusedPackageIndex <= 0
+                                    Key.DirectionDown -> focusedPackageIndex >= packageRows.lastIndex
                                     else -> false
                                 }
                             }
@@ -1019,7 +1191,7 @@ private fun LiveTvPlayerOverlay(
                     ) {
                         LazyColumn(
                             state = packagesListState,
-                            contentPadding = PaddingValues(vertical = 4.dp),
+                            contentPadding = PaddingValues(top = 18.dp, bottom = 18.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             itemsIndexed(
@@ -1028,11 +1200,7 @@ private fun LiveTvPlayerOverlay(
                                 contentType = { _, _ -> "package_row" }
                             ) { idx, cat ->
                                 val isSelected = selectedPackageId == cat.categoryId
-                                val fr = when {
-                                    idx == selectedPackageIndex -> activePackageFocusRequester
-                                    idx == packagesListState.firstVisibleItemIndex -> fallbackPackageFocusRequester
-                                    else -> null
-                                }
+                                val fr = if (idx == selectedPackageIndex) activePackageFocusRequester else null
                                 val numLabel = remember(idx) { (idx + 1).toString().padStart(2, '0') }
 
                                 LivePackageRow(
@@ -1040,6 +1208,7 @@ private fun LiveTvPlayerOverlay(
                                     name = cat.categoryName,
                                     isSelected = isSelected,
                                     focusRequester = fr,
+                                    onFocused = { focusedPackageIndex = idx },
                                     testTag = "player_package_row_${cat.categoryId}",
                                     onClick = { onSelectPackage(cat.categoryId) }
                                 )
@@ -1047,20 +1216,31 @@ private fun LiveTvPlayerOverlay(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(Color.White.copy(alpha = 0.16f))
-                    )
+                    Spacer(modifier = Modifier.width(panelGap))
                 }
 
-                // Channels Column
+                // Floating Channels Card
                 Column(
                     modifier = Modifier
                         .width(channelsWidth)
                         .fillMaxHeight()
-                        .background(LiveOverlayDarkPanel)
+                        .drawWithCache {
+                            val rPx = 22.dp.toPx()
+                            val corner = CornerRadius(rPx, rPx)
+                            val borderStroke = Stroke(width = 1.25.dp.toPx())
+                            val leftFlare = Brush.radialGradient(
+                                colors = listOf(Color(0x48FFD680), Color.Transparent),
+                                center = Offset(0f, size.height * 0.50f),
+                                radius = size.height * 0.22f
+                            )
+                            onDrawBehind {
+                                drawRoundRect(brush = LiveGlassFillBrush, cornerRadius = corner)
+                                drawRoundRect(brush = leftFlare, cornerRadius = corner)
+                                drawRoundRect(brush = LiveGoldBorderBrush, cornerRadius = corner, style = borderStroke)
+                            }
+                        }
+                        .clip(RoundedCornerShape(22.dp))
+                        .focusGroup()
                         .pointerInput(Unit) {
                             detectTapGestures { /* absorb taps inside channels panel */ }
                         }
@@ -1090,78 +1270,37 @@ private fun LiveTvPlayerOverlay(
                                         true
                                     }.getOrDefault(false)
                                 }
+                                Key.DirectionUp -> focusedChannelIndex <= 0
+                                Key.DirectionDown -> focusedChannelIndex >= channels.lastIndex
                                 else -> false
                             }
                         }
                         .testTag("player_channels_overlay")
                 ) {
-                    // Top bar with touch-friendly Packages button
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (showPackages) LiveOrangeHighlight else Color.White.copy(alpha = 0.14f)
-                                )
-                                .clickable {
-                                    if (showPackages) onCollapsePackages() else onExpandPackages()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("player_packages_toggle_button"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = stringResource(R.string.packages_label),
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.packages_label),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-
-                        Text(
-                            text = "${channels.size}",
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.72f)
-                        )
-                    }
-
                     if (showSearchBar) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xAA2F2314))
+                                .border(1.dp, LiveOrangeHighlight.copy(alpha = 0.7f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.7f),
+                                tint = LiveGoldIconTint,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             BasicTextField(
                                 value = searchQuery,
                                 onValueChange = onSearchChange,
                                 singleLine = true,
-                                textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                                cursorBrush = SolidColor(LiveOrangeHighlight),
+                                textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
+                                cursorBrush = SolidColor(LiveGoldIconTint),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("player_live_search_input")
@@ -1170,7 +1309,7 @@ private fun LiveTvPlayerOverlay(
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = stringResource(R.string.clear_search),
-                                    tint = Color.White,
+                                    tint = LiveGoldIconTint,
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clickable { onSearchChange("") }
@@ -1181,7 +1320,7 @@ private fun LiveTvPlayerOverlay(
 
                     LazyColumn(
                         state = channelsListState,
-                        contentPadding = PaddingValues(vertical = 2.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(
@@ -1190,11 +1329,7 @@ private fun LiveTvPlayerOverlay(
                             contentType = { _, _ -> "channel_row" }
                         ) { idx, channel ->
                             val isCurrent = channel.id == activeMedia.streamId
-                            val fr = when {
-                                idx == selectedChannelIndex -> activeChannelFocusRequester
-                                idx == channelsListState.firstVisibleItemIndex -> fallbackChannelFocusRequester
-                                else -> null
-                            }
+                            val fr = if (idx == selectedChannelIndex) activeChannelFocusRequester else null
                             val numLabel = remember(idx) { (idx + 1).toString().padStart(3, '0') }
 
                             LiveChannelOverlayRow(
@@ -1202,6 +1337,7 @@ private fun LiveTvPlayerOverlay(
                                 channel = channel,
                                 isCurrent = isCurrent,
                                 focusRequester = fr,
+                                onFocused = { focusedChannelIndex = idx },
                                 testTag = "player_channel_row_${channel.id}",
                                 onClick = { onSelectChannel(channel) }
                             )
@@ -1210,28 +1346,102 @@ private fun LiveTvPlayerOverlay(
                 }
             }
 
-            // Right edge compact floating vertical action dock
+            // Optional floating quick-menu popped beside the right dock when user taps Menu (3 lines)
+            if (showDockMenu) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 74.dp)
+                        .width(196.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(LiveGlassFillBrush)
+                        .border(1.1.dp, LiveGoldBorderBrush, RoundedCornerShape(16.dp))
+                        .padding(vertical = 6.dp)
+                        .focusGroup()
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (ev.key) {
+                                Key.DirectionRight, Key.Escape -> {
+                                    showDockMenu = false
+                                    runCatching { rightDockFocusRequester.requestFocus() }
+                                    true
+                                }
+                                Key.DirectionLeft -> {
+                                    showDockMenu = false
+                                    focusChannelsList()
+                                }
+                                else -> false
+                            }
+                        }
+                        .testTag("player_dock_quick_menu")
+                ) {
+                    LiveQuickMenuRow(
+                        icon = Icons.AutoMirrored.Filled.ViewSidebar,
+                        label = stringResource(R.string.packages_label),
+                        testTag = "player_packages_toggle_button",
+                        modifier = Modifier.focusRequester(dockMenuFocusRequester),
+                        onClick = {
+                            showDockMenu = false
+                            if (showPackages) onCollapsePackages() else onExpandPackages()
+                        }
+                    )
+                    LiveQuickMenuRow(
+                        icon = Icons.Filled.Schedule,
+                        label = stringResource(R.string.player_epg),
+                        testTag = "player_epg_button",
+                        onClick = {
+                            showDockMenu = false
+                            onShowEpg()
+                        }
+                    )
+                    LiveQuickMenuRow(
+                        icon = Icons.Filled.Subtitles,
+                        label = stringResource(R.string.player_tracks),
+                        testTag = "player_tracks_button",
+                        onClick = {
+                            showDockMenu = false
+                            onShowTracks()
+                        }
+                    )
+                    LiveQuickMenuRow(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        label = stringResource(R.string.back),
+                        testTag = "player_back_button",
+                        onClick = {
+                            showDockMenu = false
+                            onBack()
+                        }
+                    )
+                }
+            }
+
+            // Right edge luxury vertical floating capsule with the 3 exact golden action icons
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 10.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(LiveOverlayDarkPanel)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                    .padding(vertical = 4.dp)
+                    .padding(end = 12.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LiveGlassFillBrush)
+                    .border(1.1.dp, LiveGoldBorderBrush, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 4.dp, vertical = 10.dp)
+                    .focusGroup()
                     .pointerInput(Unit) {
                         detectTapGestures { /* absorb taps inside right action dock */ }
                     }
                     .onPreviewKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft) {
-                            focusChannelsList()
-                        } else {
-                            false
+                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (ev.key) {
+                            Key.DirectionLeft -> {
+                                showDockMenu = false
+                                focusChannelsList()
+                            }
+                            Key.DirectionRight -> true
+                            else -> false
                         }
                     }
                     .testTag("player_right_dock"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 LiveDockButton(
                     icon = Icons.Filled.Search,
@@ -1239,35 +1449,165 @@ private fun LiveTvPlayerOverlay(
                     active = showSearchBar,
                     testTag = "player_dock_search",
                     focusRequester = rightDockFocusRequester,
-                    onClick = onToggleSearch
+                    onClick = {
+                        showDockMenu = false
+                        onToggleSearch()
+                    }
                 )
                 LiveDockButton(
-                    icon = Icons.Filled.Schedule,
-                    contentDescription = stringResource(R.string.player_epg),
-                    active = false,
-                    testTag = "player_epg_button",
-                    onClick = onShowEpg
+                    icon = Icons.Filled.Menu,
+                    contentDescription = stringResource(R.string.packages_label),
+                    active = showDockMenu,
+                    testTag = "player_dock_menu",
+                    onClick = { showDockMenu = !showDockMenu }
                 )
                 LiveDockButton(
-                    icon = Icons.Filled.AspectRatio,
+                    icon = Icons.Filled.CropFree,
                     contentDescription = stringResource(R.string.player_aspect),
                     active = false,
                     testTag = "player_aspect_button",
-                    onClick = onToggleAspect
+                    onClick = {
+                        showDockMenu = false
+                        onToggleAspect()
+                    }
                 )
-                LiveDockButton(
-                    icon = Icons.Filled.Subtitles,
-                    contentDescription = stringResource(R.string.player_tracks),
-                    active = false,
-                    testTag = "player_tracks_button",
-                    onClick = onShowTracks
-                )
-                LiveDockButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    active = false,
-                    testTag = "player_back_button",
-                    onClick = onBack
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveQuickMenuRow(
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (focused) Modifier.background(LiveChannelFocusedFill)
+                else Modifier
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (focused) Color(0xFF1A1308) else LiveGoldIconTint,
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (focused) Color(0xFF1A1308) else LiveIvoryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun LiveZapMiniBanner(
+    channelNumber: Int,
+    title: String,
+    icon: String
+) {
+    val context = LocalContext.current
+    val imageModel = remember(icon, context) {
+        if (icon.isBlank()) null
+        else ImageRequest.Builder(context)
+            .data(icon)
+            .memoryCacheKey(icon)
+            .size(72, 72)
+            .crossfade(false)
+            .build()
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(LiveGlassFillBrush)
+            .border(1.2.dp, LiveGoldBorderBrush, RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag("player_zap_banner")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (channelNumber > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(LiveChannelFocusedFill)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = channelNumber.toString().padStart(3, '0'),
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1A1308)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(1.2.dp, Color(0xFFD9B467), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (imageModel != null) {
+                    AsyncImage(
+                        model = imageModel,
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.LiveTv,
+                        contentDescription = title,
+                        tint = Color(0xFF3A2A14),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = LiveIvoryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(CrimsonPrimary)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.live_badge),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
                 )
             }
         }
@@ -1280,58 +1620,65 @@ private fun LivePackageRow(
     name: String,
     isSelected: Boolean,
     focusRequester: FocusRequester?,
+    onFocused: () -> Unit,
     testTag: String,
     onClick: () -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val rowFocused by interactionSource.collectIsFocusedAsState()
+    var rowFocused by remember { mutableStateOf(false) }
+    val showPill = rowFocused || isSelected
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .padding(horizontal = 12.dp, vertical = 3.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .background(
+            .onFocusChanged {
+                rowFocused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clip(RoundedCornerShape(50))
+            .then(
                 when {
-                    rowFocused -> LiveOrangeFocused
-                    isSelected -> LiveOrangeHighlight.copy(alpha = 0.78f)
-                    else -> Color.Transparent
+                    rowFocused -> Modifier
+                        .background(LivePackageFocusedFill)
+                        .border(1.25.dp, LivePackageSelectedBorder, RoundedCornerShape(50))
+                    isSelected -> Modifier
+                        .background(LivePackageSelectedFill)
+                        .border(1.dp, LivePackageSelectedBorder, RoundedCornerShape(50))
+                    else -> Modifier
                 }
             )
-            .border(1.5.dp, if (rowFocused) LiveFocusRim else Color.Transparent)
-            .drawBehind {
-                drawLine(
-                    color = LiveDividerColor,
-                    start = Offset(0f, size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 0.5.dp.toPx()
-                )
-            }
             .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 10.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag(testTag)
     ) {
-        Text(
-            text = numLabel,
-            fontFamily = OutfitFontFamily,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = if (isSelected || rowFocused) 1f else 0.85f),
-            modifier = Modifier.width(26.dp)
-        )
-        Text(
-            text = name,
-            fontSize = 13.sp,
-            fontWeight = if (isSelected || rowFocused) FontWeight.Bold else FontWeight.Medium,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(43.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = numLabel,
+                fontFamily = OutfitFontFamily,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Normal,
+                color = if (showPill) Color(0xFFEDD6A0) else LiveGoldTextMuted,
+                modifier = Modifier.width(30.dp)
+            )
+            Text(
+                text = name,
+                fontSize = 14.5.sp,
+                fontWeight = if (showPill) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (showPill) Color.White else LiveIvoryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -1341,98 +1688,119 @@ private fun LiveChannelOverlayRow(
     channel: ChannelItem,
     isCurrent: Boolean,
     focusRequester: FocusRequester?,
+    onFocused: () -> Unit,
     testTag: String,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val rowFocused by interactionSource.collectIsFocusedAsState()
+    var rowFocused by remember { mutableStateOf(false) }
     val imageModel = remember(channel.icon, context) {
         if (channel.icon.isBlank()) null
         else ImageRequest.Builder(context)
             .data(channel.icon)
-            .size(84, 52)
+            .memoryCacheKey(channel.icon)
+            .size(72, 72)
             .crossfade(false)
             .build()
     }
+    val rowShape = RoundedCornerShape(10.dp)
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .padding(horizontal = 12.dp, vertical = 2.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .background(
+            .onFocusChanged {
+                rowFocused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clip(rowShape)
+            .then(
                 when {
-                    rowFocused -> LiveOrangeFocused
-                    isCurrent -> LiveOrangeHighlight.copy(alpha = 0.80f)
-                    else -> Color.Transparent
+                    rowFocused -> Modifier
+                        .background(LiveChannelFocusedFill)
+                        .border(1.25.dp, LiveChannelFocusedBorder, rowShape)
+                    isCurrent -> Modifier
+                        .background(LiveChannelCurrentFill)
+                        .border(1.dp, Color(0xFFD9B467), rowShape)
+                    else -> Modifier
                 }
             )
-            .border(1.5.dp, if (rowFocused) LiveFocusRim else Color.Transparent)
-            .drawBehind {
-                drawLine(
-                    color = LiveDividerColor,
-                    start = Offset(0f, size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 0.5.dp.toPx()
-                )
-            }
             .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 8.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag(testTag)
     ) {
-        Text(
-            text = numLabel,
-            fontFamily = OutfitFontFamily,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = if (isCurrent || rowFocused) 1f else 0.85f),
-            modifier = Modifier.width(34.dp)
-        )
-
-        Box(
+        Row(
             modifier = Modifier
-                .width(42.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.92f)),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (imageModel != null) {
-                AsyncImage(
-                    model = imageModel,
-                    contentDescription = channel.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(2.dp)
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.LiveTv,
-                    contentDescription = channel.name,
-                    tint = Color(0xFF333333),
-                    modifier = Modifier.size(16.dp)
-                )
+            Text(
+                text = numLabel,
+                fontFamily = OutfitFontFamily,
+                fontSize = 15.sp,
+                fontWeight = if (rowFocused) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    rowFocused -> Color(0xFF1A1308)
+                    isCurrent -> Color(0xFFEDD6A0)
+                    else -> LiveGoldTextMuted
+                },
+                modifier = Modifier.width(38.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(
+                        width = 1.2.dp,
+                        color = if (rowFocused) Color(0xFF8F6623) else Color(0xFFD6B265),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (imageModel != null) {
+                    AsyncImage(
+                        model = imageModel,
+                        contentDescription = channel.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.LiveTv,
+                        contentDescription = channel.name,
+                        tint = Color(0xFF3A2A14),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Text(
+                text = channel.name,
+                fontSize = 15.sp,
+                fontWeight = if (rowFocused || isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    rowFocused -> Color(0xFF1A1308)
+                    isCurrent -> Color.White
+                    else -> LiveIvoryText
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Text(
-            text = channel.name,
-            fontSize = 13.sp,
-            fontWeight = if (isCurrent || rowFocused) FontWeight.Bold else FontWeight.Medium,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
     }
 }
 
@@ -1452,16 +1820,18 @@ private fun LiveDockButton(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = Modifier
-            .size(44.dp)
+            .size(46.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .then(
-                if (isFocused) {
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(LiveOrangeFocused)
-                        .border(1.5.dp, LiveFocusRim, RoundedCornerShape(6.dp))
-                } else {
-                    Modifier
+                when {
+                    isFocused -> Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LiveChannelFocusedFill)
+                        .border(1.25.dp, LiveFocusRim, RoundedCornerShape(12.dp))
+                    active -> Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x66C4923B))
+                    else -> Modifier
                 }
             )
             .testTag(testTag)
@@ -1469,8 +1839,9 @@ private fun LiveDockButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active && !isFocused) LiveOrangeHighlight else Color.White,
-            modifier = Modifier.size(23.dp)
+            tint = if (isFocused) Color(0xFF1A1308) else LiveGoldIconTint,
+            modifier = Modifier.size(26.dp)
         )
     }
 }
+

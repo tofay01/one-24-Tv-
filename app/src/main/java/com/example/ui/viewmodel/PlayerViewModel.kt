@@ -12,6 +12,8 @@ import com.example.domain.model.EpisodeItem
 import com.example.domain.model.MediaContentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -149,6 +151,8 @@ class PlayerViewModel(
     }
 
     private var allSeriesEpisodes: Map<Int, List<EpisodeItem>> = emptyMap()
+    private var prepareJob: Job? = null
+    private var epgAndSaveJob: Job? = null
 
     init {
         if (initialContentType == MediaContentType.LIVE && initialStreamId.isBlank()) {
@@ -210,7 +214,55 @@ class PlayerViewModel(
     }
 
     private fun prepareActiveMedia(item: ActiveMediaItem) {
-        viewModelScope.launch {
+        prepareJob?.cancel()
+        epgAndSaveJob?.cancel()
+
+        val cached = settings.value
+        if (cached.isLoggedIn && cached.credentials.hostUrl.isNotBlank()) {
+            val urls = repository.buildPlaybackUrls(
+                credentials = cached.credentials,
+                streamFormat = cached.streamFormat,
+                type = item.contentType,
+                streamId = item.streamId,
+                directSource = item.directSource,
+                containerExtension = item.containerExtension
+            )
+            _activeMedia.value = item.copy(
+                primaryUrl = urls.primaryUrl,
+                fallbackUrl = urls.fallbackUrl
+            )
+            epgAndSaveJob = viewModelScope.launch {
+                if (item.contentType == MediaContentType.LIVE) {
+                    delay(380L)
+                    repository.saveWatchProgress(
+                        serverKey = repository.serverKeyFor(cached.credentials),
+                        type = MediaContentType.LIVE,
+                        id = item.streamId,
+                        name = item.title,
+                        icon = item.icon,
+                        containerExtension = "",
+                        directSource = item.directSource,
+                        seriesId = "",
+                        seasonNum = 0,
+                        episodeNum = 0,
+                        positionMs = 0L,
+                        durationMs = 0L
+                    )
+                    _epgPrograms.value = repository.getShortEpg(item.streamId)
+                } else {
+                    val savedPos = repository.getSavedPositionMs(
+                        serverKey = repository.serverKeyFor(cached.credentials),
+                        type = item.contentType,
+                        id = item.streamId
+                    )
+                    _resumePromptPositionMs.value = if (savedPos > 15_000L) savedPos else null
+                    updateNextEpisode(item.seasonNum, item.episodeNum)
+                }
+            }
+            return
+        }
+
+        prepareJob = viewModelScope.launch {
             val s = repository.settingsFlow.first()
             val urls = repository.buildPlaybackUrls(
                 credentials = s.credentials,
@@ -226,6 +278,7 @@ class PlayerViewModel(
             )
 
             if (item.contentType == MediaContentType.LIVE) {
+                delay(380L)
                 repository.saveWatchProgress(
                     serverKey = repository.serverKeyFor(s.credentials),
                     type = MediaContentType.LIVE,
@@ -247,11 +300,7 @@ class PlayerViewModel(
                     type = item.contentType,
                     id = item.streamId
                 )
-                if (savedPos > 15_000L) {
-                    _resumePromptPositionMs.value = savedPos
-                } else {
-                    _resumePromptPositionMs.value = null
-                }
+                _resumePromptPositionMs.value = if (savedPos > 15_000L) savedPos else null
                 updateNextEpisode(item.seasonNum, item.episodeNum)
             }
         }

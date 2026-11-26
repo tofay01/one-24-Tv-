@@ -60,8 +60,8 @@ object NetworkModule {
             level = HttpLoggingInterceptor.Level.BASIC
         }
         val dispatcher = Dispatcher().apply {
-            maxRequests = 16
-            maxRequestsPerHost = 4
+            maxRequests = 32
+            maxRequestsPerHost = 12
         }
         OkHttpClient.Builder()
             .cookieJar(inMemoryCookieJar)
