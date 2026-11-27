@@ -132,7 +132,7 @@
     <string name="bouquets_pin_wrong">Incorrect passcode</string>
     <string name="bouquets_empty">No bouquets available</string>
     <string name="logout_confirm_title">Sign Out</string>
-    <string name="logout_confirm_msg">The current server session will be cleared to return to sign in. Are you sure?</string>
+    <string name="logout_confirm_msg">The current session will be cleared to return to sign in. Are you sure?</string>
     <string name="confirm">Confirm</string>
     <string name="cancel">Cancel</string>
 

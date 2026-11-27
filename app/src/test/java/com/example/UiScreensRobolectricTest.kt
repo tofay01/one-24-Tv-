@@ -768,4 +768,41 @@ class UiScreensRobolectricTest {
 
         container.releaseLivePlayer()
     }
+
+    @Test
+    fun accountAndSettings_keepServerHostSecret() {
+        val secretHost = "http://20272028.com:2095"
+        val userSettings = UserSettings(
+            isLoggedIn = true,
+            credentials = ServerCredentials(
+                profileName = "ONE 24 TV",
+                hostUrl = secretHost,
+                username = "vipUser",
+                password = "secret"
+            ),
+            accountDetails = com.example.domain.model.AccountDetails(
+                username = "vipUser",
+                status = "Active",
+                auth = 1
+            ),
+            appLanguage = "fr"
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "fr") {
+                    androidx.compose.foundation.layout.Column {
+                        com.example.ui.screens.AccountScreen(
+                            settings = userSettings,
+                            onBack = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("vipUser").assertIsDisplayed()
+        composeRule.onNodeWithText(secretHost, substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Hôte du serveur").assertDoesNotExist()
+    }
 }

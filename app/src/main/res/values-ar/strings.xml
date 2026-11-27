@@ -121,7 +121,7 @@
     <string name="setting_autoplay_last">تشغيل آخر قناة تلقائياً</string>
     <string name="setting_parental_control">الرقابة الأبوية (قفل الفئات)</string>
     <string name="setting_change_pin">تغيير رمز القفل (PIN)</string>
-    <string name="setting_edit_server">تعديل بيانات الخادم / تسجيل الخروج</string>
+    <string name="setting_edit_server">تبديل الحساب / تسجيل الخروج</string>
     <string name="setting_clear_cache">مسح الذاكرة المؤقتة وإعادة التحميل</string>
     <string name="setting_bouquets">اختيار الباقات</string>
     <string name="setting_bouquets_desc">إظهار أو إخفاء الباقات من قائمة البث المباشر (محمي برمز سري)</string>
@@ -132,7 +132,7 @@
     <string name="bouquets_pin_wrong">الرمز السري غير صحيح</string>
     <string name="bouquets_empty">لا توجد باقات متاحة حالياً</string>
     <string name="logout_confirm_title">تسجيل الخروج</string>
-    <string name="logout_confirm_msg">سيتم مسح جلسة الخادم الحالية للعودة إلى شاشة تسجيل الدخول. هل أنت متأكد؟</string>
+    <string name="logout_confirm_msg">سيتم مسح الجلسة الحالية للعودة إلى شاشة تسجيل الدخول. هل أنت متأكد؟</string>
     <string name="confirm">تأكيد</string>
     <string name="cancel">إلغاء</string>
 

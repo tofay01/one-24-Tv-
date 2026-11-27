@@ -163,35 +163,35 @@ enum class LiveOverlayMode {
 
 private val LiveOrangeHighlight = Color(0xFFC4923B)
 private val LiveFocusRim = Color(0xFFFFF0B8)
-private val LiveGlassTop = Color(0xE01A130B)
-private val LiveGlassMid = Color(0xEB2A1F12)
-private val LiveGlassBottom = Color(0xE0140E08)
+private val LiveGlassTop = Color(0xDF19120A)
+private val LiveGlassMid = Color(0xEB291D10)
+private val LiveGlassBottom = Color(0xDF130D07)
 private val LiveGoldBorderBrush = Brush.linearGradient(
     colors = listOf(
-        Color(0xFF99773E),
-        Color(0xFFE6C275),
-        Color(0xFF6B5027),
-        Color(0xFFD6AE60),
-        Color(0xFF8C6B35)
+        Color(0xFF9C783B),
+        Color(0xFFEAC87C),
+        Color(0xFF725529),
+        Color(0xFFDAB162),
+        Color(0xFF8E6D35)
     )
 )
 private val LiveGlassFillBrush = Brush.verticalGradient(
     colors = listOf(LiveGlassTop, LiveGlassMid, LiveGlassBottom)
 )
 private val LivePackageSelectedFill = Brush.horizontalGradient(
-    colors = listOf(Color(0xFF422D11), Color(0xFF875E22), Color(0xFF5D3F16), Color(0xFF35230C))
+    colors = listOf(Color(0xFF3E290E), Color(0xFF83591F), Color(0xFF5D3E16), Color(0xFF2D1C09))
 )
 private val LivePackageFocusedFill = Brush.horizontalGradient(
-    colors = listOf(Color(0xFF543915), Color(0xFFA7752B), Color(0xFF7D551D), Color(0xFF422C10))
+    colors = listOf(Color(0xFF513714), Color(0xFFA67329), Color(0xFF7A531C), Color(0xFF3F290E))
 )
 private val LivePackageSelectedBorder = Brush.horizontalGradient(
-    colors = listOf(Color(0xFFF3D58C), Color(0xFFA37936), Color(0xFFF7DD9B))
+    colors = listOf(Color(0xFFF6DA93), Color(0xFFA57B36), Color(0xFFFCE29F))
 )
 private val LiveChannelFocusedFill = Brush.horizontalGradient(
-    colors = listOf(Color(0xFFB58636), Color(0xFFF7DC8F), Color(0xFFE3BA62), Color(0xFF9C7029))
+    colors = listOf(Color(0xFFB18235), Color(0xFFF7DC8F), Color(0xFFE0B45B), Color(0xFF966B25))
 )
 private val LiveChannelFocusedBorder = Brush.horizontalGradient(
-    colors = listOf(Color(0xFFFFF4CA), Color(0xFFD7AA54), Color(0xFFFFECA9))
+    colors = listOf(Color(0xFFFFF5CC), Color(0xFFD6A850), Color(0xFFFFECA8))
 )
 private val LiveChannelCurrentFill = Brush.horizontalGradient(
     colors = listOf(Color(0xFF473112), Color(0xFF845C20), Color(0xFF3E2A0F))
@@ -199,28 +199,63 @@ private val LiveChannelCurrentFill = Brush.horizontalGradient(
 private val LiveGoldTextMuted = Color(0xFFD5C8AE)
 private val LiveIvoryText = Color(0xFFF4EFE4)
 private val LiveGoldIconTint = Color(0xFFE5C47D)
+private val LiveRowDividerColor = Color(0x22E5C47D)
 
-private fun buildPackagesCurvedPath(width: Float, height: Float, leftRadiusPx: Float, curveInsetPx: Float): Path {
-    val r = leftRadiusPx.coerceAtMost(minOf(width * 0.35f, height * 0.25f))
-    val inset = curveInsetPx.coerceAtMost(width * 0.14f)
-    val topRightJoinX = (width - inset * 1.45f).coerceAtLeast(r + 4f)
+private fun buildPackagesCurvedPath(
+    width: Float,
+    height: Float,
+    leftRadiusPx: Float,
+    curveDepthPx: Float
+): Path {
+    val r = leftRadiusPx.coerceAtMost(minOf(width * 0.32f, height * 0.14f))
+    val curve = curveDepthPx.coerceAtMost(width * 0.18f)
+    val rightEdgeX = (width - curve).coerceAtLeast(r + 6f)
     return Path().apply {
         moveTo(r, 0f)
-        lineTo(topRightJoinX, 0f)
+        lineTo(rightEdgeX, 0f)
         cubicTo(
-            width - inset * 0.30f, 0f,
-            width, height * 0.22f,
-            width, height * 0.5f
+            rightEdgeX + curve * 0.85f, height * 0.16f,
+            width, height * 0.34f,
+            width, height * 0.50f
         )
         cubicTo(
-            width, height * 0.78f,
-            width - inset * 0.30f, height,
-            topRightJoinX, height
+            width, height * 0.66f,
+            rightEdgeX + curve * 0.85f, height * 0.84f,
+            rightEdgeX, height
         )
         lineTo(r, height)
         quadraticTo(0f, height, 0f, height - r)
         lineTo(0f, r)
         quadraticTo(0f, 0f, r, 0f)
+        close()
+    }
+}
+
+private fun buildChannelsInterlockingPath(
+    width: Float,
+    height: Float,
+    rightRadiusPx: Float,
+    curveDepthPx: Float
+): Path {
+    val r = rightRadiusPx.coerceAtMost(minOf(width * 0.30f, height * 0.14f))
+    val curve = curveDepthPx.coerceAtMost(width * 0.16f)
+    return Path().apply {
+        moveTo(0f, 0f)
+        lineTo((width - r).coerceAtLeast(curve + 8f), 0f)
+        quadraticTo(width, 0f, width, r)
+        lineTo(width, (height - r).coerceAtLeast(r))
+        quadraticTo(width, height, (width - r).coerceAtLeast(curve + 8f), height)
+        lineTo(0f, height)
+        cubicTo(
+            curve * 0.85f, height * 0.84f,
+            curve, height * 0.66f,
+            curve, height * 0.50f
+        )
+        cubicTo(
+            curve, height * 0.34f,
+            curve * 0.85f, height * 0.16f,
+            0f, 0f
+        )
         close()
     }
 }
@@ -1173,16 +1208,35 @@ private fun LiveTvPlayerOverlay(
     val density = LocalDensity.current
     val isCompactWidth = config.screenWidthDp < 600
     val isCompactHeight = config.screenHeightDp < 480
-    val packagesWidth = if (isCompactWidth) 168.dp else 234.dp
-    val channelsWidth = if (isCompactWidth) 216.dp else 296.dp
-    val outerVerticalPadding = if (isCompactHeight) 10.dp else 20.dp
-    val outerStartPadding = if (isCompactWidth) 8.dp else 16.dp
-    val panelGap = if (isCompactWidth) 10.dp else 18.dp
-    val packagesShape = remember(density) {
+    val curveDepth = if (isCompactWidth) 16.dp else 26.dp
+    val seamGap = if (isCompactWidth) 6.dp else 10.dp
+    val cornerRadius = if (isCompactWidth) 18.dp else 22.dp
+    val packagesWidth = if (isCompactWidth) 160.dp else 238.dp
+    val channelsWidth = if (showPackages) {
+        if (isCompactWidth) 222.dp else 324.dp
+    } else {
+        if (isCompactWidth) 216.dp else 298.dp
+    }
+    val outerVerticalPadding = if (isCompactHeight) 10.dp else 18.dp
+    val outerStartPadding = if (isCompactWidth) 6.dp else 14.dp
+    var channelsFocusActive by remember { mutableStateOf(false) }
+
+    val packagesShape = remember(density, cornerRadius, curveDepth) {
         GenericShape { size, _ ->
-            val leftRadiusPx = with(density) { 24.dp.toPx() }
-            val curveInsetPx = with(density) { 20.dp.toPx() }
-            addPath(buildPackagesCurvedPath(size.width, size.height, leftRadiusPx, curveInsetPx))
+            val leftRadiusPx = with(density) { cornerRadius.toPx() }
+            val curvePx = with(density) { curveDepth.toPx() }
+            addPath(buildPackagesCurvedPath(size.width, size.height, leftRadiusPx, curvePx))
+        }
+    }
+    val channelsShape = remember(density, showPackages, cornerRadius, curveDepth) {
+        if (showPackages) {
+            GenericShape { size, _ ->
+                val rightRadiusPx = with(density) { cornerRadius.toPx() }
+                val curvePx = with(density) { curveDepth.toPx() }
+                addPath(buildChannelsInterlockingPath(size.width, size.height, rightRadiusPx, curvePx))
+            }
+        } else {
+            RoundedCornerShape(cornerRadius)
         }
     }
 
@@ -1197,7 +1251,10 @@ private fun LiveTvPlayerOverlay(
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
                     .padding(start = outerStartPadding, top = outerVerticalPadding, bottom = outerVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (showPackages) -(curveDepth - seamGap) else 0.dp
+                )
             ) {
                 if (showPackages) {
                     Box(
@@ -1205,19 +1262,19 @@ private fun LiveTvPlayerOverlay(
                             .width(packagesWidth)
                             .fillMaxHeight()
                             .drawWithCache {
-                                val rPx = 24.dp.toPx()
-                                val insetPx = 20.dp.toPx()
+                                val rPx = cornerRadius.toPx()
+                                val curvePx = curveDepth.toPx()
                                 val borderStroke = Stroke(width = 1.25.dp.toPx())
-                                val panelPath = buildPackagesCurvedPath(size.width, size.height, rPx, insetPx)
+                                val panelPath = buildPackagesCurvedPath(size.width, size.height, rPx, curvePx)
                                 val leftFlare = Brush.radialGradient(
-                                    colors = listOf(Color(0x55FFD680), Color.Transparent),
+                                    colors = listOf(Color(0x70FFE196), Color(0x28FFD070), Color.Transparent),
                                     center = Offset(0f, size.height * 0.50f),
-                                    radius = size.height * 0.24f
+                                    radius = size.height * 0.25f
                                 )
                                 val rightFlare = Brush.radialGradient(
-                                    colors = listOf(Color(0x55FFD680), Color.Transparent),
+                                    colors = listOf(Color(0x78FFE39A), Color(0x30FFD275), Color.Transparent),
                                     center = Offset(size.width, size.height * 0.50f),
-                                    radius = size.height * 0.24f
+                                    radius = size.height * 0.27f
                                 )
                                 onDrawBehind {
                                     drawPath(path = panelPath, brush = LiveGlassFillBrush)
@@ -1250,7 +1307,11 @@ private fun LiveTvPlayerOverlay(
                     ) {
                         LazyColumn(
                             state = packagesListState,
-                            contentPadding = PaddingValues(top = 18.dp, bottom = 18.dp),
+                            contentPadding = PaddingValues(
+                                top = 16.dp,
+                                bottom = 16.dp,
+                                end = if (isCompactWidth) 10.dp else 18.dp
+                            ),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             itemsIndexed(
@@ -1266,6 +1327,8 @@ private fun LiveTvPlayerOverlay(
                                     numLabel = numLabel,
                                     name = cat.categoryName,
                                     isSelected = isSelected,
+                                    showDividerBelow = !isSelected && idx < packageRows.lastIndex &&
+                                        packageRows[idx + 1].categoryId != selectedPackageId,
                                     focusRequester = fr,
                                     onFocused = { focusedPackageIndex = idx },
                                     testTag = "player_package_row_${cat.categoryId}",
@@ -1274,35 +1337,43 @@ private fun LiveTvPlayerOverlay(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.width(panelGap))
                 }
 
-                // Floating Channels Card
+                // Floating Channels Card (concave-left blade interlocking with Packages when open)
                 Column(
                     modifier = Modifier
                         .width(channelsWidth)
                         .fillMaxHeight()
                         .drawWithCache {
-                            val rPx = 22.dp.toPx()
-                            val corner = CornerRadius(rPx, rPx)
+                            val rPx = cornerRadius.toPx()
+                            val curvePx = curveDepth.toPx()
                             val borderStroke = Stroke(width = 1.25.dp.toPx())
+                            val channelPath = if (showPackages) {
+                                buildChannelsInterlockingPath(size.width, size.height, rPx, curvePx)
+                            } else {
+                                null
+                            }
+                            val corner = CornerRadius(rPx, rPx)
                             val leftFlare = Brush.radialGradient(
-                                colors = listOf(Color(0x48FFD680), Color.Transparent),
-                                center = Offset(0f, size.height * 0.50f),
-                                radius = size.height * 0.22f
+                                colors = listOf(Color(0x55FFD882), Color.Transparent),
+                                center = Offset(if (showPackages) curvePx else 0f, size.height * 0.50f),
+                                radius = size.height * 0.24f
                             )
                             onDrawBehind {
-                                drawRoundRect(brush = LiveGlassFillBrush, cornerRadius = corner)
-                                drawRoundRect(brush = leftFlare, cornerRadius = corner)
-                                drawRoundRect(brush = LiveGoldBorderBrush, cornerRadius = corner, style = borderStroke)
+                                if (channelPath != null) {
+                                    drawPath(path = channelPath, brush = LiveGlassFillBrush)
+                                    drawPath(path = channelPath, brush = leftFlare)
+                                    drawPath(path = channelPath, brush = LiveGoldBorderBrush, style = borderStroke)
+                                } else {
+                                    drawRoundRect(brush = LiveGlassFillBrush, cornerRadius = corner)
+                                    drawRoundRect(brush = leftFlare, cornerRadius = corner)
+                                    drawRoundRect(brush = LiveGoldBorderBrush, cornerRadius = corner, style = borderStroke)
+                                }
                             }
                         }
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(channelsShape)
                         .focusGroup()
-                        .pointerInput(Unit) {
-                            detectTapGestures { /* absorb taps inside channels panel */ }
-                        }
+                        .onFocusChanged { channelsFocusActive = it.hasFocus }
                         .pointerInput(showPackages) {
                             detectHorizontalDragGestures { _, dragAmount ->
                                 if (dragAmount > 22f && !showPackages) {
@@ -1336,11 +1407,17 @@ private fun LiveTvPlayerOverlay(
                         }
                         .testTag("player_channels_overlay")
                 ) {
+                    val innerStartOffset = if (showPackages) curveDepth + 2.dp else 0.dp
                     if (showSearchBar) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)
+                                .padding(
+                                    start = innerStartOffset + 12.dp,
+                                    end = 14.dp,
+                                    top = 12.dp,
+                                    bottom = 4.dp
+                                )
                                 .clip(RoundedCornerShape(50))
                                 .background(Color(0xAA2F2314))
                                 .border(1.dp, LiveOrangeHighlight.copy(alpha = 0.7f), RoundedCornerShape(50))
@@ -1380,7 +1457,12 @@ private fun LiveTvPlayerOverlay(
                     LazyColumn(
                         state = channelsListState,
                         contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = innerStartOffset)
+                            .pointerInput(Unit) {
+                                detectTapGestures { /* absorb taps inside channels list */ }
+                            }
                     ) {
                         itemsIndexed(
                             items = channels,
@@ -1395,6 +1477,10 @@ private fun LiveTvPlayerOverlay(
                                 numLabel = numLabel,
                                 channel = channel,
                                 isCurrent = isCurrent,
+                                channelsFocusActive = channelsFocusActive,
+                                showDividerBelow = idx < channels.lastIndex &&
+                                    !isCurrent &&
+                                    channels[idx + 1].id != activeMedia.streamId,
                                 focusRequester = fr,
                                 onFocused = { focusedChannelIndex = idx },
                                 testTag = "player_channel_row_${channel.id}",
@@ -1475,13 +1561,14 @@ private fun LiveTvPlayerOverlay(
             }
 
             // Right edge luxury vertical floating capsule with the 3 exact golden action icons
+            val dockShape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp)
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .padding(end = 2.dp)
+                    .clip(dockShape)
                     .background(LiveGlassFillBrush)
-                    .border(1.1.dp, LiveGoldBorderBrush, RoundedCornerShape(18.dp))
+                    .border(1.1.dp, LiveGoldBorderBrush, dockShape)
                     .padding(horizontal = 4.dp, vertical = 10.dp)
                     .focusGroup()
                     .pointerInput(Unit) {
@@ -1678,6 +1765,7 @@ private fun LivePackageRow(
     numLabel: String,
     name: String,
     isSelected: Boolean,
+    showDividerBelow: Boolean = false,
     focusRequester: FocusRequester?,
     onFocused: () -> Unit,
     testTag: String,
@@ -1686,56 +1774,67 @@ private fun LivePackageRow(
     var rowFocused by remember { mutableStateOf(false) }
     val showPill = rowFocused || isSelected
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged {
-                rowFocused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .clip(RoundedCornerShape(50))
-            .then(
-                when {
-                    rowFocused -> Modifier
-                        .background(LivePackageFocusedFill)
-                        .border(1.25.dp, LivePackageSelectedBorder, RoundedCornerShape(50))
-                    isSelected -> Modifier
-                        .background(LivePackageSelectedFill)
-                        .border(1.dp, LivePackageSelectedBorder, RoundedCornerShape(50))
-                    else -> Modifier
-                }
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
-            .testTag(testTag)
-    ) {
-        Row(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(43.dp)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 2.5.dp)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged {
+                    rowFocused = it.isFocused
+                    if (it.isFocused) onFocused()
+                }
+                .clip(RoundedCornerShape(50))
+                .then(
+                    when {
+                        rowFocused -> Modifier
+                            .background(LivePackageFocusedFill)
+                            .border(1.25.dp, LivePackageSelectedBorder, RoundedCornerShape(50))
+                        isSelected -> Modifier
+                            .background(LivePackageSelectedFill)
+                            .border(1.dp, LivePackageSelectedBorder, RoundedCornerShape(50))
+                        else -> Modifier
+                    }
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                )
+                .testTag(testTag)
         ) {
-            Text(
-                text = numLabel,
-                fontFamily = OutfitFontFamily,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Normal,
-                color = if (showPill) Color(0xFFEDD6A0) else LiveGoldTextMuted,
-                modifier = Modifier.width(30.dp)
-            )
-            Text(
-                text = name,
-                fontSize = 14.5.sp,
-                fontWeight = if (showPill) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (showPill) Color.White else LiveIvoryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(43.dp)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = numLabel,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = if (showPill) Color(0xFFEDD6A0) else LiveGoldTextMuted,
+                    modifier = Modifier.width(30.dp)
+                )
+                Text(
+                    text = name,
+                    fontSize = 14.5.sp,
+                    fontWeight = if (showPill) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (showPill) Color.White else LiveIvoryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (showDividerBelow && !showPill) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .height(0.6.dp)
+                    .background(LiveRowDividerColor)
             )
         }
     }
@@ -1746,6 +1845,8 @@ private fun LiveChannelOverlayRow(
     numLabel: String,
     channel: ChannelItem,
     isCurrent: Boolean,
+    channelsFocusActive: Boolean = true,
+    showDividerBelow: Boolean = false,
     focusRequester: FocusRequester?,
     onFocused: () -> Unit,
     testTag: String,
@@ -1753,6 +1854,7 @@ private fun LiveChannelOverlayRow(
 ) {
     val context = LocalContext.current
     var rowFocused by remember { mutableStateOf(false) }
+    val brightGoldHighlight = rowFocused || (isCurrent && !channelsFocusActive)
     val imageModel = remember(channel.icon, context) {
         if (channel.icon.isBlank()) null
         else ImageRequest.Builder(context)
@@ -1764,100 +1866,111 @@ private fun LiveChannelOverlayRow(
     }
     val rowShape = RoundedCornerShape(10.dp)
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged {
-                rowFocused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .clip(rowShape)
-            .then(
-                when {
-                    rowFocused -> Modifier
-                        .background(LiveChannelFocusedFill)
-                        .border(1.25.dp, LiveChannelFocusedBorder, rowShape)
-                    isCurrent -> Modifier
-                        .background(LiveChannelCurrentFill)
-                        .border(1.dp, Color(0xFFD9B467), rowShape)
-                    else -> Modifier
-                }
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
-            .testTag(testTag)
-    ) {
-        Row(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 10.dp, vertical = 2.dp)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged {
+                    rowFocused = it.isFocused
+                    if (it.isFocused) onFocused()
+                }
+                .clip(rowShape)
+                .then(
+                    when {
+                        brightGoldHighlight -> Modifier
+                            .background(LiveChannelFocusedFill)
+                            .border(1.25.dp, LiveChannelFocusedBorder, rowShape)
+                        isCurrent -> Modifier
+                            .background(LiveChannelCurrentFill)
+                            .border(1.dp, Color(0xFFD9B467), rowShape)
+                        else -> Modifier
+                    }
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                )
+                .testTag(testTag)
         ) {
-            Text(
-                text = numLabel,
-                fontFamily = OutfitFontFamily,
-                fontSize = 15.sp,
-                fontWeight = if (rowFocused) FontWeight.SemiBold else FontWeight.Normal,
-                color = when {
-                    rowFocused -> Color(0xFF1A1308)
-                    isCurrent -> Color(0xFFEDD6A0)
-                    else -> LiveGoldTextMuted
-                },
-                modifier = Modifier.width(38.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = numLabel,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = if (brightGoldHighlight) FontWeight.SemiBold else FontWeight.Normal,
+                    color = when {
+                        brightGoldHighlight -> Color(0xFF1A1308)
+                        isCurrent -> Color(0xFFEDD6A0)
+                        else -> LiveGoldTextMuted
+                    },
+                    modifier = Modifier.width(38.dp)
+                )
 
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(
+                            width = 1.2.dp,
+                            color = if (brightGoldHighlight) Color(0xFF8F6623) else Color(0xFFD6B265),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (imageModel != null) {
+                        AsyncImage(
+                            model = imageModel,
+                            contentDescription = channel.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(3.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.LiveTv,
+                            contentDescription = channel.name,
+                            tint = Color(0xFF3A2A14),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Text(
+                    text = channel.name,
+                    fontSize = 15.sp,
+                    fontWeight = if (brightGoldHighlight || isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = when {
+                        brightGoldHighlight -> Color(0xFF1A1308)
+                        isCurrent -> Color.White
+                        else -> LiveIvoryText
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        if (showDividerBelow && !brightGoldHighlight) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(
-                        width = 1.2.dp,
-                        color = if (rowFocused) Color(0xFF8F6623) else Color(0xFFD6B265),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (imageModel != null) {
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = channel.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(3.dp)
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.LiveTv,
-                        contentDescription = channel.name,
-                        tint = Color(0xFF3A2A14),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Text(
-                text = channel.name,
-                fontSize = 15.sp,
-                fontWeight = if (rowFocused || isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                color = when {
-                    rowFocused -> Color(0xFF1A1308)
-                    isCurrent -> Color.White
-                    else -> LiveIvoryText
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .height(0.6.dp)
+                    .background(LiveRowDividerColor)
             )
         }
     }

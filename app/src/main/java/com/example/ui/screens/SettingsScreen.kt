@@ -32,7 +32,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Cached
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pin
@@ -81,7 +80,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UserSettings
-import com.example.data.remote.NetworkModule
 import com.example.domain.model.CategoryItem
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
@@ -118,7 +116,6 @@ fun SettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showCategoryLocksDialog by remember { mutableStateOf(false) }
     var showBouquetsPinDialog by remember { mutableStateOf(false) }
-    var showHostDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(refreshMessage) {
@@ -126,17 +123,6 @@ fun SettingsScreen(
             snackbarHostState.showSnackbar(refreshMessage)
             onConsumeRefreshMessage()
         }
-    }
-
-    if (showHostDialog) {
-        SettingsHostUrlDialog(
-            currentHost = settings.credentials.hostUrl.ifBlank { NetworkModule.DEFAULT_HOST_URL },
-            onSave = { newHost ->
-                showHostDialog = false
-                onUpdateHostUrl(newHost)
-            },
-            onDismiss = { showHostDialog = false }
-        )
     }
 
     if (showPinDialog) {
@@ -509,23 +495,6 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { showHostDialog = true },
-                        enabled = !isRefreshing,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("settings_change_host_button")
-                    ) {
-                        Icon(Icons.Filled.Dns, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${stringResource(R.string.setting_change_host)}: ${settings.credentials.hostUrl}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    OutlinedButton(
                         onClick = onClearCacheRefresh,
                         enabled = !isRefreshing,
                         modifier = Modifier
@@ -736,54 +705,6 @@ private fun ChangePinDialog(
                         error = true
                     }
                 }
-            ) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-@Composable
-private fun SettingsHostUrlDialog(
-    currentHost: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var draftHost by remember { mutableStateOf(currentHost) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.server_host_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.server_host_dialog_desc),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedTextField(
-                    value = draftHost,
-                    onValueChange = { draftHost = it },
-                    label = { Text(stringResource(R.string.host_url_label)) },
-                    placeholder = { Text(NetworkModule.DEFAULT_HOST_URL) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_host_dialog_input")
-                )
-                TextButton(onClick = { draftHost = NetworkModule.DEFAULT_HOST_URL }) {
-                    Text("${stringResource(R.string.reset_default_host)}: ${NetworkModule.DEFAULT_HOST_URL}")
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(draftHost) },
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
-                modifier = Modifier.testTag("settings_host_dialog_save")
             ) {
                 Text(stringResource(R.string.save))
             }

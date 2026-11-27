@@ -133,11 +133,6 @@ fun AccountScreen(
                         label = stringResource(R.string.account_trial),
                         value = stringResource(if (details.isTrial) R.string.yes_label else R.string.no_label)
                     )
-                    AccountDivider()
-                    AccountInfoRow(
-                        label = stringResource(R.string.account_host),
-                        value = settings.credentials.hostUrl
-                    )
                     if (details.timezone.isNotBlank()) {
                         AccountDivider()
                         AccountInfoRow(
