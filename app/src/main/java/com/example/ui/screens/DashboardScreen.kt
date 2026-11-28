@@ -80,6 +80,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -93,13 +95,13 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
+import com.example.ui.components.rememberDashboardFocusAudioFeedback
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.OutfitFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val EspressoCenterGlow = Color(0xFF47270A)
 private val EspressoDark = Color(0xFF190C03)
 private val LuxuryBgDeep = Color(0xFF0A0501)
 private val GoldHighlight = Color(0xFFFFE7A6)
@@ -131,10 +133,32 @@ fun DashboardScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var selectedTileIndex by remember { mutableIntStateOf(0) }
     val tileFocusRequesters = remember { List(3) { FocusRequester() } }
+    val focusAudioFeedback = rememberDashboardFocusAudioFeedback()
+    val liveTitle = stringResource(R.string.tile_live_tv)
+    val moviesTitle = stringResource(R.string.tile_movies)
+    val seriesTitle = stringResource(R.string.tile_series)
+    val tileTitles = remember(liveTitle, moviesTitle, seriesTitle) {
+        listOf(liveTitle, moviesTitle, seriesTitle)
+    }
+    var lastAnnouncedTile by remember { mutableIntStateOf(-1) }
+    var lastAnnouncedAtMs by remember { mutableStateOf(0L) }
+    var initialFocusGranted by remember { mutableStateOf(false) }
+
+    fun announceTileFocus(index: Int, playAudio: Boolean = true) {
+        selectedTileIndex = index
+        if (!playAudio) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (index == lastAnnouncedTile && (now - lastAnnouncedAtMs) < 220L) return
+        lastAnnouncedTile = index
+        lastAnnouncedAtMs = now
+        focusAudioFeedback.announceTileFocus(index, tileTitles[index])
+    }
 
     LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
         runCatching { tileFocusRequesters[selectedTileIndex].requestFocus() }
+        androidx.compose.runtime.withFrameNanos { }
+        initialFocusGranted = true
     }
 
     LaunchedEffect(refreshMessage) {
@@ -194,21 +218,21 @@ fun DashboardScreen(
                 .background(LuxuryBgDeep)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.bg_algerian_zellij),
+                painter = painterResource(id = R.drawable.bg_algerian_zellij_soft),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Subtle edge scrim so top ONE 24 TV header and bottom controls remain razor-legible
+            // Soft edge scrim so top header and bottom controls remain legible without harsh glare
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color(0xFF100601).copy(alpha = 0.62f),
-                            0.18f to Color.Transparent,
-                            0.82f to Color.Transparent,
-                            1.0f to Color(0xFF0D0501).copy(alpha = 0.72f)
+                            0.0f to Color(0xFF0E0602).copy(alpha = 0.40f),
+                            0.20f to Color.Transparent,
+                            0.80f to Color.Transparent,
+                            1.0f to Color(0xFF0B0501).copy(alpha = 0.45f)
                         )
                     )
             )
@@ -228,10 +252,10 @@ fun DashboardScreen(
                 if (isWide) {
                     val maxRowWidthForTiles = (maxWidth - arrowSize * 2 - tileSpacing * 4 - 36.dp).coerceAtLeast(290.dp)
                     val maxWidthPerTile = maxRowWidthForTiles / 3f
-                    val desiredHeight = (containerHeight * 0.66f).coerceIn(190.dp, 380.dp)
+                    val desiredHeight = (containerHeight * 0.56f).coerceIn(180.dp, 340.dp)
                     val candidateWidth = desiredHeight * starAspect
                     tileWidth = minOf(candidateWidth, maxWidthPerTile).coerceAtLeast(98.dp)
-                    tileHeight = (tileWidth / starAspect).coerceAtMost(containerHeight * 0.68f)
+                    tileHeight = (tileWidth / starAspect).coerceAtMost(containerHeight * 0.60f)
                 } else {
                     tileWidth = ((maxWidth - 86.dp) / 3f).coerceIn(84.dp, 134.dp)
                     tileHeight = tileWidth / starAspect
@@ -407,7 +431,7 @@ fun DashboardScreen(
                                 testTag = "dashboard_prev_tile_button",
                                 onClick = {
                                     val prev = (selectedTileIndex + 2) % 3
-                                    selectedTileIndex = prev
+                                    announceTileFocus(prev, playAudio = true)
                                     runCatching { tileFocusRequesters[prev].requestFocus() }
                                 }
                             )
@@ -419,12 +443,12 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 LuxuryPortraitTile(
-                                    title = stringResource(R.string.tile_live_tv),
+                                    title = liveTitle,
                                     drawableRes = R.drawable.img_dz_star_live,
                                     isCompact = !isWide,
                                     isSelected = selectedTileIndex == 0,
                                     focusRequester = tileFocusRequesters[0],
-                                    onFocused = { selectedTileIndex = 0 },
+                                    onFocused = { announceTileFocus(0, playAudio = initialFocusGranted) },
                                     testTag = "card_live_tv",
                                     onClick = {
                                         selectedTileIndex = 0
@@ -434,12 +458,12 @@ fun DashboardScreen(
                                     tileHeight = tileHeight
                                 )
                                 LuxuryPortraitTile(
-                                    title = stringResource(R.string.tile_movies),
+                                    title = moviesTitle,
                                     drawableRes = R.drawable.img_dz_star_movies,
                                     isCompact = !isWide,
                                     isSelected = selectedTileIndex == 1,
                                     focusRequester = tileFocusRequesters[1],
-                                    onFocused = { selectedTileIndex = 1 },
+                                    onFocused = { announceTileFocus(1, playAudio = initialFocusGranted) },
                                     testTag = "card_movies",
                                     onClick = {
                                         selectedTileIndex = 1
@@ -449,12 +473,12 @@ fun DashboardScreen(
                                     tileHeight = tileHeight
                                 )
                                 LuxuryPortraitTile(
-                                    title = stringResource(R.string.tile_series),
+                                    title = seriesTitle,
                                     drawableRes = R.drawable.img_dz_star_series,
                                     isCompact = !isWide,
                                     isSelected = selectedTileIndex == 2,
                                     focusRequester = tileFocusRequesters[2],
-                                    onFocused = { selectedTileIndex = 2 },
+                                    onFocused = { announceTileFocus(2, playAudio = initialFocusGranted) },
                                     testTag = "card_series",
                                     onClick = {
                                         selectedTileIndex = 2
@@ -474,170 +498,189 @@ fun DashboardScreen(
                                 testTag = "dashboard_next_tile_button",
                                 onClick = {
                                     val next = (selectedTileIndex + 1) % 3
-                                    selectedTileIndex = next
+                                    announceTileFocus(next, playAudio = true)
                                     runCatching { tileFocusRequesters[next].requestFocus() }
                                 }
                             )
                         }
                     }
 
-                    // 3. Luxury Bottom Bar (subtle Favorites & Logout left, Gold-lined Expire center, bright Gold Settings cog right)
+                    // 3. Luxury Bottom Controls + Ornate Copyright Banner
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = if (isWide) 22.dp else 12.dp, vertical = 4.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                                modifier = Modifier.align(Alignment.CenterStart)
-                            ) {
-                                val favInteraction = remember { MutableInteractionSource() }
-                                val favFocused by favInteraction.collectIsFocusedAsState()
-                                IconButton(
-                                    onClick = onOpenFavorites,
-                                    interactionSource = favInteraction,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .then(
-                                            if (favFocused) {
-                                                Modifier
-                                                    .clip(CircleShape)
-                                                    .background(GoldBronze.copy(alpha = 0.45f))
-                                                    .border(2.dp, GoldHighlight, CircleShape)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .testTag("card_favorites")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Favorite,
-                                        contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
-                                        tint = if (favFocused) Color.White else GoldPrimary.copy(alpha = 0.78f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-
-                                val logoutInteraction = remember { MutableInteractionSource() }
-                                val logoutFocused by logoutInteraction.collectIsFocusedAsState()
-                                IconButton(
-                                    onClick = { showLogoutDialog = true },
-                                    interactionSource = logoutInteraction,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .then(
-                                            if (logoutFocused) {
-                                                Modifier
-                                                    .clip(CircleShape)
-                                                    .background(CrimsonPrimary.copy(alpha = 0.5f))
-                                                    .border(2.dp, GoldHighlight, CircleShape)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .testTag("dashboard_logout_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                                        contentDescription = stringResource(R.string.dashboard_logout),
-                                        tint = if (logoutFocused) Color.White else Color.White.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            val accountInteraction = remember { MutableInteractionSource() }
-                            val accountFocused by accountInteraction.collectIsFocusedAsState()
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .widthIn(max = if (isWide) 460.dp else 250.dp)
-                                    .padding(horizontal = if (isWide) 64.dp else 44.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .then(
-                                        if (accountFocused) {
-                                            Modifier
-                                                .background(GoldBronze.copy(alpha = 0.4f))
-                                                .border(1.5.dp, GoldHighlight, RoundedCornerShape(50))
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .clickable(
-                                        interactionSource = accountInteraction,
-                                        indication = LocalIndication.current,
-                                        onClick = onOpenAccount
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                                    .testTag("card_account")
-                            ) {
-                                GoldLineWithDot(
-                                    leftDot = false,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .widthIn(min = 18.dp, max = if (isWide) 120.dp else 44.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
-                                    fontSize = if (isWide) 14.sp else 12.sp,
-                                    color = Color.White.copy(alpha = 0.96f),
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                GoldLineWithDot(
-                                    leftDot = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .widthIn(min = 18.dp, max = if (isWide) 120.dp else 44.dp)
-                                )
-                            }
-
-                            val settingsInteraction = remember { MutableInteractionSource() }
-                            val settingsFocused by settingsInteraction.collectIsFocusedAsState()
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .minimumInteractiveComponentSize()
-                                    .size(if (isWide) 48.dp else 44.dp)
-                                    .shadow(
-                                        elevation = if (settingsFocused) 18.dp else 12.dp,
-                                        shape = CircleShape,
-                                        ambientColor = GoldPrimary,
-                                        spotColor = GoldPrimary
-                                    )
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.radialGradient(
-                                            colors = listOf(Color(0xFF9E5A16), Color(0xFF4F2909), Color(0xFF1F0E03))
-                                        )
-                                    )
-                                    .border(
-                                        width = if (settingsFocused) 2.5.dp else 1.8.dp,
-                                        color = if (settingsFocused) Color.White else GoldHighlight,
-                                        shape = CircleShape
-                                    )
-                                    .clickable(
-                                        interactionSource = settingsInteraction,
-                                        indication = LocalIndication.current,
-                                        onClick = onOpenSettings
-                                    )
-                                    .testTag("dashboard_settings_button"),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(horizontal = if (isWide) 22.dp else 12.dp, vertical = 2.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Settings,
-                                    contentDescription = stringResource(R.string.section_settings),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(if (isWide) 27.dp else 24.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                                    modifier = Modifier.align(Alignment.CenterStart)
+                                ) {
+                                    val favInteraction = remember { MutableInteractionSource() }
+                                    val favFocused by favInteraction.collectIsFocusedAsState()
+                                    IconButton(
+                                        onClick = onOpenFavorites,
+                                        interactionSource = favInteraction,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .then(
+                                                if (favFocused) {
+                                                    Modifier
+                                                        .clip(CircleShape)
+                                                        .background(GoldBronze.copy(alpha = 0.45f))
+                                                        .border(2.dp, GoldHighlight, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .testTag("card_favorites")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Favorite,
+                                            contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
+                                            tint = if (favFocused) Color.White else GoldPrimary.copy(alpha = 0.78f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+
+                                    val logoutInteraction = remember { MutableInteractionSource() }
+                                    val logoutFocused by logoutInteraction.collectIsFocusedAsState()
+                                    IconButton(
+                                        onClick = { showLogoutDialog = true },
+                                        interactionSource = logoutInteraction,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .then(
+                                                if (logoutFocused) {
+                                                    Modifier
+                                                        .clip(CircleShape)
+                                                        .background(CrimsonPrimary.copy(alpha = 0.5f))
+                                                        .border(2.dp, GoldHighlight, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .testTag("dashboard_logout_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                                            contentDescription = stringResource(R.string.dashboard_logout),
+                                            tint = if (logoutFocused) Color.White else Color.White.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+
+                                val accountInteraction = remember { MutableInteractionSource() }
+                                val accountFocused by accountInteraction.collectIsFocusedAsState()
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .widthIn(max = if (isWide) 460.dp else 250.dp)
+                                        .padding(horizontal = if (isWide) 64.dp else 44.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .then(
+                                            if (accountFocused) {
+                                                Modifier
+                                                    .background(GoldBronze.copy(alpha = 0.4f))
+                                                    .border(1.5.dp, GoldHighlight, RoundedCornerShape(50))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable(
+                                            interactionSource = accountInteraction,
+                                            indication = LocalIndication.current,
+                                            onClick = onOpenAccount
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                                        .testTag("card_account")
+                                ) {
+                                    GoldLineWithDot(
+                                        leftDot = false,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .widthIn(min = 18.dp, max = if (isWide) 120.dp else 44.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
+                                        fontSize = if (isWide) 14.sp else 12.sp,
+                                        color = Color.White.copy(alpha = 0.96f),
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    GoldLineWithDot(
+                                        leftDot = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .widthIn(min = 18.dp, max = if (isWide) 120.dp else 44.dp)
+                                    )
+                                }
+
+                                val settingsInteraction = remember { MutableInteractionSource() }
+                                val settingsFocused by settingsInteraction.collectIsFocusedAsState()
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .minimumInteractiveComponentSize()
+                                        .size(if (isWide) 48.dp else 44.dp)
+                                        .shadow(
+                                            elevation = if (settingsFocused) 18.dp else 12.dp,
+                                            shape = CircleShape,
+                                            ambientColor = GoldPrimary,
+                                            spotColor = GoldPrimary
+                                        )
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(Color(0xFF9E5A16), Color(0xFF4F2909), Color(0xFF1F0E03))
+                                            )
+                                        )
+                                        .border(
+                                            width = if (settingsFocused) 2.5.dp else 1.8.dp,
+                                            color = if (settingsFocused) Color.White else GoldHighlight,
+                                            shape = CircleShape
+                                        )
+                                        .clickable(
+                                            interactionSource = settingsInteraction,
+                                            indication = LocalIndication.current,
+                                            onClick = onOpenSettings
+                                        )
+                                        .testTag("dashboard_settings_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = stringResource(R.string.section_settings),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(if (isWide) 27.dp else 24.dp)
+                                    )
+                                }
                             }
+
+                            Spacer(modifier = Modifier.height(if (isWide) 4.dp else 2.dp))
+
+                            Image(
+                                painter = painterResource(id = R.drawable.bg_copyright_cartouche),
+                                contentDescription = "Copyright © 2027. ONE 24 TV . All rights reserved.",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = if (isWide) 700.dp else 360.dp)
+                                    .height(if (isWide) 42.dp else 30.dp)
+                                    .padding(horizontal = if (isWide) 12.dp else 6.dp)
+                                    .testTag("dashboard_copyright_banner")
+                            )
                         }
                     }
                 }
@@ -808,6 +851,7 @@ private fun LuxuryPortraitTile(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    var wasFocused by remember { mutableStateOf(false) }
     val activeGlow = isFocused || isSelected
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.07f else if (isSelected) 1.025f else 1f,
@@ -823,6 +867,7 @@ private fun LuxuryPortraitTile(
             .width(tileWidth)
             .height(tileHeight)
             .scale(scale)
+            .semantics { contentDescription = title }
             .drawBehind {
                 if (activeGlow) {
                     val glowRadius = size.maxDimension * 0.62f
@@ -842,7 +887,13 @@ private fun LuxuryPortraitTile(
                 }
             }
             .focusRequester(focusRequester)
-            .onFocusChanged { if (it.isFocused) onFocused() }
+            .onFocusChanged { focusState ->
+                val nowFocused = focusState.isFocused
+                if (nowFocused && !wasFocused) {
+                    onFocused()
+                }
+                wasFocused = nowFocused
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

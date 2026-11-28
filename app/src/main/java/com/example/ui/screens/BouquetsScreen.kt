@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +53,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -67,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.MediaContentType
+import com.example.ui.components.LuxuryGeometricShardBackground
 import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.viewmodel.LIVE_PKG_ALL
@@ -75,9 +74,6 @@ import java.util.Locale
 
 private val BouquetsObsidian = Color(0xFF090502)
 private val BouquetsGoldShard = Color(0xFFB57826)
-private val BouquetsBronzeDeep = Color(0xFF472708)
-private val BouquetsEspressoShard = Color(0xFF2B1707)
-private val BouquetsEspressoShadow = Color(0xFF160B03)
 private val BouquetsGoldLine = Color(0xFFFFE59E)
 private val BouquetsGoldPrimary = Color(0xFFF5B951)
 private val BouquetsRowHighlightLeft = Color(0xFFD69432)
@@ -152,7 +148,7 @@ fun BouquetsScreen(
                 .background(BouquetsObsidian)
                 .testTag("bouquets_screen")
         ) {
-            BouquetsGeometricShardBackground(modifier = Modifier.fillMaxSize())
+            LuxuryGeometricShardBackground(modifier = Modifier.fillMaxSize())
 
             Column(
                 modifier = Modifier
@@ -391,100 +387,6 @@ private fun BouquetPillSwitch(
                 .clip(CircleShape)
                 .background(thumbColor)
                 .border(0.75.dp, Color.White.copy(alpha = if (checked) 0.4f else 0.18f), CircleShape)
-        )
-    }
-}
-
-@Composable
-private fun BouquetsGeometricShardBackground(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-
-        // Deep espresso-obsidian base matching Dashboard & Login screens
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF231205),
-                    BouquetsObsidian,
-                    Color(0xFF1A0D04)
-                )
-            )
-        )
-
-        // Large diagonal warm espresso shard bottom-right
-        val espressoShardRight = Path().apply {
-            moveTo(w * 0.44f, h)
-            lineTo(w, h * 0.38f)
-            lineTo(w, h * 0.86f)
-            lineTo(w * 0.72f, h)
-            close()
-        }
-        drawPath(
-            path = espressoShardRight,
-            brush = Brush.linearGradient(
-                colors = listOf(BouquetsEspressoShard.copy(alpha = 0.72f), BouquetsEspressoShadow.copy(alpha = 0.45f))
-            )
-        )
-
-        // Secondary diagonal dark bronze shard center-bottom
-        val bronzeShardMid = Path().apply {
-            moveTo(w * 0.08f, h * 0.72f)
-            lineTo(w * 0.52f, h * 0.24f)
-            lineTo(w * 0.34f, h * 0.88f)
-            close()
-        }
-        drawPath(
-            path = bronzeShardMid,
-            brush = Brush.linearGradient(
-                colors = listOf(BouquetsBronzeDeep.copy(alpha = 0.42f), Color.Transparent)
-            )
-        )
-
-        // Sweeping amber-gold geometric shard cutting diagonally across right-center
-        val goldShardMain = Path().apply {
-            moveTo(w * 0.20f, h)
-            lineTo(w * 0.72f, h * 0.34f)
-            lineTo(w * 0.58f, h * 0.86f)
-            lineTo(w * 0.36f, h)
-            close()
-        }
-        drawPath(
-            path = goldShardMain,
-            brush = Brush.linearGradient(
-                colors = listOf(BouquetsGoldShard.copy(alpha = 0.36f), BouquetsBronzeDeep.copy(alpha = 0.18f))
-            )
-        )
-
-        // Left warm gold glow triangle behind top rows
-        val goldShardLeft = Path().apply {
-            moveTo(0f, h * 0.22f)
-            lineTo(w * 0.76f, h * 0.04f)
-            lineTo(w * 0.28f, h * 0.56f)
-            lineTo(0f, h * 0.64f)
-            close()
-        }
-        drawPath(
-            path = goldShardLeft,
-            brush = Brush.linearGradient(
-                colors = listOf(BouquetsGoldShard.copy(alpha = 0.26f), Color.Transparent)
-            )
-        )
-
-        // Subtle crisp champagne-gold facet rim
-        val goldEdge = Path().apply {
-            moveTo(w * 0.02f, h * 0.92f)
-            lineTo(w * 0.84f, h * 0.14f)
-            lineTo(w * 0.79f, h * 0.21f)
-            lineTo(w * 0.08f, h * 0.96f)
-            close()
-        }
-        drawPath(
-            path = goldEdge,
-            brush = Brush.horizontalGradient(
-                colors = listOf(BouquetsGoldLine.copy(alpha = 0.26f), Color.Transparent)
-            )
         )
     }
 }

@@ -87,6 +87,7 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("dashboard_refresh_button").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard_settings_button").assertIsDisplayed()
         composeRule.onNodeWithTag("card_account").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard_copyright_banner").assertIsDisplayed()
     }
 
     @Test
@@ -1063,5 +1064,53 @@ class UiScreensRobolectricTest {
         } finally {
             db.close()
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun dashboardScreen_carouselAndDpadFocus_movesAcrossCardsWithoutCrash() {
+        val settings = UserSettings(
+            credentials = ServerCredentials(username = "demoUser", password = "secret"),
+            accountDetails = AccountDetails(expDateEpoch = 1767225600L)
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
+                    DashboardScreen(
+                        settings = settings,
+                        liveCount = 10,
+                        vodCount = 20,
+                        seriesCount = 30,
+                        favoritesCount = 1,
+                        historyCount = 1,
+                        isRefreshing = false,
+                        refreshMessage = null,
+                        onConsumeRefreshMessage = {},
+                        onOpenCatalog = {},
+                        onOpenFavorites = {},
+                        onOpenAccount = {},
+                        onOpenSettings = {},
+                        onRefreshClick = {},
+                        onResumeLastChannel = {},
+                        onLogoutConfirm = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_next_tile_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_next_tile_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_prev_tile_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("card_live_tv").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_copyright_banner").assertIsDisplayed()
     }
 }

@@ -81,13 +81,16 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.CategoryItem
+import com.example.ui.components.LuxuryGeometricShardBackground
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.TextSecondary
+
+private val SettingsObsidianBase = Color(0xFF090502)
+private val SettingsTopBarBg = Color(0xFF170C04).copy(alpha = 0.86f)
+private val SettingsCardSurface = Color(0xFF1A0E05).copy(alpha = 0.86f)
+private val SettingsGoldBorder = Color(0xFFF5B951).copy(alpha = 0.35f)
 
 private const val BOUQUETS_SECRET_CODE = "445566"
 
@@ -216,52 +219,59 @@ fun SettingsScreen(
         )
     }
 
-    Scaffold(
-        containerColor = ObsidianBackground,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianSurface),
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("settings_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SettingsObsidianBase)
+    ) {
+        LuxuryGeometricShardBackground(modifier = Modifier.fillMaxSize())
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SettingsTopBarBg),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("settings_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.section_settings),
+                            style = MaterialTheme.typography.titleLarge
                         )
                     }
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.section_settings),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            val bouquetsInteraction = remember { MutableInteractionSource() }
-            val bouquetsFocused by bouquetsInteraction.collectIsFocusedAsState()
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = if (bouquetsFocused) Color(0xFF421218) else ObsidianCard,
+                )
+            }
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                val bouquetsInteraction = remember { MutableInteractionSource() }
+                val bouquetsFocused by bouquetsInteraction.collectIsFocusedAsState()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (bouquetsFocused) Color(0xFF421218) else SettingsCardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .border(
                         width = if (bouquetsFocused) 2.5.dp else 1.dp,
@@ -323,11 +333,11 @@ fun SettingsScreen(
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = ObsidianCard,
+                color = SettingsCardSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
+                    .border(1.dp, SettingsGoldBorder, RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -484,11 +494,11 @@ fun SettingsScreen(
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = ObsidianCard,
+                color = SettingsCardSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
+                    .border(1.dp, SettingsGoldBorder, RoundedCornerShape(20.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -524,6 +534,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 }

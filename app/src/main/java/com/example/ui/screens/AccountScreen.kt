@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,13 +40,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.ui.components.FormatUtils
+import com.example.ui.components.LuxuryGeometricShardBackground
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldLive
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.TextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,92 +56,106 @@ fun AccountScreen(
     val details = settings.accountDetails
     val unlimited = stringResource(R.string.unlimited_label)
 
-    Scaffold(
-        containerColor = ObsidianBackground,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianSurface),
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("account_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF090502))
+    ) {
+        LuxuryGeometricShardBackground(modifier = Modifier.fillMaxSize())
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF170C04).copy(alpha = 0.86f)
+                    ),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("account_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.section_account),
+                            style = MaterialTheme.typography.titleLarge
                         )
                     }
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.section_account),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = ObsidianCard,
+                )
+            }
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    AccountInfoRow(
-                        label = stringResource(R.string.username_label),
-                        value = settings.credentials.username
-                    )
-                    AccountDivider()
-                    AccountInfoRow(
-                        label = stringResource(R.string.account_status),
-                        value = if (details.isActive) stringResource(R.string.status_active) else stringResource(R.string.status_expired),
-                        valueColor = if (details.isActive) EmeraldLive else ErrorRed
-                    )
-                    AccountDivider()
-                    AccountInfoRow(
-                        label = stringResource(R.string.account_expiry),
-                        value = FormatUtils.formatEpochDate(details.expDateEpoch, unlimited),
-                        valueColor = AmberGold
-                    )
-                    AccountDivider()
-                    AccountInfoRow(
-                        label = stringResource(R.string.account_connections),
-                        value = "${details.activeCons} / ${details.maxConnections}"
-                    )
-                    AccountDivider()
-                    AccountInfoRow(
-                        label = stringResource(R.string.account_created),
-                        value = FormatUtils.formatEpochDate(details.createdAtEpoch, "-")
-                    )
-                    AccountDivider()
-                    AccountInfoRow(
-                        label = stringResource(R.string.account_trial),
-                        value = stringResource(if (details.isTrial) R.string.yes_label else R.string.no_label)
-                    )
-                    if (details.timezone.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF1A0E05).copy(alpha = 0.86f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .border(
+                            1.dp,
+                            Color(0xFFF5B951).copy(alpha = 0.38f),
+                            RoundedCornerShape(20.dp)
+                        )
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        AccountInfoRow(
+                            label = stringResource(R.string.username_label),
+                            value = settings.credentials.username
+                        )
                         AccountDivider()
                         AccountInfoRow(
-                            label = stringResource(R.string.account_timezone),
-                            value = details.timezone
+                            label = stringResource(R.string.account_status),
+                            value = if (details.isActive) stringResource(R.string.status_active) else stringResource(R.string.status_expired),
+                            valueColor = if (details.isActive) EmeraldLive else ErrorRed
                         )
+                        AccountDivider()
+                        AccountInfoRow(
+                            label = stringResource(R.string.account_expiry),
+                            value = FormatUtils.formatEpochDate(details.expDateEpoch, unlimited),
+                            valueColor = AmberGold
+                        )
+                        AccountDivider()
+                        AccountInfoRow(
+                            label = stringResource(R.string.account_connections),
+                            value = "${details.activeCons} / ${details.maxConnections}"
+                        )
+                        AccountDivider()
+                        AccountInfoRow(
+                            label = stringResource(R.string.account_created),
+                            value = FormatUtils.formatEpochDate(details.createdAtEpoch, "-")
+                        )
+                        AccountDivider()
+                        AccountInfoRow(
+                            label = stringResource(R.string.account_trial),
+                            value = stringResource(if (details.isTrial) R.string.yes_label else R.string.no_label)
+                        )
+                        if (details.timezone.isNotBlank()) {
+                            AccountDivider()
+                            AccountInfoRow(
+                                label = stringResource(R.string.account_timezone),
+                                value = details.timezone
+                            )
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(24.dp))
             }
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
