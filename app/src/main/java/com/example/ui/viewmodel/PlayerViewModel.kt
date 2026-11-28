@@ -15,15 +15,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -95,19 +98,22 @@ class PlayerViewModel(
             repository.latestSettings ?: UserSettings()
         )
 
-    val hiddenLiveCategoryIds: StateFlow<Set<String>> = settings.flatMapLatest { s ->
-        if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
-            flowOf(emptySet())
-        } else {
-            repository.observeHiddenCategoryIds(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+    private val liveSessionKey: Flow<String?> = settings
+        .map { s ->
+            if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) null
+            else repository.serverKeyFor(s.credentials)
         }
+        .distinctUntilChanged()
+
+    val hiddenLiveCategoryIds: StateFlow<Set<String>> = liveSessionKey.flatMapLatest { sKey ->
+        if (sKey == null) flowOf(emptySet())
+        else repository.observeHiddenCategoryIds(sKey, MediaContentType.LIVE)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    val liveChannels: StateFlow<List<ChannelItem>> = settings.flatMapLatest { s ->
-        if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
+    val liveChannels: StateFlow<List<ChannelItem>> = liveSessionKey.flatMapLatest { sKey ->
+        if (sKey == null) {
             flowOf(emptyList())
         } else {
-            val sKey = repository.serverKeyFor(s.credentials)
             combine(
                 repository.observeChannels(sKey, MediaContentType.LIVE),
                 repository.observeHiddenCategoryIds(sKey, MediaContentType.LIVE)
@@ -117,12 +123,9 @@ class PlayerViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val liveCategories: StateFlow<List<CategoryItem>> = settings.flatMapLatest { s ->
-        if (!s.isLoggedIn || initialContentType != MediaContentType.LIVE) {
-            flowOf(emptyList())
-        } else {
-            repository.observeEnabledCategories(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
-        }
+    val liveCategories: StateFlow<List<CategoryItem>> = liveSessionKey.flatMapLatest { sKey ->
+        if (sKey == null) flowOf(emptyList())
+        else repository.observeEnabledCategories(sKey, MediaContentType.LIVE)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _selectedPackageId = MutableStateFlow(

@@ -272,8 +272,13 @@ class IptvRepository(
                 return@withLock false
             }
 
-            // Drop dead half-open sockets and expired session cookies before re-authenticating
-            NetworkModule.resetConnectionsAndCookies()
+            // On forced recovery after playback error/stall, drop half-open sockets and expired session cookies.
+            // On soft pre-idle re-verification, evict only idle/stale pooled sockets so active playback isn't cut mid-connect.
+            if (forceRefresh) {
+                NetworkModule.resetConnectionsAndCookies()
+            } else {
+                NetworkModule.evictIdleAndStaleConnections()
+            }
 
             val candidates = buildCandidateHosts(
                 primaryHost = current.credentials.hostUrl,

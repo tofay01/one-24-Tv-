@@ -1175,4 +1175,113 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_channel_row_104").assertIsFocused()
     }
+
+    @Test
+    fun dashboardScreen_exitButton_opensConfirmDialogAndTriggersExit() {
+        val settings = UserSettings(
+            credentials = ServerCredentials(username = "demoUser", password = "secret"),
+            accountDetails = AccountDetails(expDateEpoch = 1767225600L)
+        )
+        var exited = false
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
+                    DashboardScreen(
+                        settings = settings,
+                        liveCount = 10,
+                        vodCount = 20,
+                        seriesCount = 30,
+                        favoritesCount = 1,
+                        historyCount = 1,
+                        isRefreshing = false,
+                        refreshMessage = null,
+                        onConsumeRefreshMessage = {},
+                        onOpenCatalog = {},
+                        onOpenFavorites = {},
+                        onOpenAccount = {},
+                        onOpenSettings = {},
+                        onRefreshClick = {},
+                        onResumeLastChannel = {},
+                        onLogoutConfirm = {},
+                        onExitApp = { exited = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("dashboard_exit_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard_confirm_exit_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertTrue(exited)
+    }
+
+    @Test
+    fun iptvRepository_recoverPlaybackSession_preservesActiveCookiesWhenSoft_andClearsWhenForced() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            ctx,
+            com.example.data.local.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+        val fakeApi = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                val json = """
+                    {
+                      "user_info": {"username": "vipUser", "status": "Active", "auth": 1, "exp_date": "1893456000"},
+                      "server_info": {"url": "20272028.com", "port": "2095", "server_protocol": "http"}
+                    }
+                """.trimIndent()
+                return retrofit2.Response.success(
+                    okhttp3.ResponseBody.create(null, json)
+                )
+            }
+        }
+        try {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                prefs.saveSession(
+                    ServerCredentials(
+                        profileName = "ONE 24 TV",
+                        hostUrl = "http://20272028.com:2095",
+                        username = "vipUser",
+                        password = "secret"
+                    ),
+                    AccountDetails(username = "vipUser", status = "Active", auth = 1)
+                )
+                val url = okhttp3.HttpUrl.Builder()
+                    .scheme("http")
+                    .host("20272028.com")
+                    .port(2095)
+                    .addPathSegment("live")
+                    .build()
+                val cookie = okhttp3.Cookie.Builder()
+                    .domain("20272028.com")
+                    .path("/")
+                    .name("active_stream_cookie")
+                    .value("abc")
+                    .build()
+                val jar = com.example.data.remote.NetworkModule.streamingOkHttpClient.cookieJar
+                jar.saveFromResponse(url, listOf(cookie))
+                org.junit.Assert.assertEquals(1, jar.loadForRequest(url).size)
+
+                val repo = com.example.data.repository.IptvRepository(fakeApi, db.iptvDao(), prefs)
+                // Soft recovery must NOT wipe active streaming cookies mid-handshake
+                val softOk = repo.recoverPlaybackSession(forceRefresh = false)
+                org.junit.Assert.assertTrue(softOk)
+                org.junit.Assert.assertEquals(1, jar.loadForRequest(url).size)
+
+                // Forced recovery after stall/error MUST clear cookies and reset pool
+                val forceOk = repo.recoverPlaybackSession(forceRefresh = true)
+                org.junit.Assert.assertTrue(forceOk)
+                org.junit.Assert.assertTrue(jar.loadForRequest(url).isEmpty())
+            }
+        } finally {
+            db.close()
+        }
+    }
 }

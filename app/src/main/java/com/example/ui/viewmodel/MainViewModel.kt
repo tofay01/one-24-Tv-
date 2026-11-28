@@ -14,13 +14,17 @@ import com.example.domain.model.MediaContentType
 import com.example.domain.model.ServerCredentials
 import com.example.domain.model.WatchHistoryEntry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -55,61 +59,70 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage: StateFlow<String?> = _refreshMessage.asStateFlow()
 
-    val liveCount: StateFlow<Int> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(0)
-            else repository.observeChannelCount(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+    private val sessionServerKey: Flow<String?> = settings
+        .map { s -> if (!s.isLoggedIn) null else repository.serverKeyFor(s.credentials) }
+        .distinctUntilChanged()
+
+    val liveCount: StateFlow<Int> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(0)
+            else repository.observeChannelCount(sKey, MediaContentType.LIVE)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val vodCount: StateFlow<Int> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(0)
-            else repository.observeChannelCount(repository.serverKeyFor(s.credentials), MediaContentType.VOD)
+    val vodCount: StateFlow<Int> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(0)
+            else repository.observeChannelCount(sKey, MediaContentType.VOD)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val seriesCount: StateFlow<Int> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(0)
-            else repository.observeChannelCount(repository.serverKeyFor(s.credentials), MediaContentType.SERIES)
+    val seriesCount: StateFlow<Int> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(0)
+            else repository.observeChannelCount(sKey, MediaContentType.SERIES)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val favorites: StateFlow<List<ChannelItem>> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(emptyList())
-            else repository.observeFavorites(repository.serverKeyFor(s.credentials))
+    val favorites: StateFlow<List<ChannelItem>> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(emptyList())
+            else repository.observeFavorites(sKey)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val watchHistory: StateFlow<List<WatchHistoryEntry>> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(emptyList())
-            else repository.observeWatchHistory(repository.serverKeyFor(s.credentials))
+    val watchHistory: StateFlow<List<WatchHistoryEntry>> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(emptyList())
+            else repository.observeWatchHistory(sKey)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val liveCategories: StateFlow<List<CategoryItem>> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(emptyList())
-            else repository.observeCategories(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+    val liveCategories: StateFlow<List<CategoryItem>> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(emptyList())
+            else repository.observeCategories(sKey, MediaContentType.LIVE)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val hiddenLiveCategoryIds: StateFlow<Set<String>> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(emptySet())
-            else repository.observeHiddenCategoryIds(repository.serverKeyFor(s.credentials), MediaContentType.LIVE)
+    val hiddenLiveCategoryIds: StateFlow<Set<String>> = sessionServerKey
+        .flatMapLatest { sKey ->
+            if (sKey == null) flowOf(emptySet())
+            else repository.observeHiddenCategoryIds(sKey, MediaContentType.LIVE)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val preferredLiveChannel: StateFlow<ChannelItem?> = settings
-        .flatMapLatest { s ->
-            if (!s.isLoggedIn) flowOf(null)
+        .map { s ->
+            if (!s.isLoggedIn) null
+            else repository.serverKeyFor(s.credentials) to s.lastChannelId
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { pair ->
+            if (pair == null) flowOf(null)
             else repository.observePreferredLiveChannel(
-                serverKey = repository.serverKeyFor(s.credentials),
-                preferredId = s.lastChannelId
+                serverKey = pair.first,
+                preferredId = pair.second
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -123,6 +136,7 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
             val current = repository.settingsFlow.first()
             if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {
                 _splashDest.value = SplashDestination.ToDashboard
+                delay(250L)
                 repository.silentVerifyAccount()
             } else {
                 _splashDest.value = SplashDestination.ToLogin

@@ -19,7 +19,11 @@ data class CachedCategoryEntity(
 
 @Entity(
     tableName = "cached_channels",
-    indices = [Index(value = ["serverKey", "contentType", "categoryId"])]
+    indices = [
+        Index(value = ["serverKey", "contentType", "categoryId"]),
+        Index(value = ["serverKey", "contentType", "streamNumber"]),
+        Index(value = ["serverKey", "contentType", "addedTimestamp"])
+    ]
 )
 data class CachedChannelEntity(
     @PrimaryKey val compositeKey: String,

@@ -47,6 +47,9 @@
     <string name="status_active">Actif</string>
     <string name="status_expired">Expiré</string>
     <string name="dashboard_logout">Déconnexion</string>
+    <string name="dashboard_exit_app">Quitter l\'application</string>
+    <string name="exit_app_confirm_title">Quitter l\'application</string>
+    <string name="exit_app_confirm_msg">Fermer complètement ONE 24 TV et libérer la mémoire ?</string>
     <string name="expire_prefix">Expire :</string>
 
     <!-- Browsing & Filtering -->

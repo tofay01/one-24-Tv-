@@ -8,6 +8,8 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
+import java.net.InetAddress
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -60,7 +62,7 @@ object NetworkModule {
 
     val okHttpClient: OkHttpClient by lazy {
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
+            level = HttpLoggingInterceptor.Level.NONE
         }
         val dispatcher = Dispatcher().apply {
             maxRequests = 32
@@ -102,13 +104,13 @@ object NetworkModule {
      */
     val streamingOkHttpClient: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 16
-            maxRequestsPerHost = 8
+            maxRequests = 20
+            maxRequestsPerHost = 12
         }
         OkHttpClient.Builder()
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(6, 45, TimeUnit.SECONDS))
+            .connectionPool(ConnectionPool(8, 60, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -143,6 +145,17 @@ object NetworkModule {
     fun resetConnectionsAndCookies() {
         clearSessionCookies()
         evictIdleAndStaleConnections()
+    }
+
+    fun prewarmHostDns(hostUrl: String) {
+        val normalized = normalizeHostUrl(hostUrl)
+        if (normalized.isBlank()) return
+        runCatching {
+            val host = URI(normalized).host
+            if (!host.isNullOrBlank()) {
+                InetAddress.getAllByName(host)
+            }
+        }
     }
 
     val retrofit: Retrofit by lazy {

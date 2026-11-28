@@ -62,11 +62,11 @@ fun SplashIntroScreen(
 
     // Watchdog timer: advance quickly if codec cannot render (e.g. headless), otherwise let full intro finish
     LaunchedEffect(Unit) {
-        delay(4500L)
+        delay(2200L)
         if (!videoRendering) {
             introCompleted = true
         } else {
-            delay(10_500L)
+            delay(12_800L)
             introCompleted = true
         }
     }

@@ -47,6 +47,9 @@
     <string name="status_active">نشط</string>
     <string name="status_expired">منتهي</string>
     <string name="dashboard_logout">تسجيل الخروج</string>
+    <string name="dashboard_exit_app">إغلاق التطبيق</string>
+    <string name="exit_app_confirm_title">إغلاق التطبيق</string>
+    <string name="exit_app_confirm_msg">هل تريد إغلاق التطبيق بالكامل وتحرير ذاكرة الجهاز؟</string>
     <string name="expire_prefix">Expire:</string>
 
     <!-- Browsing & Filtering -->

@@ -17,12 +17,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -41,7 +45,9 @@ import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.SeriesDetailRoute
 import com.example.ui.navigation.SettingsRoute
 import com.example.ui.navigation.SplashRoute
+import com.example.data.remote.NetworkModule
 import com.example.ui.components.ProvideAppLocale
+import com.example.ui.components.findActivity
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.BouquetsScreen
 import com.example.ui.screens.CatalogScreen
@@ -69,7 +75,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
         )
         val container = AppContainer.get(applicationContext)
-        Coil.setImageLoader(container.imageLoader)
+        Coil.setImageLoader { container.imageLoader }
+        lifecycleScope.launch(Dispatchers.IO) {
+            container.warmUpStorageAndDns(NetworkModule.DEFAULT_HOST_URL)
+        }
         setContent {
             One24TvTheme {
                 Surface(
@@ -163,6 +172,12 @@ private fun One24TvApp(container: AppContainer) {
             }
 
         composable<DashboardRoute> {
+            val dashboardContext = LocalContext.current
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                container.prewarmLivePlayerIfIdle(dashboardContext)
+            }
+
             LaunchedEffect(settings.isLoggedIn, liveCount, vodCount, seriesCount) {
                 if (settings.isLoggedIn && liveCount == 0 && vodCount == 0 && seriesCount == 0) {
                     mainViewModel.ensureInitialContentSynced(refreshErrorText)
@@ -262,6 +277,11 @@ private fun One24TvApp(container: AppContainer) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
+                },
+                onExitApp = {
+                    container.releaseLivePlayer()
+                    NetworkModule.resetConnectionsAndCookies()
+                    dashboardContext.findActivity()?.finishAndRemoveTask()
                 }
             )
         }

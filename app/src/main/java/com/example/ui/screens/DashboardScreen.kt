@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -127,10 +128,12 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onRefreshClick: () -> Unit,
     onResumeLastChannel: () -> Unit,
-    onLogoutConfirm: () -> Unit
+    onLogoutConfirm: () -> Unit,
+    onExitApp: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showExitDialog by remember { mutableStateOf(false) }
     var selectedTileIndex by remember { mutableIntStateOf(0) }
     val tileFocusRequesters = remember { List(3) { FocusRequester() } }
     val focusAudioFeedback = rememberDashboardFocusAudioFeedback()
@@ -187,6 +190,31 @@ fun DashboardScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text(stringResource(R.string.exit_app_confirm_title)) },
+            text = { Text(stringResource(R.string.exit_app_confirm_msg)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitDialog = false
+                        onExitApp()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                    modifier = Modifier.testTag("dashboard_confirm_exit_button")
+                ) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -583,8 +611,8 @@ fun DashboardScreen(
                                     horizontalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .widthIn(max = if (isWide) 460.dp else 250.dp)
-                                        .padding(horizontal = if (isWide) 64.dp else 44.dp)
+                                        .widthIn(max = if (isWide) 520.dp else 310.dp)
+                                        .padding(horizontal = if (isWide) 114.dp else 98.dp)
                                         .clip(RoundedCornerShape(50))
                                         .then(
                                             if (accountFocused) {
@@ -627,44 +655,92 @@ fun DashboardScreen(
                                     )
                                 }
 
-                                val settingsInteraction = remember { MutableInteractionSource() }
-                                val settingsFocused by settingsInteraction.collectIsFocusedAsState()
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .minimumInteractiveComponentSize()
-                                        .size(if (isWide) 48.dp else 44.dp)
-                                        .shadow(
-                                            elevation = if (settingsFocused) 18.dp else 12.dp,
-                                            shape = CircleShape,
-                                            ambientColor = GoldPrimary,
-                                            spotColor = GoldPrimary
-                                        )
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.radialGradient(
-                                                colors = listOf(Color(0xFF9E5A16), Color(0xFF4F2909), Color(0xFF1F0E03))
-                                            )
-                                        )
-                                        .border(
-                                            width = if (settingsFocused) 2.5.dp else 1.8.dp,
-                                            color = if (settingsFocused) Color.White else GoldHighlight,
-                                            shape = CircleShape
-                                        )
-                                        .clickable(
-                                            interactionSource = settingsInteraction,
-                                            indication = LocalIndication.current,
-                                            onClick = onOpenSettings
-                                        )
-                                        .testTag("dashboard_settings_button"),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(if (isWide) 10.dp else 6.dp),
+                                    modifier = Modifier.align(Alignment.CenterEnd)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Settings,
-                                        contentDescription = stringResource(R.string.section_settings),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(if (isWide) 27.dp else 24.dp)
-                                    )
+                                    val exitInteraction = remember { MutableInteractionSource() }
+                                    val exitFocused by exitInteraction.collectIsFocusedAsState()
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(if (isWide) 48.dp else 44.dp)
+                                            .shadow(
+                                                elevation = if (exitFocused) 18.dp else 12.dp,
+                                                shape = CircleShape,
+                                                ambientColor = CrimsonPrimary,
+                                                spotColor = GoldPrimary
+                                            )
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = if (exitFocused) {
+                                                        listOf(CrimsonPrimary, Color(0xFF6B1414), Color(0xFF280707))
+                                                    } else {
+                                                        listOf(Color(0xFF7B2014), Color(0xFF421209), Color(0xFF1F0A04))
+                                                    }
+                                                )
+                                            )
+                                            .border(
+                                                width = if (exitFocused) 2.5.dp else 1.8.dp,
+                                                color = if (exitFocused) Color.White else GoldHighlight.copy(alpha = 0.9f),
+                                                shape = CircleShape
+                                            )
+                                            .clickable(
+                                                interactionSource = exitInteraction,
+                                                indication = LocalIndication.current,
+                                                onClick = { showExitDialog = true }
+                                            )
+                                            .testTag("dashboard_exit_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PowerSettingsNew,
+                                            contentDescription = stringResource(R.string.dashboard_exit_app),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(if (isWide) 25.dp else 22.dp)
+                                        )
+                                    }
+
+                                    val settingsInteraction = remember { MutableInteractionSource() }
+                                    val settingsFocused by settingsInteraction.collectIsFocusedAsState()
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(if (isWide) 48.dp else 44.dp)
+                                            .shadow(
+                                                elevation = if (settingsFocused) 18.dp else 12.dp,
+                                                shape = CircleShape,
+                                                ambientColor = GoldPrimary,
+                                                spotColor = GoldPrimary
+                                            )
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(Color(0xFF9E5A16), Color(0xFF4F2909), Color(0xFF1F0E03))
+                                                )
+                                            )
+                                            .border(
+                                                width = if (settingsFocused) 2.5.dp else 1.8.dp,
+                                                color = if (settingsFocused) Color.White else GoldHighlight,
+                                                shape = CircleShape
+                                            )
+                                            .clickable(
+                                                interactionSource = settingsInteraction,
+                                                indication = LocalIndication.current,
+                                                onClick = onOpenSettings
+                                            )
+                                            .testTag("dashboard_settings_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Settings,
+                                            contentDescription = stringResource(R.string.section_settings),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(if (isWide) 27.dp else 24.dp)
+                                        )
+                                    }
                                 }
                             }
 

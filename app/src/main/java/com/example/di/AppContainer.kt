@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -83,12 +85,18 @@ class AppContainer(context: Context) {
                 parameters = buildUponParameters()
                     .setAllowVideoMixedMimeTypeAdaptiveness(true)
                     .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                    .setAllowVideoNonSeamlessAdaptiveness(true)
+                    .setExceedRendererCapabilitiesIfNecessary(true)
                     .build()
             }
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(10_000, 30_000, 250, 1_500)
+                .setBufferDurationsMs(10_000, 25_000, 120, 600)
                 .setBackBuffer(0, false)
                 .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build()
             val created = ExoPlayer.Builder(targetApp)
                 .setMediaSourceFactory(mediaSourceFactory)
@@ -96,11 +104,29 @@ class AppContainer(context: Context) {
                 .setLoadControl(loadControl)
                 .build()
                 .apply {
+                    setAudioAttributes(audioAttributes, true)
+                    setHandleAudioBecomingNoisy(true)
+                    setWakeMode(C.WAKE_MODE_NETWORK)
                     playWhenReady = true
                 }
             sharedLivePlayer = created
             sharedLiveLooper = currentLooper
             return created
+        }
+    }
+
+    fun warmUpStorageAndDns(hostUrl: String = NetworkModule.DEFAULT_HOST_URL) {
+        runCatching { database.openHelper.readableDatabase }
+        NetworkModule.prewarmHostDns(hostUrl)
+    }
+
+    fun prewarmLivePlayerIfIdle(context: Context) {
+        val currentLooper = Looper.myLooper() ?: Looper.getMainLooper()
+        if (Looper.myLooper() != currentLooper) return
+        val existing = sharedLivePlayer
+        if (existing == null || existing.playerError != null) {
+            val player = acquireLivePlayer(context)
+            parkLivePlayer(player)
         }
     }
 

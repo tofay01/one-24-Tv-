@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LockedCategoryEntity::class,
         HiddenCategoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,6 +43,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_cached_channels_serverKey_contentType_streamNumber` " +
+                        "ON `cached_channels` (`serverKey`, `contentType`, `streamNumber`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_cached_channels_serverKey_contentType_addedTimestamp` " +
+                        "ON `cached_channels` (`serverKey`, `contentType`, `addedTimestamp`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -50,7 +63,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "one24tv_database.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

@@ -348,6 +348,7 @@ fun PlayerScreen(
     var zapBannerSeq by remember { mutableIntStateOf(0) }
     var hasLoadedFirstStream by remember { mutableStateOf(false) }
     var pendingZapDebounce by remember { mutableStateOf(false) }
+    var lastZapUptimeMs by remember { mutableLongStateOf(0L) }
     var stoppedByLifecycle by remember { mutableStateOf(false) }
 
     val stopCurrentStreamImmediately: () -> Unit = {
@@ -400,16 +401,18 @@ fun PlayerScreen(
         }
     }
 
-    // Load active media URL into ExoPlayer (0ms on initial open & list clicks; 100ms coalesce only for rapid D-pad zaps)
+    // Load active media URL into ExoPlayer with zero delay on initial open, single zaps & list clicks;
+    // 55ms coalesce only during rapid-fire D-pad key repeats
     LaunchedEffect(activeMedia.streamId, currentUrl, isLive, playbackReloadNonce, localRetryNonce) {
         if (currentUrl.isNotBlank()) {
+            val hadError = playbackError != null
             playbackError = null
             isBuffering = true
-            if ((isLive && hasLoadedFirstStream) || playbackReloadNonce > 0 || localRetryNonce > 0) {
+            if (playbackReloadNonce > 0 || localRetryNonce > 0 || hadError) {
                 stopCurrentStreamImmediately()
-                if (isLive && pendingZapDebounce && playbackReloadNonce == 0 && localRetryNonce == 0) {
-                    delay(100L)
-                }
+            } else if (isLive && pendingZapDebounce) {
+                stopCurrentStreamImmediately()
+                delay(55L)
             }
             pendingZapDebounce = false
             hasLoadedFirstStream = true
@@ -653,8 +656,13 @@ fun PlayerScreen(
                                 if (liveChannels.isNotEmpty()) {
                                     val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                     val nextIdx = if (curIdx < 0) 0 else (curIdx + 1) % liveChannels.size
-                                    pendingZapDebounce = true
-                                    stopCurrentStreamImmediately()
+                                    val nowMs = android.os.SystemClock.uptimeMillis()
+                                    val rapidZap = (nowMs - lastZapUptimeMs) < 180L
+                                    lastZapUptimeMs = nowMs
+                                    pendingZapDebounce = rapidZap
+                                    if (rapidZap) {
+                                        stopCurrentStreamImmediately()
+                                    }
                                     onSwitchChannel(liveChannels[nextIdx])
                                     zapBannerSeq++
                                 }
@@ -664,8 +672,13 @@ fun PlayerScreen(
                                 if (liveChannels.isNotEmpty()) {
                                     val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                     val prevIdx = if (curIdx <= 0) liveChannels.lastIndex else curIdx - 1
-                                    pendingZapDebounce = true
-                                    stopCurrentStreamImmediately()
+                                    val nowMs = android.os.SystemClock.uptimeMillis()
+                                    val rapidZap = (nowMs - lastZapUptimeMs) < 180L
+                                    lastZapUptimeMs = nowMs
+                                    pendingZapDebounce = rapidZap
+                                    if (rapidZap) {
+                                        stopCurrentStreamImmediately()
+                                    }
                                     onSwitchChannel(liveChannels[prevIdx])
                                     zapBannerSeq++
                                 }
@@ -829,9 +842,9 @@ fun PlayerScreen(
                                 playbackError = null
                                 isBuffering = true
                                 triedFallback = false
+                                recoveryTriggeredForMedia = true
                                 NetworkModule.resetConnectionsAndCookies()
                                 currentOnRecoverSession()
-                                localRetryNonce++
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = LiveOrangeHighlight),
                             modifier = Modifier.testTag("player_retry_button")
@@ -896,9 +909,6 @@ fun PlayerScreen(
                 onSelectPackage = { pkgId -> onSelectPackage(pkgId) },
                 onSelectChannel = { channel ->
                     pendingZapDebounce = false
-                    if (channel.id != activeMedia.streamId) {
-                        stopCurrentStreamImmediately()
-                    }
                     onSwitchChannel(channel)
                     showLiveSearchBar = false
                     onLiveSearchChange("")
