@@ -21,9 +21,12 @@ object NetworkModule {
         "Dalvik/2.1.0 (Linux; U; Android 13; Android TV)"
     )
 
-    private val inMemoryCookieJar = object : CookieJar {
-        private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
+    @Volatile
+    var activeUserAgent: String = IPTV_USER_AGENT
 
+    private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
+
+    private val inMemoryCookieJar = object : CookieJar {
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
             if (cookies.isEmpty()) return
             val hostKey = url.host.lowercase()
@@ -66,10 +69,10 @@ object NetworkModule {
         OkHttpClient.Builder()
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(6, 60, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(90, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -77,7 +80,7 @@ object NetworkModule {
                 val original = chain.request()
                 val builder = original.newBuilder()
                 if (original.header("User-Agent").isNullOrBlank()) {
-                    builder.header("User-Agent", IPTV_USER_AGENT)
+                    builder.header("User-Agent", activeUserAgent)
                 }
                 if (original.header("Accept").isNullOrBlank()) {
                     builder.header("Accept", "application/json, text/plain, */*")
@@ -94,8 +97,8 @@ object NetworkModule {
     /**
      * Dedicated HTTP client for media streaming (Live TV / VOD / Series) so video playlists
      * and segments never contend with concurrent channel logo loads or EPG/API calls, avoid
-     * HttpLoggingInterceptor overhead on binary chunks, keep warm TCP sockets across zaps,
-     * and fail over quickly to fallback URLs if an endpoint stalls.
+     * HttpLoggingInterceptor overhead on binary chunks, keep warm TCP sockets across rapid zaps
+     * without retaining stale half-open sockets across device idle/sleep, and fail over quickly.
      */
     val streamingOkHttpClient: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
@@ -105,19 +108,20 @@ object NetworkModule {
         OkHttpClient.Builder()
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(6, 45, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
             .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
                 val original = chain.request()
-                if (original.header("User-Agent").isNullOrBlank()) {
+                val existingUa = original.header("User-Agent")
+                if (existingUa.isNullOrBlank() || existingUa == IPTV_USER_AGENT) {
                     chain.proceed(
                         original.newBuilder()
-                            .header("User-Agent", IPTV_USER_AGENT)
+                            .header("User-Agent", activeUserAgent)
                             .build()
                     )
                 } else {
@@ -125,6 +129,20 @@ object NetworkModule {
                 }
             }
             .build()
+    }
+
+    fun evictIdleAndStaleConnections() {
+        runCatching { okHttpClient.connectionPool.evictAll() }
+        runCatching { streamingOkHttpClient.connectionPool.evictAll() }
+    }
+
+    fun clearSessionCookies() {
+        cookieStore.clear()
+    }
+
+    fun resetConnectionsAndCookies() {
+        clearSessionCookies()
+        evictIdleAndStaleConnections()
     }
 
     val retrofit: Retrofit by lazy {

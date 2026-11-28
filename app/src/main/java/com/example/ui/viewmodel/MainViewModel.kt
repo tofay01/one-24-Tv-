@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSettings
+import com.example.data.remote.NetworkModule
 import com.example.data.repository.IptvRepository
 import com.example.data.repository.LoginErrorReason
 import com.example.data.repository.LoginResult
@@ -125,6 +126,29 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
                 repository.silentVerifyAccount()
             } else {
                 _splashDest.value = SplashDestination.ToLogin
+            }
+        }
+    }
+
+    fun onAppForegrounded() {
+        NetworkModule.evictIdleAndStaleConnections()
+        viewModelScope.launch {
+            val current = repository.latestSettings ?: repository.settingsFlow.first()
+            if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {
+                repository.silentVerifyAccount(forceRefresh = false)
+            }
+        }
+    }
+
+    fun preparePlaybackAfterIdle() {
+        val lastVerified = repository.lastVerifiedAtMs
+        val idleTooLong = lastVerified == 0L || (System.currentTimeMillis() - lastVerified) > 60_000L
+        if (!idleTooLong) return
+        NetworkModule.evictIdleAndStaleConnections()
+        viewModelScope.launch {
+            val current = repository.latestSettings ?: repository.settingsFlow.first()
+            if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {
+                repository.silentVerifyAccount(forceRefresh = false)
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSettings
+import com.example.data.remote.NetworkModule
 import com.example.data.repository.IptvRepository
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
@@ -84,6 +85,9 @@ class PlayerViewModel(
     private val _nextEpisode = MutableStateFlow<EpisodeItem?>(null)
     val nextEpisode: StateFlow<EpisodeItem?> = _nextEpisode.asStateFlow()
 
+    private val _playbackReloadNonce = MutableStateFlow(0)
+    val playbackReloadNonce: StateFlow<Int> = _playbackReloadNonce.asStateFlow()
+
     private val settings: StateFlow<UserSettings> = repository.settingsFlow
         .stateIn(
             viewModelScope,
@@ -157,12 +161,49 @@ class PlayerViewModel(
     private var allSeriesEpisodes: Map<Int, List<EpisodeItem>> = emptyMap()
     private var prepareJob: Job? = null
     private var epgAndSaveJob: Job? = null
+    private var recoverJob: Job? = null
+    private var builtWithHostUrl: String = ""
 
     init {
+        val lastVerified = repository.lastVerifiedAtMs
+        val idleBeforePlayback = lastVerified == 0L || (System.currentTimeMillis() - lastVerified) > 90_000L
+        if (idleBeforePlayback) {
+            NetworkModule.evictIdleAndStaleConnections()
+        }
+
         if (initialContentType == MediaContentType.LIVE && initialStreamId.isBlank()) {
             resolveAndPreparePreferredLiveChannel()
         } else {
             prepareActiveMedia(_activeMedia.value)
+        }
+        if (idleBeforePlayback) {
+            viewModelScope.launch {
+                val recovered = repository.recoverPlaybackSession(forceRefresh = false)
+                if (recovered) {
+                    val refreshed = repository.settingsFlow.first()
+                    if (refreshed.isLoggedIn &&
+                        refreshed.credentials.hostUrl.isNotBlank() &&
+                        builtWithHostUrl.isNotBlank() &&
+                        refreshed.credentials.hostUrl != builtWithHostUrl
+                    ) {
+                        val cur = _activeMedia.value
+                        val urls = repository.buildPlaybackUrls(
+                            credentials = refreshed.credentials,
+                            streamFormat = refreshed.streamFormat,
+                            type = cur.contentType,
+                            streamId = cur.streamId,
+                            directSource = cur.directSource,
+                            containerExtension = cur.containerExtension
+                        )
+                        builtWithHostUrl = refreshed.credentials.hostUrl
+                        _activeMedia.value = cur.copy(
+                            primaryUrl = urls.primaryUrl,
+                            fallbackUrl = urls.fallbackUrl
+                        )
+                        _playbackReloadNonce.value = _playbackReloadNonce.value + 1
+                    }
+                }
+            }
         }
         if (initialContentType == MediaContentType.LIVE) {
             viewModelScope.launch {
@@ -224,6 +265,7 @@ class PlayerViewModel(
 
         val cached = settings.value
         if (cached.isLoggedIn && cached.credentials.hostUrl.isNotBlank()) {
+            builtWithHostUrl = cached.credentials.hostUrl
             val urls = repository.buildPlaybackUrls(
                 credentials = cached.credentials,
                 streamFormat = cached.streamFormat,
@@ -269,6 +311,7 @@ class PlayerViewModel(
 
         prepareJob = viewModelScope.launch {
             val s = repository.settingsFlow.first()
+            builtWithHostUrl = s.credentials.hostUrl
             val urls = repository.buildPlaybackUrls(
                 credentials = s.credentials,
                 streamFormat = s.streamFormat,
@@ -370,6 +413,35 @@ class PlayerViewModel(
 
     fun dismissResumePrompt() {
         _resumePromptPositionMs.value = null
+    }
+
+    fun recoverSessionAndReload(onDone: (() -> Unit)? = null) {
+        if (recoverJob?.isActive == true) return
+        recoverJob = viewModelScope.launch {
+            try {
+                repository.recoverPlaybackSession(forceRefresh = true)
+                val s = repository.settingsFlow.first()
+                if (s.isLoggedIn && s.credentials.hostUrl.isNotBlank()) {
+                    val cur = _activeMedia.value
+                    val urls = repository.buildPlaybackUrls(
+                        credentials = s.credentials,
+                        streamFormat = s.streamFormat,
+                        type = cur.contentType,
+                        streamId = cur.streamId,
+                        directSource = cur.directSource,
+                        containerExtension = cur.containerExtension
+                    )
+                    builtWithHostUrl = s.credentials.hostUrl
+                    _activeMedia.value = cur.copy(
+                        primaryUrl = urls.primaryUrl,
+                        fallbackUrl = urls.fallbackUrl
+                    )
+                }
+                _playbackReloadNonce.value = _playbackReloadNonce.value + 1
+            } finally {
+                onDone?.invoke()
+            }
+        }
     }
 
     fun saveProgress(positionMs: Long, durationMs: Long) {

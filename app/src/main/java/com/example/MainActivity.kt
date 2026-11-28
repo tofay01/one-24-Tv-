@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -101,6 +105,19 @@ private fun One24TvApp(container: AppContainer) {
 
     var autoPlayedOnce by rememberSaveable { mutableStateOf(false) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, mainViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                mainViewModel.onAppForegrounded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     ProvideAppLocale(languageCode = settings.appLanguage) {
         val refreshSuccessText = stringResource(R.string.refresh_success)
         val refreshErrorText = stringResource(R.string.error_connection_failed)
@@ -181,6 +198,7 @@ private fun One24TvApp(container: AppContainer) {
                 refreshMessage = refreshMessage,
                 onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
                 onOpenCatalog = { type ->
+                    mainViewModel.preparePlaybackAfterIdle()
                     if (type == MediaContentType.LIVE) {
                         val ch = preferredLiveChannel
                         navController.navigate(
@@ -200,6 +218,7 @@ private fun One24TvApp(container: AppContainer) {
                     }
                 },
                 onOpenFavorites = {
+                    mainViewModel.preparePlaybackAfterIdle()
                     navController.navigate(FavoritesRoute)
                 },
                 onOpenAccount = {
@@ -212,6 +231,7 @@ private fun One24TvApp(container: AppContainer) {
                     mainViewModel.refreshContent(refreshSuccessText, refreshErrorText)
                 },
                 onResumeLastChannel = {
+                    mainViewModel.preparePlaybackAfterIdle()
                     val ch = preferredLiveChannel
                     if (ch != null) {
                         navController.navigate(
@@ -534,6 +554,7 @@ private fun One24TvApp(container: AppContainer) {
             val liveSearchQuery by playerVm.liveSearchQuery.collectAsStateWithLifecycle()
             val resumePromptPos by playerVm.resumePromptPositionMs.collectAsStateWithLifecycle()
             val nextEpisode by playerVm.nextEpisode.collectAsStateWithLifecycle()
+            val playbackReloadNonce by playerVm.playbackReloadNonce.collectAsStateWithLifecycle()
 
             PlayerScreen(
                 activeMedia = activeMedia,
@@ -546,13 +567,15 @@ private fun One24TvApp(container: AppContainer) {
                 initialShowChannels = route.initialShowChannels,
                 resumePromptPositionMs = resumePromptPos,
                 nextEpisode = nextEpisode,
+                playbackReloadNonce = playbackReloadNonce,
                 onBack = { navController.popBackStack() },
                 onSwitchChannel = { playerVm.switchLiveChannel(it) },
                 onSelectPackage = { playerVm.selectPackage(it) },
                 onLiveSearchChange = { playerVm.updateLiveSearchQuery(it) },
                 onPlayNextEpisode = { playerVm.playNextEpisode() },
                 onDismissResumePrompt = { playerVm.dismissResumePrompt() },
-                onSaveProgress = { pos, dur -> playerVm.saveProgress(pos, dur) }
+                onSaveProgress = { pos, dur -> playerVm.saveProgress(pos, dur) },
+                onRecoverSession = { playerVm.recoverSessionAndReload() }
             )
         }
         }

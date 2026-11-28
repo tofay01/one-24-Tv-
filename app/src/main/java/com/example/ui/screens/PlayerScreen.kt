@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,6 +146,7 @@ import com.example.domain.model.EpisodeItem
 import com.example.domain.model.MediaContentType
 import com.example.ui.components.FormatUtils
 import com.example.ui.components.findActivity
+import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianCard
@@ -273,13 +275,15 @@ fun PlayerScreen(
     initialShowChannels: Boolean = false,
     resumePromptPositionMs: Long?,
     nextEpisode: EpisodeItem?,
+    playbackReloadNonce: Int = 0,
     onBack: () -> Unit,
     onSwitchChannel: (ChannelItem) -> Unit,
     onSelectPackage: (String) -> Unit = {},
     onLiveSearchChange: (String) -> Unit = {},
     onPlayNextEpisode: () -> Unit,
     onDismissResumePrompt: () -> Unit,
-    onSaveProgress: (Long, Long) -> Unit
+    onSaveProgress: (Long, Long) -> Unit,
+    onRecoverSession: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -290,7 +294,7 @@ fun PlayerScreen(
             AppContainer.get(context).acquireLivePlayer(context)
         } else {
             val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.streamingOkHttpClient)
-                .setUserAgent(NetworkModule.IPTV_USER_AGENT)
+                .setUserAgent(NetworkModule.activeUserAgent)
             val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             val trackSelector = DefaultTrackSelector(context)
             val loadControl = DefaultLoadControl.Builder()
@@ -315,6 +319,10 @@ fun PlayerScreen(
     var currentUrl by remember(activeMedia.streamId, activeMedia.primaryUrl) {
         mutableStateOf(activeMedia.primaryUrl)
     }
+    var recoveryTriggeredForMedia by remember(activeMedia.streamId) { mutableStateOf(false) }
+    var localRetryNonce by remember(activeMedia.streamId) { mutableIntStateOf(0) }
+    val currentActiveMedia by rememberUpdatedState(activeMedia)
+    val currentOnRecoverSession by rememberUpdatedState(onRecoverSession)
 
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -384,13 +392,13 @@ fun PlayerScreen(
     }
 
     // Load active media URL into ExoPlayer (0ms on initial open & list clicks; 100ms coalesce only for rapid D-pad zaps)
-    LaunchedEffect(activeMedia.streamId, currentUrl, isLive) {
+    LaunchedEffect(activeMedia.streamId, currentUrl, isLive, playbackReloadNonce, localRetryNonce) {
         if (currentUrl.isNotBlank()) {
             playbackError = null
             isBuffering = true
-            if (isLive && hasLoadedFirstStream) {
+            if ((isLive && hasLoadedFirstStream) || playbackReloadNonce > 0 || localRetryNonce > 0) {
                 stopCurrentStreamImmediately()
-                if (pendingZapDebounce) {
+                if (isLive && pendingZapDebounce && playbackReloadNonce == 0 && localRetryNonce == 0) {
                     delay(100L)
                 }
             }
@@ -402,8 +410,27 @@ fun PlayerScreen(
         }
     }
 
+    // Watchdog: if stream stalls in buffering for 10s (e.g., expired session/dead socket after idle), auto-recover once
+    LaunchedEffect(activeMedia.streamId, currentUrl, isBuffering, playbackError, playbackReloadNonce, localRetryNonce) {
+        if (!isBuffering || playbackError != null || currentUrl.isBlank()) return@LaunchedEffect
+        delay(10_000L)
+        if (isBuffering && playbackError == null && !exoPlayer.isPlaying && exoPlayer.playbackState != Player.STATE_READY) {
+            if (!recoveryTriggeredForMedia) {
+                recoveryTriggeredForMedia = true
+                NetworkModule.resetConnectionsAndCookies()
+                currentOnRecoverSession()
+            } else {
+                val fb = currentActiveMedia.fallbackUrl
+                if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
+                    triedFallback = true
+                    currentUrl = fb
+                }
+            }
+        }
+    }
+
     // Player listener
-    DisposableEffect(exoPlayer, activeMedia.fallbackUrl, isLive) {
+    DisposableEffect(exoPlayer, isLive) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 isBuffering = false
@@ -438,7 +465,15 @@ fun PlayerScreen(
                     exoPlayer.playWhenReady = true
                     return
                 }
-                val fb = activeMedia.fallbackUrl
+                if (!recoveryTriggeredForMedia) {
+                    recoveryTriggeredForMedia = true
+                    isBuffering = true
+                    playbackError = null
+                    NetworkModule.resetConnectionsAndCookies()
+                    currentOnRecoverSession()
+                    return
+                }
+                val fb = currentActiveMedia.fallbackUrl
                 if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
                     pendingZapDebounce = false
                     triedFallback = true
@@ -460,8 +495,8 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
+                    stoppedByLifecycle = true
                     if (isLive) {
-                        stoppedByLifecycle = true
                         stopCurrentStreamImmediately()
                     } else {
                         onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
@@ -469,11 +504,14 @@ fun PlayerScreen(
                     }
                 }
                 Lifecycle.Event.ON_START -> {
-                    if (isLive && stoppedByLifecycle && currentUrl.isNotBlank()) {
+                    if (stoppedByLifecycle) {
                         stoppedByLifecycle = false
-                        exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, true), true)
-                        exoPlayer.prepare()
-                        exoPlayer.playWhenReady = true
+                        NetworkModule.evictIdleAndStaleConnections()
+                        if (isLive && currentUrl.isNotBlank()) {
+                            exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, true), true)
+                            exoPlayer.prepare()
+                            exoPlayer.playWhenReady = true
+                        }
                     }
                 }
                 else -> Unit
@@ -578,11 +616,20 @@ fun PlayerScreen(
                         } else {
                             false
                         }
-                    } else if (keyEvent.key == Key.Escape) {
-                        controlsVisible = false
-                        true
                     } else {
-                        false
+                        if (isConfirmKey) {
+                            if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                suppressNextConfirmKeyUp = false
+                            } else if (suppressNextConfirmKeyUp) {
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                        if (keyEvent.key == Key.Escape) {
+                            controlsVisible = false
+                            true
+                        } else {
+                            false
+                        }
                     }
                 } else {
                     when (liveOverlayMode) {
@@ -627,23 +674,41 @@ fun PlayerScreen(
                             }
                             else -> false
                         }
-                        LiveOverlayMode.CHANNELS_ONLY -> when (keyEvent.key) {
-                            Key.DirectionLeft -> {
-                                liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
-                                true
+                        LiveOverlayMode.CHANNELS_ONLY -> {
+                            if (isConfirmKey) {
+                                if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                    suppressNextConfirmKeyUp = false
+                                } else if (suppressNextConfirmKeyUp) {
+                                    return@onPreviewKeyEvent true
+                                }
                             }
-                            Key.Escape -> {
-                                liveOverlayMode = LiveOverlayMode.HIDDEN
-                                true
+                            when (keyEvent.key) {
+                                Key.DirectionLeft -> {
+                                    liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                                    true
+                                }
+                                Key.Escape -> {
+                                    liveOverlayMode = LiveOverlayMode.HIDDEN
+                                    true
+                                }
+                                else -> false
                             }
-                            else -> false
                         }
-                        LiveOverlayMode.PACKAGES_AND_CHANNELS -> when (keyEvent.key) {
-                            Key.Escape -> {
-                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
-                                true
+                        LiveOverlayMode.PACKAGES_AND_CHANNELS -> {
+                            if (isConfirmKey) {
+                                if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                    suppressNextConfirmKeyUp = false
+                                } else if (suppressNextConfirmKeyUp) {
+                                    return@onPreviewKeyEvent true
+                                }
                             }
-                            else -> false
+                            when (keyEvent.key) {
+                                Key.Escape -> {
+                                    liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                    true
+                                }
+                                else -> false
+                            }
                         }
                     }
                 }
@@ -732,9 +797,10 @@ fun PlayerScreen(
                             onClick = {
                                 playbackError = null
                                 isBuffering = true
-                                exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, isLive), true)
-                                exoPlayer.prepare()
-                                exoPlayer.play()
+                                triedFallback = false
+                                NetworkModule.resetConnectionsAndCookies()
+                                currentOnRecoverSession()
+                                localRetryNonce++
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = LiveOrangeHighlight),
                             modifier = Modifier.testTag("player_retry_button")
@@ -1136,6 +1202,10 @@ private fun LiveTvPlayerOverlay(
     }
     var focusedPackageIndex by remember { mutableIntStateOf(selectedPackageIndex) }
     var focusedChannelIndex by remember { mutableIntStateOf(selectedChannelIndex) }
+    var pendingChannelFocusOnOpen by remember(mode) {
+        mutableStateOf(mode == LiveOverlayMode.CHANNELS_ONLY)
+    }
+    var pendingScrollToPackageId by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
 
     val focusPackagesList: () -> Boolean = {
@@ -1160,19 +1230,15 @@ private fun LiveTvPlayerOverlay(
         }
     }
 
-    // Scroll & focus the appropriate column cleanly ONLY when overlay visibility/mode opens or switches
+    // Scroll & focus Packages cleanly when opening PACKAGES_AND_CHANNELS or resetting on HIDDEN
     LaunchedEffect(mode) {
         focusedPackageIndex = selectedPackageIndex
         focusedChannelIndex = selectedChannelIndex
         when (mode) {
-            LiveOverlayMode.HIDDEN -> Unit
-            LiveOverlayMode.CHANNELS_ONLY -> {
-                if (channels.isNotEmpty()) {
-                    channelsListState.scrollToItem(selectedChannelIndex)
-                }
-                androidx.compose.runtime.withFrameNanos { }
-                focusChannelsList()
+            LiveOverlayMode.HIDDEN -> {
+                pendingScrollToPackageId = null
             }
+            LiveOverlayMode.CHANNELS_ONLY -> Unit
             LiveOverlayMode.PACKAGES_AND_CHANNELS -> {
                 if (packageRows.isNotEmpty()) {
                     packagesListState.scrollToItem(selectedPackageIndex)
@@ -1183,12 +1249,34 @@ private fun LiveTvPlayerOverlay(
         }
     }
 
-    // Scroll channel list to top/active channel when user explicitly switches package while overlay is visible
-    LaunchedEffect(selectedPackageId) {
-        if (showAny && channels.isNotEmpty()) {
+    // Focus Channels cleanly as soon as mode is CHANNELS_ONLY and channels list is non-empty
+    LaunchedEffect(mode, channels.isNotEmpty(), pendingChannelFocusOnOpen) {
+        if (mode == LiveOverlayMode.CHANNELS_ONLY && pendingChannelFocusOnOpen && channels.isNotEmpty()) {
+            pendingChannelFocusOnOpen = false
+            focusedChannelIndex = selectedChannelIndex
+            channelsListState.scrollToItem(selectedChannelIndex)
+            androidx.compose.runtime.withFrameNanos { }
+            focusChannelsList()
+        }
+    }
+
+    // Scroll channel list only once the new package's filtered channels have arrived
+    LaunchedEffect(selectedPackageId, channels) {
+        if (!showAny) return@LaunchedEffect
+        val pkgToScroll = pendingScrollToPackageId ?: return@LaunchedEffect
+        if (pkgToScroll != selectedPackageId) return@LaunchedEffect
+        if (channels.isEmpty()) {
+            focusedChannelIndex = 0
+            return@LaunchedEffect
+        }
+        val matchesNewPkg = selectedPackageId == LIVE_PKG_ALL ||
+            selectedPackageId == LIVE_PKG_FAVORITE ||
+            channels.all { it.categoryId == selectedPackageId }
+        if (matchesNewPkg) {
             val targetIdx = channels.indexOfFirst { it.id == activeMedia.streamId }.coerceAtLeast(0)
             focusedChannelIndex = targetIdx
             channelsListState.scrollToItem(targetIdx)
+            pendingScrollToPackageId = null
         }
     }
 
@@ -1314,13 +1402,14 @@ private fun LiveTvPlayerOverlay(
                             ),
                             modifier = Modifier.fillMaxSize()
                         ) {
+                            val targetPkgFocusIdx = focusedPackageIndex.coerceIn(0, (packageRows.size - 1).coerceAtLeast(0))
                             itemsIndexed(
                                 items = packageRows,
                                 key = { _, cat -> cat.categoryId },
                                 contentType = { _, _ -> "package_row" }
                             ) { idx, cat ->
                                 val isSelected = selectedPackageId == cat.categoryId
-                                val fr = if (idx == selectedPackageIndex) activePackageFocusRequester else null
+                                val fr = if (idx == targetPkgFocusIdx) activePackageFocusRequester else null
                                 val numLabel = remember(idx) { (idx + 1).toString().padStart(2, '0') }
 
                                 LivePackageRow(
@@ -1332,7 +1421,12 @@ private fun LiveTvPlayerOverlay(
                                     focusRequester = fr,
                                     onFocused = { focusedPackageIndex = idx },
                                     testTag = "player_package_row_${cat.categoryId}",
-                                    onClick = { onSelectPackage(cat.categoryId) }
+                                    onClick = {
+                                        if (cat.categoryId != selectedPackageId) {
+                                            pendingScrollToPackageId = cat.categoryId
+                                        }
+                                        onSelectPackage(cat.categoryId)
+                                    }
                                 )
                             }
                         }
@@ -1464,13 +1558,14 @@ private fun LiveTvPlayerOverlay(
                                 detectTapGestures { /* absorb taps inside channels list */ }
                             }
                     ) {
+                        val targetChFocusIdx = focusedChannelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
                         itemsIndexed(
                             items = channels,
                             key = { _, ch -> ch.id },
                             contentType = { _, _ -> "channel_row" }
                         ) { idx, channel ->
                             val isCurrent = channel.id == activeMedia.streamId
-                            val fr = if (idx == selectedChannelIndex) activeChannelFocusRequester else null
+                            val fr = if (idx == targetChFocusIdx) activeChannelFocusRequester else null
                             val numLabel = remember(idx) { (idx + 1).toString().padStart(3, '0') }
 
                             LiveChannelOverlayRow(
@@ -1579,7 +1674,14 @@ private fun LiveTvPlayerOverlay(
                         when (ev.key) {
                             Key.DirectionLeft -> {
                                 showDockMenu = false
-                                focusChannelsList()
+                                if (channels.isNotEmpty()) {
+                                    focusChannelsList()
+                                } else if (!showPackages) {
+                                    onExpandPackages()
+                                    true
+                                } else {
+                                    focusPackagesList()
+                                }
                             }
                             Key.DirectionRight -> true
                             else -> false
@@ -1630,7 +1732,8 @@ private fun LiveQuickMenuRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1640,8 +1743,12 @@ private fun LiveQuickMenuRow(
                 if (focused) Modifier.background(LiveChannelFocusedFill)
                 else Modifier
             )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
+            .onDpadConfirmKeyDown(onConfirm = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -1771,7 +1878,8 @@ private fun LivePackageRow(
     testTag: String,
     onClick: () -> Unit
 ) {
-    var rowFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val rowFocused by interactionSource.collectIsFocusedAsState()
     val showPill = rowFocused || isSelected
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1781,7 +1889,6 @@ private fun LivePackageRow(
                 .padding(horizontal = 12.dp, vertical = 2.5.dp)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged {
-                    rowFocused = it.isFocused
                     if (it.isFocused) onFocused()
                 }
                 .clip(RoundedCornerShape(50))
@@ -1796,8 +1903,9 @@ private fun LivePackageRow(
                         else -> Modifier
                     }
                 )
+                .onDpadConfirmKeyDown(onConfirm = onClick)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick
                 )
@@ -1853,7 +1961,8 @@ private fun LiveChannelOverlayRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    var rowFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val rowFocused by interactionSource.collectIsFocusedAsState()
     val brightGoldHighlight = rowFocused || (isCurrent && !channelsFocusActive)
     val imageModel = remember(channel.icon, context) {
         if (channel.icon.isBlank()) null
@@ -1873,7 +1982,6 @@ private fun LiveChannelOverlayRow(
                 .padding(horizontal = 10.dp, vertical = 2.dp)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged {
-                    rowFocused = it.isFocused
                     if (it.isFocused) onFocused()
                 }
                 .clip(rowShape)
@@ -1888,8 +1996,9 @@ private fun LiveChannelOverlayRow(
                         else -> Modifier
                     }
                 )
+                .onDpadConfirmKeyDown(onConfirm = onClick)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick
                 )
@@ -1994,6 +2103,7 @@ private fun LiveDockButton(
         modifier = Modifier
             .size(46.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onDpadConfirmKeyDown(onConfirm = onClick)
             .then(
                 when {
                     isFocused -> Modifier

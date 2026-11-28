@@ -2,7 +2,9 @@ package com.example.di
 
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -29,6 +31,9 @@ class AppContainer(context: Context) {
 
     @Volatile
     private var sharedLiveLooper: Looper? = null
+
+    @Volatile
+    private var lastParkedElapsedMs: Long = 0L
 
     val iptvRepository: IptvRepository by lazy {
         IptvRepository(
@@ -59,15 +64,20 @@ class AppContainer(context: Context) {
     @OptIn(UnstableApi::class)
     fun acquireLivePlayer(context: Context): ExoPlayer {
         val currentLooper = Looper.myLooper() ?: Looper.getMainLooper()
+        val nowElapsed = SystemClock.elapsedRealtime()
         synchronized(this) {
             val existing = sharedLivePlayer
-            if (existing != null && sharedLiveLooper == currentLooper) {
+            val parkedTooLong = lastParkedElapsedMs > 0L && (nowElapsed - lastParkedElapsedMs) > 120_000L
+            val hasError = existing?.playerError != null
+            if (existing != null && sharedLiveLooper == currentLooper && !parkedTooLong && !hasError) {
+                lastParkedElapsedMs = 0L
                 return existing
             }
             runCatching { existing?.release() }
+            lastParkedElapsedMs = 0L
             val targetApp = context.applicationContext
             val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.streamingOkHttpClient)
-                .setUserAgent(NetworkModule.IPTV_USER_AGENT)
+                .setUserAgent(NetworkModule.activeUserAgent)
             val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             val trackSelector = DefaultTrackSelector(targetApp).apply {
                 parameters = buildUponParameters()
@@ -103,6 +113,7 @@ class AppContainer(context: Context) {
                     player.clearMediaItems()
                     player.clearVideoSurface()
                 }
+                lastParkedElapsedMs = SystemClock.elapsedRealtime()
             }
         }
     }
@@ -112,6 +123,7 @@ class AppContainer(context: Context) {
             runCatching { sharedLivePlayer?.release() }
             sharedLivePlayer = null
             sharedLiveLooper = null
+            lastParkedElapsedMs = 0L
         }
     }
 

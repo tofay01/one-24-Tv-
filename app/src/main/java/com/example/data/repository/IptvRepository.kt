@@ -30,11 +30,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
+
+private const val SESSION_IDLE_REVERIFY_MS = 90_000L
 
 enum class LoginErrorReason {
     INVALID_URL,
@@ -60,10 +64,20 @@ class IptvRepository(
 ) {
     @Volatile
     private var preferredUserAgent: String = NetworkModule.IPTV_USER_AGENT
+        set(value) {
+            field = value
+            NetworkModule.activeUserAgent = value
+        }
 
     @Volatile
     var latestSettings: UserSettings? = null
         private set
+
+    @Volatile
+    var lastVerifiedAtMs: Long = 0L
+        private set
+
+    private val sessionRefreshMutex = Mutex()
 
     val settingsFlow: Flow<UserSettings> = prefs.settingsFlow
         .onEach { latestSettings = it }
@@ -130,6 +144,7 @@ class IptvRepository(
                     val finalCredentials = initialCredentials.copy(hostUrl = syncOutcome.effectiveHostUrl)
                     prefs.saveSession(finalCredentials, details)
                     prefs.setLastContentUpdate(System.currentTimeMillis())
+                    lastVerifiedAtMs = System.currentTimeMillis()
                     return@withContext LoginResult.Success(details)
                 }
                 is AuthFetchResult.HttpFailure -> {
@@ -176,6 +191,7 @@ class IptvRepository(
                 )
                 prefs.saveSession(activeCreds, fallbackDetails)
                 prefs.setLastContentUpdate(System.currentTimeMillis())
+                lastVerifiedAtMs = System.currentTimeMillis()
                 return@withContext LoginResult.Success(fallbackDetails)
             }
         }
@@ -222,6 +238,7 @@ class IptvRepository(
                     prefs.saveSession(current.credentials.copy(hostUrl = syncOutcome.effectiveHostUrl), details)
                 }
                 prefs.setLastContentUpdate(System.currentTimeMillis())
+                lastVerifiedAtMs = System.currentTimeMillis()
                 Result.success(Unit)
             } else {
                 val fallbackMsg = if (authRes is AuthFetchResult.HttpFailure) {
@@ -236,26 +253,62 @@ class IptvRepository(
         }
     }
 
-    suspend fun silentVerifyAccount() = withContext(Dispatchers.IO) {
-        val current = prefs.settingsFlow.first()
-        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withContext
-        try {
-            val url = NetworkModule.buildPlayerApiUrl(current.credentials.hostUrl)
-            val res = fetchAuthWithUaFallback(
-                url = url,
-                params = mapOf(
-                    "username" to current.credentials.username,
-                    "password" to current.credentials.password
-                )
+    suspend fun silentVerifyAccount(forceRefresh: Boolean = false) {
+        recoverPlaybackSession(forceRefresh = forceRefresh)
+    }
+
+    suspend fun recoverPlaybackSession(forceRefresh: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && lastVerifiedAtMs > 0L && (now - lastVerifiedAtMs) < SESSION_IDLE_REVERIFY_MS) {
+            return@withContext true
+        }
+        sessionRefreshMutex.withLock {
+            val recheckNow = System.currentTimeMillis()
+            if (!forceRefresh && lastVerifiedAtMs > 0L && (recheckNow - lastVerifiedAtMs) < SESSION_IDLE_REVERIFY_MS) {
+                return@withLock true
+            }
+            val current = prefs.settingsFlow.first()
+            if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) {
+                return@withLock false
+            }
+
+            // Drop dead half-open sockets and expired session cookies before re-authenticating
+            NetworkModule.resetConnectionsAndCookies()
+
+            val candidates = buildCandidateHosts(
+                primaryHost = current.credentials.hostUrl,
+                details = current.accountDetails,
+                redirectedHost = null
             )
-            if (res is AuthFetchResult.SuccessJson) {
-                val details = XtreamParser.parseAuthResponse(res.json)
-                if (details.auth == 1) {
-                    prefs.updateAccountDetails(details)
+            val params = mapOf(
+                "username" to current.credentials.username,
+                "password" to current.credentials.password
+            )
+            for (candidateHost in candidates) {
+                try {
+                    val url = NetworkModule.buildPlayerApiUrl(candidateHost)
+                    val res = fetchAuthWithUaFallback(url = url, params = params)
+                    if (res is AuthFetchResult.SuccessJson) {
+                        val details = XtreamParser.parseAuthResponse(res.json)
+                        if (details.auth == 1) {
+                            val resolvedHost = res.redirectedHost
+                                ?.let { NetworkModule.normalizeHostUrl(it) }
+                                ?.takeIf { it.isNotBlank() }
+                                ?: candidateHost
+                            if (resolvedHost != current.credentials.hostUrl) {
+                                prefs.saveSession(current.credentials.copy(hostUrl = resolvedHost), details)
+                            } else {
+                                prefs.updateAccountDetails(details)
+                            }
+                            lastVerifiedAtMs = System.currentTimeMillis()
+                            return@withLock true
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Try next candidate host; keep offline cache usable if server is temporarily unreachable
                 }
             }
-        } catch (_: Throwable) {
-            // Keep offline cache usable when server is temporarily unreachable
+            false
         }
     }
 
@@ -1387,6 +1440,8 @@ class IptvRepository(
     }
 
     suspend fun logout() {
+        lastVerifiedAtMs = 0L
+        NetworkModule.resetConnectionsAndCookies()
         prefs.logoutKeepHost()
     }
 }

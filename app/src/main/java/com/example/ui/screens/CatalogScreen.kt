@@ -103,6 +103,7 @@ import com.example.domain.model.MediaContentType
 import com.example.domain.model.SortOrder
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ParentalPinDialog
+import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianBorder
@@ -604,6 +605,7 @@ private fun PackageRowItem(
                 },
                 shape = RoundedCornerShape(8.dp)
             )
+            .onDpadConfirmKeyDown(onConfirm = onClick)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -786,6 +788,7 @@ private fun LiveChannelCard(
                 color = if (isFocused) CatalogFocusBorder else ObsidianBorder.copy(alpha = 0.7f),
                 shape = RoundedCornerShape(10.dp)
             )
+            .onDpadConfirmKeyDown(enabled = isFocused, onConfirm = onClick)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -939,6 +942,7 @@ private fun MediaPosterCard(
                 color = if (isFocused) CatalogFocusBorder else Color(0xFF3B2412),
                 shape = cardShape
             )
+            .onDpadConfirmKeyDown(enabled = isFocused, onConfirm = onClick)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

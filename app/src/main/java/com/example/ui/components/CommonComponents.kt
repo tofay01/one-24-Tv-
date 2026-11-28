@@ -29,12 +29,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -53,6 +60,41 @@ import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+fun Modifier.onDpadConfirmKeyDown(
+    enabled: Boolean = true,
+    onConfirm: () -> Unit
+): Modifier = composed {
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnConfirm by rememberUpdatedState(onConfirm)
+    var consumedConfirmDown by remember { mutableStateOf(false) }
+
+    onPreviewKeyEvent { ev ->
+        val isConfirm = ev.key == Key.DirectionCenter ||
+            ev.key == Key.Enter ||
+            ev.key == Key.NumPadEnter
+        if (!isConfirm) return@onPreviewKeyEvent false
+        when (ev.type) {
+            KeyEventType.KeyDown -> {
+                if (!currentEnabled) return@onPreviewKeyEvent false
+                if (ev.nativeKeyEvent.repeatCount == 0) {
+                    consumedConfirmDown = true
+                    currentOnConfirm()
+                }
+                true
+            }
+            KeyEventType.KeyUp -> {
+                if (consumedConfirmDown) {
+                    consumedConfirmDown = false
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+}
 
 @Composable
 fun One24BrandMark(

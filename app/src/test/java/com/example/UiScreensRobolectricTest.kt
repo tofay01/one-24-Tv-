@@ -322,6 +322,102 @@ class UiScreensRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun livePlayerScreen_singleOkPress_switchesPackageAndChannelImmediately() {
+        val categories = listOf(
+            CategoryItem("cat_bein", "BEIN SPORT", MediaContentType.LIVE),
+            CategoryItem("cat_4k", "BEINSPORT 4k", MediaContentType.LIVE)
+        )
+        val allChannels = listOf(
+            ChannelItem(id = "101", name = "beIN 1", icon = "", type = MediaContentType.LIVE, categoryId = "cat_bein", streamNumber = 1),
+            ChannelItem(id = "201", name = "beIN 4K", icon = "", type = MediaContentType.LIVE, categoryId = "cat_4k", streamNumber = 2)
+        )
+        var selectedPkg by mutableStateOf("cat_bein")
+        var switchedChannelId: String? = null
+        var switchCount = 0
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = ActiveMediaItem(
+                        contentType = MediaContentType.LIVE,
+                        streamId = "101",
+                        title = "beIN 1",
+                        icon = "",
+                        categoryId = "cat_bein",
+                        containerExtension = "",
+                        directSource = ""
+                    ),
+                    epgPrograms = emptyList(),
+                    liveChannels = allChannels.filter { it.categoryId == selectedPkg },
+                    liveCategories = categories,
+                    selectedPackageId = selectedPkg,
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {
+                        switchedChannelId = it.id
+                        switchCount++
+                    },
+                    onSelectPackage = { selectedPkg = it },
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        // Open overlay via realistic remote OK press (KeyDown -> frame settles & focuses row -> KeyUp)
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            keyDown(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+
+        // Expand packages with DirectionLeft, move Down to cat_4k, and press OK once (KeyDown -> immediate switch)
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_packages_overlay").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+
+        // Single OK keyDown must switch package immediately without requiring a second press or KeyUp
+        composeRule.onNodeWithTag("player_package_row_cat_4k").performKeyInput {
+            keyDown(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals("cat_4k", selectedPkg)
+        composeRule.onNodeWithTag("player_package_row_cat_4k").performKeyInput {
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals("cat_4k", selectedPkg)
+
+        // Move Right into the new package's channels list and press OK once -> switches channel immediately
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channel_row_201").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals("201", switchedChannelId)
+        org.junit.Assert.assertEquals(1, switchCount)
+        composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun livePlayerScreen_downAndUpZapsNextAndPreviousChannelSmoothly() {
         val channels = listOf(
             ChannelItem(id = "101", name = "Channel One", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 1),
@@ -703,6 +799,49 @@ class UiScreensRobolectricTest {
         org.junit.Assert.assertEquals("cat_sp" to true, toggled)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun bouquetsScreen_okKeyTogglesImmediatelyOnSinglePress() {
+        val cats = listOf(
+            CategoryItem(categoryId = "cat_fr", categoryName = "France HD", type = MediaContentType.LIVE)
+        )
+        var toggleCount = 0
+        var lastToggled: Pair<String, Boolean>? = null
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "fr") {
+                    BouquetsScreen(
+                        categories = cats,
+                        hiddenCategoryIds = emptySet(),
+                        onBack = {},
+                        onToggleBouquet = { id, enabled ->
+                            toggleCount++
+                            lastToggled = id to enabled
+                        }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Row 0 is Favorites; move Down twice to reach cat_fr and press OK once
+        composeRule.onNodeWithTag("bouquet_row___pkg_fav__").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bouquet_row___pkg_all__").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bouquet_row_cat_fr").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, toggleCount)
+        org.junit.Assert.assertEquals("cat_fr" to false, lastToggled)
+    }
+
     @Test
     fun iptvDao_preferredChannel_picksFirstChannelOfFirstBouquet_andSkipsHidden() =
         kotlinx.coroutines.runBlocking {
@@ -764,7 +903,7 @@ class UiScreensRobolectricTest {
         val apiHttp = com.example.data.remote.NetworkModule.okHttpClient
         org.junit.Assert.assertNotSame(apiHttp, streamHttp)
         org.junit.Assert.assertEquals(8_000, streamHttp.connectTimeoutMillis)
-        org.junit.Assert.assertEquals(20_000, streamHttp.readTimeoutMillis)
+        org.junit.Assert.assertEquals(15_000, streamHttp.readTimeoutMillis)
 
         container.releaseLivePlayer()
     }
@@ -804,5 +943,125 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithText("vipUser").assertIsDisplayed()
         composeRule.onNodeWithText(secretHost, substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Hôte du serveur").assertDoesNotExist()
+    }
+
+    @Test
+    fun networkModule_resetConnectionsAndCookies_clearsCookiesAndTracksActiveUa() {
+        val url = okhttp3.HttpUrl.Builder()
+            .scheme("http")
+            .host("20272028.com")
+            .port(2095)
+            .addPathSegment("live")
+            .build()
+        val cookie = okhttp3.Cookie.Builder()
+            .domain("20272028.com")
+            .path("/")
+            .name("session_id")
+            .value("stale_token")
+            .build()
+
+        val jar = com.example.data.remote.NetworkModule.streamingOkHttpClient.cookieJar
+        jar.saveFromResponse(url, listOf(cookie))
+        org.junit.Assert.assertEquals(1, jar.loadForRequest(url).size)
+
+        com.example.data.remote.NetworkModule.activeUserAgent = "TiviMate/4.7.0"
+        com.example.data.remote.NetworkModule.resetConnectionsAndCookies()
+        org.junit.Assert.assertTrue(jar.loadForRequest(url).isEmpty())
+        org.junit.Assert.assertEquals("TiviMate/4.7.0", com.example.data.remote.NetworkModule.activeUserAgent)
+
+        com.example.data.remote.NetworkModule.activeUserAgent = com.example.data.remote.NetworkModule.IPTV_USER_AGENT
+    }
+
+    @Test
+    fun livePlayerPool_recreatesPlayerAfterIdleTimeout() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val container = com.example.di.AppContainer.get(ctx)
+        val first = container.acquireLivePlayer(ctx)
+        container.parkLivePlayer(first)
+
+        // Immediate acquire reuses warm player
+        val second = container.acquireLivePlayer(ctx)
+        org.junit.Assert.assertSame(first, second)
+
+        container.parkLivePlayer(second)
+        // Advance Robolectric SystemClock beyond 120_000 ms idle threshold
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(180_000L))
+
+        val third = container.acquireLivePlayer(ctx)
+        org.junit.Assert.assertNotSame(second, third)
+
+        container.releaseLivePlayer()
+    }
+
+    @Test
+    fun playerViewModel_recoverSessionAndReload_incrementsNonceAndUpdatesUrls() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            ctx,
+            com.example.data.local.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+        var apiCalls = 0
+        val fakeApi = object : com.example.data.remote.XtreamApiService {
+            override suspend fun callApi(
+                url: String,
+                params: Map<String, String>,
+                userAgent: String
+            ): retrofit2.Response<okhttp3.ResponseBody> {
+                apiCalls++
+                val json = """
+                    {
+                      "user_info": {"username": "vipUser", "status": "Active", "auth": 1, "exp_date": "1893456000"},
+                      "server_info": {"url": "20272028.com", "port": "2095", "server_protocol": "http"}
+                    }
+                """.trimIndent()
+                return retrofit2.Response.success(
+                    okhttp3.ResponseBody.create(null, json)
+                )
+            }
+        }
+        try {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                prefs.saveSession(
+                    ServerCredentials(
+                        profileName = "ONE 24 TV",
+                        hostUrl = "http://20272028.com:2095",
+                        username = "vipUser",
+                        password = "secret"
+                    ),
+                    AccountDetails(username = "vipUser", status = "Active", auth = 1)
+                )
+            }
+            val repo = com.example.data.repository.IptvRepository(fakeApi, db.iptvDao(), prefs)
+            val vm = com.example.ui.viewmodel.PlayerViewModel(
+                repository = repo,
+                initialContentType = MediaContentType.VOD,
+                initialStreamId = "555",
+                initialTitle = "Action Movie",
+                initialIcon = "",
+                initialCategoryId = "10",
+                initialExtension = "mp4",
+                initialDirectSource = "",
+                initialSeriesId = "",
+                initialSeasonNum = 0,
+                initialEpisodeNum = 0
+            )
+
+            val initialNonce = vm.playbackReloadNonce.value
+            var done = false
+            vm.recoverSessionAndReload { done = true }
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (!done && System.currentTimeMillis() < deadline) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                Thread.sleep(25L)
+            }
+            org.junit.Assert.assertTrue("recoverSessionAndReload did not complete in time", done)
+
+            org.junit.Assert.assertTrue(apiCalls >= 1)
+            org.junit.Assert.assertEquals(initialNonce + 1, vm.playbackReloadNonce.value)
+            org.junit.Assert.assertTrue(vm.activeMedia.value.primaryUrl.contains("/movie/vipUser/secret/555.mp4"))
+        } finally {
+            db.close()
+        }
     }
 }

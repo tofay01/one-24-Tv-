@@ -67,23 +67,26 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.MediaContentType
+import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.viewmodel.LIVE_PKG_ALL
 import com.example.ui.viewmodel.LIVE_PKG_FAVORITE
 import java.util.Locale
 
-private val BouquetsCharcoal = Color(0xFF101116)
-private val BouquetsCrimsonShard = Color(0xFFC41827)
-private val BouquetsCrimsonDeep = Color(0xFF6A0B16)
-private val BouquetsSteelBlue = Color(0xFF3F5677)
-private val BouquetsSteelDeep = Color(0xFF1F2B3E)
-private val BouquetsCyanLine = Color(0xFF8EF0FF)
-private val BouquetsRowHighlightLeft = Color(0xFFCF1C24)
-private val BouquetsRowHighlightMid = Color(0xFF7B1117)
-private val BouquetsThumbActive = Color(0xFFFF3647)
-private val BouquetsTrackActive = Color(0xFF9E212B)
-private val BouquetsTrackOff = Color(0xFF3B404C)
-private val BouquetsThumbOff = Color(0xFF7F8694)
+private val BouquetsObsidian = Color(0xFF090502)
+private val BouquetsGoldShard = Color(0xFFB57826)
+private val BouquetsBronzeDeep = Color(0xFF472708)
+private val BouquetsEspressoShard = Color(0xFF2B1707)
+private val BouquetsEspressoShadow = Color(0xFF160B03)
+private val BouquetsGoldLine = Color(0xFFFFE59E)
+private val BouquetsGoldPrimary = Color(0xFFF5B951)
+private val BouquetsRowHighlightLeft = Color(0xFFD69432)
+private val BouquetsRowHighlightMid = Color(0xFF6B3E0E)
+private val BouquetsRowFocusBorder = Color(0xFFFFEAAD)
+private val BouquetsThumbActive = Color(0xFFFFD466)
+private val BouquetsTrackActive = Color(0xFF8C5616)
+private val BouquetsTrackOff = Color(0xFF34271B)
+private val BouquetsThumbOff = Color(0xFF8C7A65)
 
 private data class BouquetDisplayRow(
     val id: String,
@@ -109,7 +112,7 @@ fun BouquetsScreen(
                     id = LIVE_PKG_FAVORITE,
                     label = favLabel.uppercase(Locale.getDefault()),
                     icon = Icons.Filled.Favorite,
-                    badgeTint = Color(0xFFFF4057)
+                    badgeTint = Color(0xFFFFB74D)
                 )
             )
             add(
@@ -117,7 +120,7 @@ fun BouquetsScreen(
                     id = LIVE_PKG_ALL,
                     label = allLabel.uppercase(Locale.getDefault()),
                     icon = Icons.Filled.LiveTv,
-                    badgeTint = BouquetsCyanLine
+                    badgeTint = BouquetsGoldLine
                 )
             )
             categories.forEach { cat ->
@@ -146,7 +149,7 @@ fun BouquetsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(BouquetsCharcoal)
+                .background(BouquetsObsidian)
                 .testTag("bouquets_screen")
         ) {
             BouquetsGeometricShardBackground(modifier = Modifier.fillMaxSize())
@@ -168,7 +171,7 @@ fun BouquetsScreen(
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
                         letterSpacing = 1.6.sp,
-                        color = Color.White,
+                        color = Color(0xFFFFF8E8),
                         modifier = Modifier.testTag("bouquets_header_title")
                     )
 
@@ -182,11 +185,11 @@ fun BouquetsScreen(
                             .clip(CircleShape)
                             .background(
                                 if (backFocused) BouquetsRowHighlightLeft
-                                else Color.White.copy(alpha = 0.08f)
+                                else Color(0xFF231306).copy(alpha = 0.85f)
                             )
                             .border(
                                 width = if (backFocused) 2.dp else 1.dp,
-                                color = if (backFocused) BouquetsCyanLine else Color.White.copy(alpha = 0.22f),
+                                color = if (backFocused) BouquetsGoldLine else BouquetsGoldPrimary.copy(alpha = 0.35f),
                                 shape = CircleShape
                             )
                             .testTag("bouquets_back_button")
@@ -194,7 +197,7 @@ fun BouquetsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
-                            tint = Color.White
+                            tint = if (backFocused) Color(0xFF1A1005) else BouquetsGoldLine
                         )
                     }
                 }
@@ -208,9 +211,9 @@ fun BouquetsScreen(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    BouquetsCyanLine,
-                                    BouquetsCyanLine.copy(alpha = 0.85f),
-                                    BouquetsCyanLine.copy(alpha = 0.35f)
+                                    BouquetsGoldLine,
+                                    BouquetsGoldPrimary.copy(alpha = 0.88f),
+                                    BouquetsGoldShard.copy(alpha = 0.32f)
                                 )
                             )
                         )
@@ -278,16 +281,16 @@ private fun BouquetToggleRow(
                     Modifier
                         .background(
                             Brush.horizontalGradient(
-                                0.0f to BouquetsRowHighlightLeft.copy(alpha = 0.96f),
-                                0.38f to BouquetsRowHighlightMid.copy(alpha = 0.76f),
-                                0.78f to Color.Transparent
+                                0.0f to BouquetsRowHighlightLeft.copy(alpha = 0.94f),
+                                0.42f to BouquetsRowHighlightMid.copy(alpha = 0.78f),
+                                0.84f to Color.Transparent
                             )
                         )
                         .border(
-                            width = 1.dp,
+                            width = 1.1.dp,
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xFFFF7277),
+                                    BouquetsRowFocusBorder,
                                     Color.Transparent
                                 )
                             ),
@@ -297,6 +300,7 @@ private fun BouquetToggleRow(
                     Modifier.background(Color.Transparent)
                 }
             )
+            .onDpadConfirmKeyDown(onConfirm = onToggle)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -310,14 +314,18 @@ private fun BouquetToggleRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF0A0B0F).copy(alpha = 0.85f))
-                .border(1.4.dp, Color.White.copy(alpha = if (isFocused) 0.95f else 0.78f), CircleShape),
+                .background(Color(0xFF170D04).copy(alpha = 0.90f))
+                .border(
+                    width = 1.4.dp,
+                    color = if (isFocused) BouquetsGoldLine else BouquetsGoldPrimary.copy(alpha = 0.55f),
+                    shape = CircleShape
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = row.icon,
                 contentDescription = null,
-                tint = if (enabled) row.badgeTint else Color.White.copy(alpha = 0.45f),
+                tint = if (enabled) row.badgeTint else Color(0xFF9C8A70).copy(alpha = 0.52f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -330,7 +338,7 @@ private fun BouquetToggleRow(
             fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold,
             fontSize = 15.5.sp,
             letterSpacing = 0.6.sp,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.52f),
+            color = if (enabled) Color(0xFFFFF8EA) else Color(0xFFB5A48B).copy(alpha = 0.58f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -394,19 +402,19 @@ private fun BouquetsGeometricShardBackground(modifier: Modifier = Modifier) {
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Ambient left crimson and bottom steel vignette
+        // Deep espresso-obsidian base matching Dashboard & Login screens
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF1F090E),
-                    BouquetsCharcoal,
-                    Color(0xFF101622)
+                    Color(0xFF231205),
+                    BouquetsObsidian,
+                    Color(0xFF1A0D04)
                 )
             )
         )
 
-        // Large diagonal steel-blue shard bottom-right
-        val blueShardRight = Path().apply {
+        // Large diagonal warm espresso shard bottom-right
+        val espressoShardRight = Path().apply {
             moveTo(w * 0.44f, h)
             lineTo(w, h * 0.38f)
             lineTo(w, h * 0.86f)
@@ -414,28 +422,28 @@ private fun BouquetsGeometricShardBackground(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(
-            path = blueShardRight,
+            path = espressoShardRight,
             brush = Brush.linearGradient(
-                colors = listOf(BouquetsSteelBlue.copy(alpha = 0.56f), BouquetsSteelDeep.copy(alpha = 0.34f))
+                colors = listOf(BouquetsEspressoShard.copy(alpha = 0.72f), BouquetsEspressoShadow.copy(alpha = 0.45f))
             )
         )
 
-        // Secondary diagonal steel shard center-bottom
-        val blueShardMid = Path().apply {
+        // Secondary diagonal dark bronze shard center-bottom
+        val bronzeShardMid = Path().apply {
             moveTo(w * 0.08f, h * 0.72f)
             lineTo(w * 0.52f, h * 0.24f)
             lineTo(w * 0.34f, h * 0.88f)
             close()
         }
         drawPath(
-            path = blueShardMid,
+            path = bronzeShardMid,
             brush = Brush.linearGradient(
-                colors = listOf(BouquetsSteelBlue.copy(alpha = 0.32f), Color.Transparent)
+                colors = listOf(BouquetsBronzeDeep.copy(alpha = 0.42f), Color.Transparent)
             )
         )
 
-        // Sweeping crimson geometric shard cutting diagonally across right-center
-        val crimsonShardMain = Path().apply {
+        // Sweeping amber-gold geometric shard cutting diagonally across right-center
+        val goldShardMain = Path().apply {
             moveTo(w * 0.20f, h)
             lineTo(w * 0.72f, h * 0.34f)
             lineTo(w * 0.58f, h * 0.86f)
@@ -443,14 +451,14 @@ private fun BouquetsGeometricShardBackground(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(
-            path = crimsonShardMain,
+            path = goldShardMain,
             brush = Brush.linearGradient(
-                colors = listOf(BouquetsCrimsonShard.copy(alpha = 0.58f), BouquetsCrimsonDeep.copy(alpha = 0.24f))
+                colors = listOf(BouquetsGoldShard.copy(alpha = 0.36f), BouquetsBronzeDeep.copy(alpha = 0.18f))
             )
         )
 
-        // Left crimson glow triangle behind top rows
-        val crimsonShardLeft = Path().apply {
+        // Left warm gold glow triangle behind top rows
+        val goldShardLeft = Path().apply {
             moveTo(0f, h * 0.22f)
             lineTo(w * 0.76f, h * 0.04f)
             lineTo(w * 0.28f, h * 0.56f)
@@ -458,14 +466,14 @@ private fun BouquetsGeometricShardBackground(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(
-            path = crimsonShardLeft,
+            path = goldShardLeft,
             brush = Brush.linearGradient(
-                colors = listOf(BouquetsCrimsonShard.copy(alpha = 0.35f), Color.Transparent)
+                colors = listOf(BouquetsGoldShard.copy(alpha = 0.26f), Color.Transparent)
             )
         )
 
-        // Subtle crisp red accent facet edge
-        val crimsonEdge = Path().apply {
+        // Subtle crisp champagne-gold facet rim
+        val goldEdge = Path().apply {
             moveTo(w * 0.02f, h * 0.92f)
             lineTo(w * 0.84f, h * 0.14f)
             lineTo(w * 0.79f, h * 0.21f)
@@ -473,9 +481,9 @@ private fun BouquetsGeometricShardBackground(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(
-            path = crimsonEdge,
+            path = goldEdge,
             brush = Brush.horizontalGradient(
-                colors = listOf(Color(0xFFFF3A49).copy(alpha = 0.34f), Color.Transparent)
+                colors = listOf(BouquetsGoldLine.copy(alpha = 0.26f), Color.Transparent)
             )
         )
     }
@@ -494,8 +502,8 @@ private fun iconForBouquetName(name: String): ImageVector {
 private fun badgeTintForBouquet(name: String): Color {
     val upper = name.uppercase(Locale.US)
     return when {
-        "SPORT" in upper || "LIGUE" in upper || "BEIN" in upper -> Color(0xFFB4F047)
-        "VIP" in upper || "4K" in upper -> Color(0xFFFFD54F)
-        else -> Color.White
+        "SPORT" in upper || "LIGUE" in upper || "BEIN" in upper -> Color(0xFFE8C96D)
+        "VIP" in upper || "4K" in upper -> BouquetsGoldLine
+        else -> Color(0xFFF4EFE4)
     }
 }
