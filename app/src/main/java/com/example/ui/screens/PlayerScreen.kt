@@ -83,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -109,8 +111,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -355,6 +361,9 @@ fun PlayerScreen(
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showTracksDialog by remember { mutableStateOf(false) }
     var showEpgDialog by remember { mutableStateOf(false) }
+    var channelsFocusActive by remember(isLive, liveOverlayMode) { mutableStateOf(false) }
+    var channelStepFocusNonce by remember { mutableIntStateOf(0) }
+    var channelStepTargetIdx by remember { mutableIntStateOf(0) }
 
     val rootFocusRequester = remember { FocusRequester() }
     val rightDockFocusRequester = remember { FocusRequester() }
@@ -687,6 +696,28 @@ fun PlayerScreen(
                                     liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
                                     true
                                 }
+                                Key.DirectionDown -> {
+                                    if (!channelsFocusActive && liveChannels.isNotEmpty()) {
+                                        val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
+                                            .coerceAtLeast(0)
+                                        channelStepTargetIdx = (curIdx + 1).coerceAtMost(liveChannels.lastIndex)
+                                        channelStepFocusNonce++
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                Key.DirectionUp -> {
+                                    if (!channelsFocusActive && liveChannels.isNotEmpty()) {
+                                        val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
+                                            .coerceAtLeast(0)
+                                        channelStepTargetIdx = (curIdx - 1).coerceAtLeast(0)
+                                        channelStepFocusNonce++
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                                 Key.Escape -> {
                                     liveOverlayMode = LiveOverlayMode.HIDDEN
                                     true
@@ -856,6 +887,10 @@ fun PlayerScreen(
                 searchQuery = liveSearchQuery,
                 showSearchBar = showLiveSearchBar,
                 rightDockFocusRequester = rightDockFocusRequester,
+                channelsFocusActive = channelsFocusActive,
+                onChannelsFocusChanged = { channelsFocusActive = it },
+                channelStepFocusNonce = channelStepFocusNonce,
+                channelStepTargetIdx = channelStepTargetIdx,
                 onExpandPackages = { liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS },
                 onCollapsePackages = { liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY },
                 onSelectPackage = { pkgId -> onSelectPackage(pkgId) },
@@ -1147,6 +1182,7 @@ private fun FocusableTopPlayerButton(
     }
 }
 
+@kotlin.OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun LiveTvPlayerOverlay(
     mode: LiveOverlayMode,
@@ -1158,6 +1194,10 @@ private fun LiveTvPlayerOverlay(
     searchQuery: String,
     showSearchBar: Boolean,
     rightDockFocusRequester: FocusRequester,
+    channelsFocusActive: Boolean,
+    onChannelsFocusChanged: (Boolean) -> Unit,
+    channelStepFocusNonce: Int,
+    channelStepTargetIdx: Int,
     onExpandPackages: () -> Unit,
     onCollapsePackages: () -> Unit,
     onSelectPackage: (String) -> Unit,
@@ -1193,6 +1233,8 @@ private fun LiveTvPlayerOverlay(
     val channelsListState = rememberLazyListState()
     val activePackageFocusRequester = remember { FocusRequester() }
     val activeChannelFocusRequester = remember { FocusRequester() }
+    val latestChannels by rememberUpdatedState(channels)
+    val latestChannelsFocusActive by rememberUpdatedState(channelsFocusActive)
 
     val selectedPackageIndex = remember(packageRows, selectedPackageId) {
         packageRows.indexOfFirst { it.categoryId == selectedPackageId }.coerceAtLeast(0)
@@ -1200,16 +1242,15 @@ private fun LiveTvPlayerOverlay(
     val selectedChannelIndex = remember(channels, activeMedia.streamId) {
         channels.indexOfFirst { it.id == activeMedia.streamId }.coerceAtLeast(0)
     }
-    var focusedPackageIndex by remember { mutableIntStateOf(selectedPackageIndex) }
-    var focusedChannelIndex by remember { mutableIntStateOf(selectedChannelIndex) }
-    var pendingChannelFocusOnOpen by remember(mode) {
-        mutableStateOf(mode == LiveOverlayMode.CHANNELS_ONLY)
-    }
+    var focusedPackageIndex by remember(mode) { mutableIntStateOf(selectedPackageIndex) }
+    var focusedChannelIndex by remember(mode) { mutableIntStateOf(selectedChannelIndex) }
     var pendingScrollToPackageId by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
 
     val focusPackagesList: () -> Boolean = {
         runCatching {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
             activePackageFocusRequester.requestFocus()
             true
         }.getOrElse {
@@ -1219,44 +1260,83 @@ private fun LiveTvPlayerOverlay(
 
     val focusChannelsList: () -> Boolean = {
         runCatching {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
             activeChannelFocusRequester.requestFocus()
             true
-        }.getOrElse {
-            focusManager.moveFocus(FocusDirection.Right) ||
-                runCatching {
-                    rightDockFocusRequester.requestFocus()
-                    true
-                }.getOrDefault(false)
-        }
+        }.getOrDefault(false)
     }
 
-    // Scroll & focus Packages cleanly when opening PACKAGES_AND_CHANNELS or resetting on HIDDEN
+    // Scroll & focus the exact active package or channel row cleanly when opening overlay
     LaunchedEffect(mode) {
-        focusedPackageIndex = selectedPackageIndex
-        focusedChannelIndex = selectedChannelIndex
+        val pkgIdx = selectedPackageIndex.coerceIn(0, (packageRows.size - 1).coerceAtLeast(0))
+        focusedPackageIndex = pkgIdx
         when (mode) {
             LiveOverlayMode.HIDDEN -> {
                 pendingScrollToPackageId = null
+                onChannelsFocusChanged(false)
             }
-            LiveOverlayMode.CHANNELS_ONLY -> Unit
-            LiveOverlayMode.PACKAGES_AND_CHANNELS -> {
-                if (packageRows.isNotEmpty()) {
-                    packagesListState.scrollToItem(selectedPackageIndex)
+            LiveOverlayMode.CHANNELS_ONLY -> {
+                if (latestChannels.isEmpty()) {
+                    snapshotFlow { latestChannels.isNotEmpty() }.first { it }
                 }
-                androidx.compose.runtime.withFrameNanos { }
-                focusPackagesList()
+                val chList = latestChannels
+                if (chList.isNotEmpty()) {
+                    val chIdx = chList.indexOfFirst { it.id == activeMedia.streamId }
+                        .coerceIn(0, chList.lastIndex)
+                    focusedChannelIndex = chIdx
+                    channelsListState.scrollToItem(chIdx)
+                    for (attempt in 0 until 8) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        if (latestChannelsFocusActive) break
+                        val visible = channelsListState.layoutInfo.visibleItemsInfo.any { it.index == chIdx }
+                        if (visible) {
+                            runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
+                            runCatching { activeChannelFocusRequester.requestFocus() }
+                        }
+                    }
+                }
+            }
+            LiveOverlayMode.PACKAGES_AND_CHANNELS -> {
+                val chList = latestChannels
+                if (chList.isNotEmpty()) {
+                    focusedChannelIndex = chList.indexOfFirst { it.id == activeMedia.streamId }
+                        .coerceIn(0, chList.lastIndex)
+                }
+                if (packageRows.isNotEmpty()) {
+                    packagesListState.scrollToItem(pkgIdx)
+                    for (attempt in 0 until 8) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        val visible = packagesListState.layoutInfo.visibleItemsInfo.any { it.index == pkgIdx }
+                        if (visible) {
+                            runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
+                            if (runCatching { activePackageFocusRequester.requestFocus() }.isSuccess) break
+                        }
+                    }
+                }
             }
         }
     }
 
-    // Focus Channels cleanly as soon as mode is CHANNELS_ONLY and channels list is non-empty
-    LaunchedEffect(mode, channels.isNotEmpty(), pendingChannelFocusOnOpen) {
-        if (mode == LiveOverlayMode.CHANNELS_ONLY && pendingChannelFocusOnOpen && channels.isNotEmpty()) {
-            pendingChannelFocusOnOpen = false
-            focusedChannelIndex = selectedChannelIndex
-            channelsListState.scrollToItem(selectedChannelIndex)
+    // Touch-mode safety net: if overlay was opened via finger tap so no channel row held focus yet,
+    // pressing Down/Up focuses the exact adjacent channel row directly instead of jumping to the middle
+    LaunchedEffect(channelStepFocusNonce) {
+        if (channelStepFocusNonce <= 0 || mode != LiveOverlayMode.CHANNELS_ONLY) return@LaunchedEffect
+        val chList = latestChannels
+        if (chList.isEmpty()) return@LaunchedEffect
+        val targetIdx = channelStepTargetIdx.coerceIn(0, chList.lastIndex)
+        focusedChannelIndex = targetIdx
+        val isVisible = channelsListState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
+        if (!isVisible) {
+            channelsListState.scrollToItem(targetIdx)
+        }
+        for (attempt in 0 until 8) {
             androidx.compose.runtime.withFrameNanos { }
-            focusChannelsList()
+            if (latestChannelsFocusActive) break
+            val visibleNow = channelsListState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
+            if (visibleNow) {
+                runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
+                runCatching { activeChannelFocusRequester.requestFocus() }
+            }
         }
     }
 
@@ -1307,7 +1387,6 @@ private fun LiveTvPlayerOverlay(
     }
     val outerVerticalPadding = if (isCompactHeight) 10.dp else 18.dp
     val outerStartPadding = if (isCompactWidth) 6.dp else 14.dp
-    var channelsFocusActive by remember { mutableStateOf(false) }
 
     val packagesShape = remember(density, cornerRadius, curveDepth) {
         GenericShape { size, _ ->
@@ -1467,7 +1546,7 @@ private fun LiveTvPlayerOverlay(
                         }
                         .clip(channelsShape)
                         .focusGroup()
-                        .onFocusChanged { channelsFocusActive = it.hasFocus }
+                        .onFocusChanged { onChannelsFocusChanged(it.hasFocus) }
                         .pointerInput(showPackages) {
                             detectHorizontalDragGestures { _, dragAmount ->
                                 if (dragAmount > 22f && !showPackages) {

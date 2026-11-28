@@ -151,7 +151,7 @@ fun DashboardScreen(
         if (index == lastAnnouncedTile && (now - lastAnnouncedAtMs) < 220L) return
         lastAnnouncedTile = index
         lastAnnouncedAtMs = now
-        focusAudioFeedback.announceTileFocus(index, tileTitles[index])
+        focusAudioFeedback.playTileFocusTone(index)
     }
 
     LaunchedEffect(Unit) {

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -1112,5 +1113,66 @@ class UiScreensRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dashboard_copyright_banner").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_tapAndDown_movesFocusDirectlyToNextChannel() {
+        val channels = (1..12).map { num ->
+            ChannelItem(
+                id = (100 + num).toString(),
+                name = "Channel $num",
+                icon = "",
+                type = MediaContentType.LIVE,
+                categoryId = "cat_1",
+                streamNumber = num
+            )
+        }
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.LIVE,
+            streamId = "102",
+            title = "Channel 2",
+            icon = "",
+            categoryId = "cat_1",
+            containerExtension = "",
+            directSource = ""
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = listOf(CategoryItem("cat_1", "General", MediaContentType.LIVE)),
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        // 1. Tap screen to open channels overlay -> active channel 102 must have focus, and single Down must go directly to 103
+        composeRule.onNodeWithTag("player_root").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_channel_row_102").assertIsFocused()
+
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channel_row_103").assertIsFocused()
+
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channel_row_104").assertIsFocused()
     }
 }

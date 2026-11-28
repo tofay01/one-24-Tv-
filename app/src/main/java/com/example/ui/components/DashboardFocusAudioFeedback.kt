@@ -1,86 +1,33 @@
 package com.example.ui.components
 
-import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import android.speech.tts.TextToSpeech
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
-class DashboardFocusAudioFeedback(
-    context: Context,
-    initialLocale: Locale
-) {
-    private val appContext = context.applicationContext
+class DashboardFocusAudioFeedback {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var currentLocale: Locale = initialLocale
-    @Volatile
-    private var ttsReady: Boolean = false
-    private var tts: TextToSpeech? = null
+
     @Volatile
     private var released = false
 
     // Distinct pleasant C-major triad pitches per tile (Live TV -> Movies -> Series)
     private val tileFrequenciesHz = doubleArrayOf(523.25, 659.25, 783.99)
 
-    init {
-        runCatching {
-            tts = TextToSpeech(appContext) { status ->
-                if (!released && status == TextToSpeech.SUCCESS) {
-                    ttsReady = true
-                    applyLocale(currentLocale)
-                }
-            }
-        }
-    }
-
-    fun updateLocale(locale: Locale) {
-        currentLocale = locale
-        if (ttsReady) {
-            applyLocale(locale)
-        }
-    }
-
-    private fun applyLocale(locale: Locale) {
-        runCatching {
-            val engine = tts ?: return
-            val res = engine.setLanguage(locale)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.setLanguage(Locale.getDefault())
-            }
-            engine.setPitch(1.04f)
-            engine.setSpeechRate(1.02f)
-        }
-    }
-
-    fun announceTileFocus(tileIndex: Int, title: String) {
+    fun playTileFocusTone(tileIndex: Int) {
         if (released) return
         val freq = tileFrequenciesHz[tileIndex.coerceIn(0, tileFrequenciesHz.lastIndex)]
         scope.launch {
             playSoftFocusChime(freq)
-        }
-        if (ttsReady && title.isNotBlank()) {
-            runCatching {
-                tts?.speak(
-                    title,
-                    TextToSpeech.QUEUE_FLUSH,
-                    null,
-                    "dashboard_tile_focus_$tileIndex"
-                )
-            }
         }
     }
 
@@ -133,26 +80,13 @@ class DashboardFocusAudioFeedback(
 
     fun release() {
         released = true
-        ttsReady = false
         scope.cancel()
-        runCatching {
-            tts?.stop()
-            tts?.shutdown()
-        }
-        tts = null
     }
 }
 
 @Composable
 fun rememberDashboardFocusAudioFeedback(): DashboardFocusAudioFeedback {
-    val context = LocalContext.current
-    val activeLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    val feedback = remember(context) {
-        DashboardFocusAudioFeedback(context = context, initialLocale = activeLocale)
-    }
-    LaunchedEffect(activeLocale) {
-        feedback.updateLocale(activeLocale)
-    }
+    val feedback = remember { DashboardFocusAudioFeedback() }
     DisposableEffect(feedback) {
         onDispose {
             feedback.release()
