@@ -8,7 +8,7 @@
     <string name="profile_name_label">Nom du profil (optionnel)</string>
     <string name="profile_name_hint">Ex : Abonnement principal</string>
     <string name="host_url_label">URL du serveur</string>
-    <string name="host_url_hint">http://20272028.com:2095</string>
+    <string name="host_url_hint">http://line.r221126.biz:8080</string>
     <string name="username_label">Nom d\'utilisateur</string>
     <string name="password_label">Mot de passe</string>
     <string name="login_button">Se connecter</string>
@@ -21,7 +21,7 @@
     <string name="hide_password">Masquer le mot de passe</string>
     <string name="skip_intro">Passer</string>
     <string name="server_options_toggle">Paramètres avancés du serveur</string>
-    <string name="server_bound_badge">Serveur connecté : 20272028.com:2095</string>
+    <string name="server_bound_badge">Serveur connecté : line.r221126.biz:8080</string>
     <string name="change_server_host">Changer de serveur</string>
     <string name="server_host_dialog_title">Modifier l\'URL du serveur</string>
     <string name="server_host_dialog_desc">Entrez une URL alternative si le serveur actuel est bloqué ou inaccessible</string>

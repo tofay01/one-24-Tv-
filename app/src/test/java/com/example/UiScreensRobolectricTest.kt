@@ -894,7 +894,7 @@ class UiScreensRobolectricTest {
         val second = container.acquireLivePlayer(ctx)
         org.junit.Assert.assertSame(first, second)
 
-        first.setMediaItem(androidx.media3.common.MediaItem.fromUri("http://20272028.com:2095/live/u/p/101.m3u8"))
+        first.setMediaItem(androidx.media3.common.MediaItem.fromUri("http://line.r221126.biz:8080/live/u/p/101.m3u8"))
         org.junit.Assert.assertEquals(1, first.mediaItemCount)
 
         container.parkLivePlayer(first)
@@ -912,7 +912,7 @@ class UiScreensRobolectricTest {
 
     @Test
     fun accountAndSettings_keepServerHostSecret() {
-        val secretHost = "http://20272028.com:2095"
+        val secretHost = "http://line.r221126.biz:8080"
         val userSettings = UserSettings(
             isLoggedIn = true,
             credentials = ServerCredentials(
@@ -951,12 +951,12 @@ class UiScreensRobolectricTest {
     fun networkModule_resetConnectionsAndCookies_clearsCookiesAndTracksActiveUa() {
         val url = okhttp3.HttpUrl.Builder()
             .scheme("http")
-            .host("20272028.com")
-            .port(2095)
+            .host("line.r221126.biz")
+            .port(8080)
             .addPathSegment("live")
             .build()
         val cookie = okhttp3.Cookie.Builder()
-            .domain("20272028.com")
+            .domain("line.r221126.biz")
             .path("/")
             .name("session_id")
             .value("stale_token")
@@ -1014,7 +1014,7 @@ class UiScreensRobolectricTest {
                 val json = """
                     {
                       "user_info": {"username": "vipUser", "status": "Active", "auth": 1, "exp_date": "1893456000"},
-                      "server_info": {"url": "20272028.com", "port": "2095", "server_protocol": "http"}
+                      "server_info": {"url": "line.r221126.biz", "port": "8080", "server_protocol": "http"}
                     }
                 """.trimIndent()
                 return retrofit2.Response.success(
@@ -1027,7 +1027,7 @@ class UiScreensRobolectricTest {
                 prefs.saveSession(
                     ServerCredentials(
                         profileName = "ONE 24 TV",
-                        hostUrl = "http://20272028.com:2095",
+                        hostUrl = "http://line.r221126.biz:8080",
                         username = "vipUser",
                         password = "secret"
                     ),
@@ -1234,7 +1234,7 @@ class UiScreensRobolectricTest {
                 val json = """
                     {
                       "user_info": {"username": "vipUser", "status": "Active", "auth": 1, "exp_date": "1893456000"},
-                      "server_info": {"url": "20272028.com", "port": "2095", "server_protocol": "http"}
+                      "server_info": {"url": "line.r221126.biz", "port": "8080", "server_protocol": "http"}
                     }
                 """.trimIndent()
                 return retrofit2.Response.success(
@@ -1247,7 +1247,7 @@ class UiScreensRobolectricTest {
                 prefs.saveSession(
                     ServerCredentials(
                         profileName = "ONE 24 TV",
-                        hostUrl = "http://20272028.com:2095",
+                        hostUrl = "http://line.r221126.biz:8080",
                         username = "vipUser",
                         password = "secret"
                     ),
@@ -1255,12 +1255,12 @@ class UiScreensRobolectricTest {
                 )
                 val url = okhttp3.HttpUrl.Builder()
                     .scheme("http")
-                    .host("20272028.com")
-                    .port(2095)
+                    .host("line.r221126.biz")
+                    .port(8080)
                     .addPathSegment("live")
                     .build()
                 val cookie = okhttp3.Cookie.Builder()
-                    .domain("20272028.com")
+                    .domain("line.r221126.biz")
                     .path("/")
                     .name("active_stream_cookie")
                     .value("abc")
@@ -1284,4 +1284,17 @@ class UiScreensRobolectricTest {
             db.close()
         }
     }
+
+    @Test
+    fun userPreferencesRepository_upgradesLegacyDefaultHostToNewServer() =
+        kotlinx.coroutines.runBlocking {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+            prefs.setHostUrl("http://20272028.com:2095")
+            val loaded = prefs.settingsFlow.first()
+            org.junit.Assert.assertEquals(
+                "http://line.r221126.biz:8080",
+                loaded.credentials.hostUrl
+            )
+        }
 }

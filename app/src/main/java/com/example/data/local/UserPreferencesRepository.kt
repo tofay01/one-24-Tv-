@@ -64,11 +64,21 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
+        val rawStoredHost = (prefs[Keys.HOST_URL] ?: "").trim()
+        val effectiveStoredHost = if (
+            rawStoredHost.isBlank() ||
+            rawStoredHost.equals(NetworkModule.LEGACY_DEFAULT_HOST_URL, ignoreCase = true) ||
+            rawStoredHost.contains("20272028.com", ignoreCase = true)
+        ) {
+            NetworkModule.DEFAULT_HOST_URL
+        } else {
+            rawStoredHost
+        }
         UserSettings(
             isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false,
             credentials = ServerCredentials(
                 profileName = prefs[Keys.PROFILE_NAME] ?: "",
-                hostUrl = (prefs[Keys.HOST_URL] ?: "").ifBlank { NetworkModule.DEFAULT_HOST_URL },
+                hostUrl = effectiveStoredHost,
                 username = prefs[Keys.USERNAME] ?: "",
                 password = prefs[Keys.PASSWORD] ?: ""
             ),

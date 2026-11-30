@@ -8,7 +8,7 @@
     <string name="profile_name_label">Profile Name (optional)</string>
     <string name="profile_name_hint">Example: My Main Account</string>
     <string name="host_url_label">Server URL</string>
-    <string name="host_url_hint">http://20272028.com:2095</string>
+    <string name="host_url_hint">http://line.r221126.biz:8080</string>
     <string name="username_label">Username</string>
     <string name="password_label">Password</string>
     <string name="login_button">Sign In</string>
@@ -21,7 +21,7 @@
     <string name="hide_password">Hide password</string>
     <string name="skip_intro">Skip</string>
     <string name="server_options_toggle">Advanced Server Settings</string>
-    <string name="server_bound_badge">Server connected: 20272028.com:2095</string>
+    <string name="server_bound_badge">Server connected: line.r221126.biz:8080</string>
     <string name="change_server_host">Change Server</string>
     <string name="server_host_dialog_title">Change Server URL</string>
     <string name="server_host_dialog_desc">Enter an alternative server URL if the current host is blocked or unreachable</string>

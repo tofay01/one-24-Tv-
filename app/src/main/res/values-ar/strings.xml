@@ -8,7 +8,7 @@
     <string name="profile_name_label">اسم الحساب (اختياري)</string>
     <string name="profile_name_hint">مثال: اشتراكي الرئيسي</string>
     <string name="host_url_label">رابط الخادم (Host URL)</string>
-    <string name="host_url_hint">http://20272028.com:2095</string>
+    <string name="host_url_hint">http://line.r221126.biz:8080</string>
     <string name="username_label">اسم المستخدم</string>
     <string name="password_label">كلمة المرور</string>
     <string name="login_button">تسجيل الدخول</string>
@@ -21,7 +21,7 @@
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="skip_intro">تخطي</string>
     <string name="server_options_toggle">إعدادات الخادم المتقدمة</string>
-    <string name="server_bound_badge">الخادم متصل: 20272028.com:2095</string>
+    <string name="server_bound_badge">الخادم متصل: line.r221126.biz:8080</string>
     <string name="change_server_host">تغيير الخادم</string>
     <string name="server_host_dialog_title">تغيير رابط الخادم</string>
     <string name="server_host_dialog_desc">أدخل رابط الخادم البديل إذا كان الخادم الحالي محجوباً أو لا يستجيب</string>

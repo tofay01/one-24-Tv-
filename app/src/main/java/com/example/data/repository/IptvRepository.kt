@@ -890,13 +890,14 @@ class IptvRepository(
 
         if (hostOnly.isNotBlank()) {
             if (normalized.startsWith("http://", ignoreCase = true)) {
-                if (currentPort == 2095) {
-                    list.add("https://$hostOnly:2096")
+                when (currentPort) {
+                    2095 -> list.add("https://$hostOnly:2096")
+                    8080 -> list.add("https://$hostOnly:8443")
                 }
                 list.add("https://$hostOnly")
                 list.add("http://$hostOnly")
             } else if (normalized.startsWith("https://", ignoreCase = true)) {
-                list.add("http://$hostOnly:2095")
+                list.add("http://$hostOnly:8080")
                 list.add("http://$hostOnly")
             }
         }

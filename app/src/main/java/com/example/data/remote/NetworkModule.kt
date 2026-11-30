@@ -14,7 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 object NetworkModule {
-    const val DEFAULT_HOST_URL = "http://20272028.com:2095"
+    const val DEFAULT_HOST_URL = "http://line.r221126.biz:8080"
+    const val LEGACY_DEFAULT_HOST_URL = "http://20272028.com:2095"
     const val IPTV_USER_AGENT = "IPTVSmartersPro"
     val FALLBACK_USER_AGENTS = listOf(
         "Mozilla/5.0 (Linux; Android 13; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
