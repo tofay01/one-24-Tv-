@@ -16,6 +16,7 @@ import com.example.data.remote.XtreamParser
 import com.example.domain.model.AccountDetails
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
+import com.example.domain.model.DeviceBindingCheckResult
 import com.example.domain.model.EpgProgram
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.SeriesInfoDetail
@@ -45,11 +46,14 @@ private const val SESSION_IDLE_REVERIFY_MS = 90_000L
 private const val CURRENT_POSTER_CACHE_VERSION = 2
 
 class SubscriptionExpiredException : IllegalStateException("Subscription expired")
+class DeviceBoundElsewhereException : IllegalStateException("Account bound to another device")
 
 enum class LoginErrorReason {
     INVALID_URL,
     INVALID_CREDENTIALS,
     EXPIRED_OR_DISABLED,
+    DEVICE_BOUND_OTHER,
+    GOOGLE_SIGN_IN_REQUIRED,
     NETWORK_ERROR
 }
 
@@ -66,7 +70,8 @@ data class PlaybackUrlPair(
 class IptvRepository(
     private val api: XtreamApiService,
     private val dao: IptvDao,
-    private val prefs: UserPreferencesRepository
+    private val prefs: UserPreferencesRepository,
+    private val deviceLockManager: DeviceLockManager? = null
 ) {
     @Volatile
     private var preferredUserAgent: String = NetworkModule.IPTV_USER_AGENT
@@ -89,8 +94,15 @@ class IptvRepository(
     private val _subscriptionExpiredNotice = MutableStateFlow(false)
     val subscriptionExpiredNotice: StateFlow<Boolean> = _subscriptionExpiredNotice.asStateFlow()
 
+    private val _deviceMismatchNotice = MutableStateFlow(false)
+    val deviceMismatchNotice: StateFlow<Boolean> = _deviceMismatchNotice.asStateFlow()
+
     fun consumeSubscriptionExpiredNotice() {
         _subscriptionExpiredNotice.value = false
+    }
+
+    fun consumeDeviceMismatchNotice() {
+        _deviceMismatchNotice.value = false
     }
 
     fun isSubscriptionExpired(
@@ -123,6 +135,26 @@ class IptvRepository(
     private suspend fun expireAndLogout() {
         logout()
         _subscriptionExpiredNotice.value = true
+    }
+
+    private suspend fun triggerDeviceMismatchLogout() {
+        logout()
+        _deviceMismatchNotice.value = true
+    }
+
+    suspend fun verifyActiveDeviceBinding(): Boolean {
+        val lock = deviceLockManager ?: return true
+        val current = prefs.settingsFlow.first()
+        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank() || current.credentials.username.isBlank()) {
+            return true
+        }
+        return when (lock.verifyExistingSessionBinding(current.credentials.hostUrl, current.credentials.username)) {
+            is DeviceBindingCheckResult.RejectedAnotherDevice -> {
+                triggerDeviceMismatchLogout()
+                false
+            }
+            else -> true
+        }
     }
 
     suspend fun checkStoredSubscriptionExpired(): Boolean {
@@ -175,6 +207,27 @@ class IptvRepository(
                     }
                     if (details.auth != 1) {
                         return@withContext LoginResult.Error(LoginErrorReason.INVALID_CREDENTIALS)
+                    }
+
+                    if (deviceLockManager != null) {
+                        when (val lockRes = deviceLockManager.verifyOrClaimBinding(candidateHost, username)) {
+                            DeviceBindingCheckResult.Verified -> Unit
+                            DeviceBindingCheckResult.GoogleSignInRequired -> {
+                                return@withContext LoginResult.Error(LoginErrorReason.GOOGLE_SIGN_IN_REQUIRED)
+                            }
+                            is DeviceBindingCheckResult.RejectedAnotherDevice -> {
+                                return@withContext LoginResult.Error(
+                                    LoginErrorReason.DEVICE_BOUND_OTHER,
+                                    lockRes.boundMacHint.orEmpty()
+                                )
+                            }
+                            is DeviceBindingCheckResult.TransientFailure -> {
+                                return@withContext LoginResult.Error(
+                                    LoginErrorReason.NETWORK_ERROR,
+                                    lockRes.message
+                                )
+                            }
+                        }
                     }
 
                     val initialCredentials = ServerCredentials(
@@ -230,6 +283,26 @@ class IptvRepository(
                 baseParams = baseParams
             )
             if (m3uFallback != null && m3uFallback.itemsSaved > 0) {
+                if (deviceLockManager != null) {
+                    when (val lockRes = deviceLockManager.verifyOrClaimBinding(m3uFallback.hostUrl, username)) {
+                        DeviceBindingCheckResult.Verified -> Unit
+                        DeviceBindingCheckResult.GoogleSignInRequired -> {
+                            return@withContext LoginResult.Error(LoginErrorReason.GOOGLE_SIGN_IN_REQUIRED)
+                        }
+                        is DeviceBindingCheckResult.RejectedAnotherDevice -> {
+                            return@withContext LoginResult.Error(
+                                LoginErrorReason.DEVICE_BOUND_OTHER,
+                                lockRes.boundMacHint.orEmpty()
+                            )
+                        }
+                        is DeviceBindingCheckResult.TransientFailure -> {
+                            return@withContext LoginResult.Error(
+                                LoginErrorReason.NETWORK_ERROR,
+                                lockRes.message
+                            )
+                        }
+                    }
+                }
                 val activeCreds = ServerCredentials(
                     profileName = profileName,
                     hostUrl = m3uFallback.hostUrl,
@@ -272,6 +345,16 @@ class IptvRepository(
         if (isSubscriptionExpired(current.accountDetails)) {
             expireAndLogout()
             return@withContext Result.failure(SubscriptionExpiredException())
+        }
+        if (deviceLockManager != null) {
+            val lockCheck = deviceLockManager.verifyExistingSessionBinding(
+                current.credentials.hostUrl,
+                current.credentials.username
+            )
+            if (lockCheck is DeviceBindingCheckResult.RejectedAnotherDevice) {
+                triggerDeviceMismatchLogout()
+                return@withContext Result.failure(DeviceBoundElsewhereException())
+            }
         }
         try {
             var details = current.accountDetails
@@ -381,6 +464,16 @@ class IptvRepository(
                                 ?.let { NetworkModule.normalizeHostUrl(it) }
                                 ?.takeIf { it.isNotBlank() }
                                 ?: candidateHost
+                            if (deviceLockManager != null) {
+                                val lockCheck = deviceLockManager.verifyExistingSessionBinding(
+                                    resolvedHost,
+                                    current.credentials.username
+                                )
+                                if (lockCheck is DeviceBindingCheckResult.RejectedAnotherDevice) {
+                                    triggerDeviceMismatchLogout()
+                                    return@withLock false
+                                }
+                            }
                             NetworkModule.activeHostUrl = resolvedHost
                             if (resolvedHost != current.credentials.hostUrl) {
                                 prefs.saveSession(current.credentials.copy(hostUrl = resolvedHost), details)

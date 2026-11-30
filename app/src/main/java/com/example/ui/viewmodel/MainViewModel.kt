@@ -5,14 +5,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSettings
 import com.example.data.remote.NetworkModule
+import com.example.data.repository.FirestoreDeviceBindingRepository
 import com.example.data.repository.IptvRepository
 import com.example.data.repository.LoginErrorReason
 import com.example.data.repository.LoginResult
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
+import com.example.domain.model.DeviceBinding
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.ServerCredentials
 import com.example.domain.model.WatchHistoryEntry
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -42,7 +47,10 @@ sealed interface SplashDestination {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MainViewModel(private val repository: IptvRepository) : ViewModel() {
+class MainViewModel(
+    private val repository: IptvRepository,
+    private val deviceBindingRepository: FirestoreDeviceBindingRepository? = null
+) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
@@ -61,8 +69,77 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
 
     val subscriptionExpiredNotice: StateFlow<Boolean> = repository.subscriptionExpiredNotice
 
+    val deviceMismatchNotice: StateFlow<Boolean> = repository.deviceMismatchNotice
+
+    val virtualMac: String = deviceBindingRepository?.getLocalVirtualMac().orEmpty()
+
+    private val adminSessionUid = MutableStateFlow<String?>(null)
+
+    val adminBindings: StateFlow<List<DeviceBinding>> = adminSessionUid
+        .flatMapLatest { uid ->
+            if (uid.isNullOrBlank() || deviceBindingRepository == null) {
+                flowOf(emptyList())
+            } else {
+                deviceBindingRepository.observeAllBindingsForAdmin()
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) {
+                            throw error
+                        }
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun consumeSubscriptionExpiredNotice() {
         repository.consumeSubscriptionExpiredNotice()
+    }
+
+    fun consumeDeviceMismatchNotice() {
+        repository.consumeDeviceMismatchNotice()
+    }
+
+    fun syncGoogleAuthSession(uid: String?, isAdmin: Boolean) {
+        adminSessionUid.value = if (!uid.isNullOrBlank() && isAdmin) uid else null
+        if (!uid.isNullOrBlank()) {
+            onGoogleUserAuthenticated()
+        }
+    }
+
+    fun onGoogleUserAuthenticated() {
+        val currentAuth = _authState.value
+        if (currentAuth is AuthUiState.Error && currentAuth.reason == LoginErrorReason.GOOGLE_SIGN_IN_REQUIRED) {
+            _authState.value = AuthUiState.Idle
+        }
+        viewModelScope.launch {
+            repository.verifyActiveDeviceBinding()
+        }
+    }
+
+    fun releaseDeviceBindingByUsername(username: String, onResult: (Result<Unit>) -> Unit) {
+        val repo = deviceBindingRepository
+        if (repo == null) {
+            onResult(Result.failure(IllegalStateException("Device binding service unavailable")))
+            return
+        }
+        val activeHost = settings.value.credentials.hostUrl.ifBlank { NetworkModule.DEFAULT_HOST_URL }
+        viewModelScope.launch {
+            onResult(repo.releaseBindingByHostAndUsernameAsAdmin(activeHost, username))
+        }
+    }
+
+    fun releaseDeviceBindingById(bindingId: String, onResult: (Result<Unit>) -> Unit) {
+        val repo = deviceBindingRepository
+        if (repo == null) {
+            onResult(Result.failure(IllegalStateException("Device binding service unavailable")))
+            return
+        }
+        viewModelScope.launch {
+            onResult(repo.releaseBindingAsAdmin(bindingId))
+        }
     }
 
     private val sessionServerKey: Flow<String?> = settings
@@ -357,6 +434,11 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         _authState.value = AuthUiState.Error(LoginErrorReason.EXPIRED_OR_DISABLED)
     }
 
+    fun markDeviceMismatchError() {
+        initialSyncAttempted = false
+        _authState.value = AuthUiState.Error(LoginErrorReason.DEVICE_BOUND_OTHER)
+    }
+
     fun logout(onComplete: () -> Unit) {
         viewModelScope.launch {
             initialSyncAttempted = false
@@ -366,10 +448,13 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val repository: IptvRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: IptvRepository,
+        private val deviceBindingRepository: FirestoreDeviceBindingRepository? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository) as T
+            return MainViewModel(repository, deviceBindingRepository) as T
         }
     }
 }

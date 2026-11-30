@@ -32,6 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pin
@@ -78,10 +80,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.CategoryItem
+import com.example.domain.model.DeviceBinding
 import com.example.ui.components.LuxuryGeometricShardBackground
+import kotlinx.coroutines.launch
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianBorder
@@ -100,6 +105,10 @@ fun SettingsScreen(
     settings: UserSettings,
     liveCategories: List<CategoryItem>,
     isRefreshing: Boolean,
+    isAdminUser: Boolean = false,
+    boundDevices: List<DeviceBinding> = emptyList(),
+    onAdminUnbindByUsername: (String, (Result<Unit>) -> Unit) -> Unit = { _, _ -> },
+    onAdminUnbindById: (String, (Result<Unit>) -> Unit) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onLanguageChange: (String) -> Unit = {},
     onStreamFormatChange: (String) -> Unit,
@@ -119,7 +128,11 @@ fun SettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showCategoryLocksDialog by remember { mutableStateOf(false) }
     var showBouquetsPinDialog by remember { mutableStateOf(false) }
+    var showAdminLocksDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
+    val unbindSuccessMsg = stringResource(R.string.admin_unbind_success)
+    val unbindFailedMsg = stringResource(R.string.admin_unbind_failed)
 
     LaunchedEffect(refreshMessage) {
         if (refreshMessage != null) {
@@ -146,6 +159,27 @@ fun SettingsScreen(
                 onOpenBouquets()
             },
             onDismiss = { showBouquetsPinDialog = false }
+        )
+    }
+
+    if (showAdminLocksDialog && isAdminUser) {
+        AdminDeviceLocksDialog(
+            boundDevices = boundDevices,
+            onUnbindByUsername = { targetUser ->
+                onAdminUnbindByUsername(targetUser) { res ->
+                    uiScope.launch {
+                        snackbarHostState.showSnackbar(if (res.isSuccess) unbindSuccessMsg else unbindFailedMsg)
+                    }
+                }
+            },
+            onUnbindById = { bindingId ->
+                onAdminUnbindById(bindingId) { res ->
+                    uiScope.launch {
+                        snackbarHostState.showSnackbar(if (res.isSuccess) unbindSuccessMsg else unbindFailedMsg)
+                    }
+                }
+            },
+            onDismiss = { showAdminLocksDialog = false }
         )
     }
 
@@ -328,6 +362,75 @@ fun SettingsScreen(
                         contentDescription = null,
                         tint = if (bouquetsFocused) Color(0xFFFFE57F) else TextSecondary
                     )
+                }
+            }
+
+            if (isAdminUser) {
+                val adminInteraction = remember { MutableInteractionSource() }
+                val adminFocused by adminInteraction.collectIsFocusedAsState()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (adminFocused) Color(0xFF3E2609) else SettingsCardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(
+                            width = if (adminFocused) 2.5.dp else 1.dp,
+                            color = if (adminFocused) Color(0xFFFFE57F) else AmberGold.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        .clickable(
+                            interactionSource = adminInteraction,
+                            indication = LocalIndication.current,
+                            onClick = { showAdminLocksDialog = true }
+                        )
+                        .testTag("settings_admin_locks_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(AmberGold.copy(alpha = 0.2f))
+                                .border(1.dp, AmberGold.copy(alpha = 0.7f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Devices,
+                                contentDescription = null,
+                                tint = AmberGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.admin_device_locks_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = stringResource(R.string.admin_device_locks_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = if (adminFocused) Color(0xFFFFE57F) else TextSecondary
+                        )
+                    }
                 }
             }
 
@@ -723,6 +826,128 @@ private fun ChangePinDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun AdminDeviceLocksDialog(
+    boundDevices: List<DeviceBinding>,
+    onUnbindByUsername: (String) -> Unit,
+    onUnbindById: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var usernameInput by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.admin_device_locks_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.admin_device_locks_desc),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = usernameInput,
+                        onValueChange = { usernameInput = it },
+                        label = { Text(stringResource(R.string.admin_unbind_username_hint)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_unbind_username_input")
+                    )
+                    Button(
+                        onClick = {
+                            val target = usernameInput.trim()
+                            if (target.isNotEmpty()) {
+                                onUnbindByUsername(target)
+                                usernameInput = ""
+                            }
+                        },
+                        enabled = usernameInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                        modifier = Modifier.testTag("admin_unbind_username_button")
+                    ) {
+                        Text(stringResource(R.string.admin_unbind_button))
+                    }
+                }
+
+                HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                if (boundDevices.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.admin_bound_devices_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        boundDevices.forEach { binding ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1D1006))
+                                    .border(1.dp, ObsidianBorder, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = binding.usernameHint.ifBlank { binding.id.take(10) },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = binding.boundVirtualMac,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = AmberGold
+                                    )
+                                    if (binding.deviceLabel.isNotBlank()) {
+                                        Text(
+                                            text = binding.deviceLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onUnbindById(binding.id) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("admin_unbind_item_${binding.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = stringResource(R.string.admin_unbind_button),
+                                        tint = CrimsonPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.ok_label))
             }
         }
     )

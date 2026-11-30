@@ -18,7 +18,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.example.data.local.AppDatabase
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.DeviceIdentityManager
 import com.example.data.remote.NetworkModule
+import com.example.data.repository.FirestoreDeviceBindingRepository
 import com.example.data.repository.IptvRepository
 
 class AppContainer(context: Context) {
@@ -26,6 +28,24 @@ class AppContainer(context: Context) {
     private val database: AppDatabase by lazy { AppDatabase.getInstance(appContext) }
     private val preferencesRepository: UserPreferencesRepository by lazy {
         UserPreferencesRepository(appContext)
+    }
+
+    val deviceIdentityManager: DeviceIdentityManager by lazy {
+        DeviceIdentityManager(appContext)
+    }
+
+    val deviceBindingRepository: FirestoreDeviceBindingRepository by lazy {
+        if (com.google.firebase.FirebaseApp.getApps(appContext).isEmpty()) {
+            com.google.firebase.FirebaseApp.initializeApp(appContext)
+        }
+        FirestoreDeviceBindingRepository(
+            context = appContext,
+            deviceIdentity = deviceIdentityManager
+        )
+    }
+
+    val deviceBindingRepositoryOrNull: FirestoreDeviceBindingRepository? by lazy {
+        runCatching { deviceBindingRepository }.getOrNull()
     }
 
     @Volatile
@@ -41,7 +61,8 @@ class AppContainer(context: Context) {
         IptvRepository(
             api = NetworkModule.xtreamApiService,
             dao = database.iptvDao(),
-            prefs = preferencesRepository
+            prefs = preferencesRepository,
+            deviceLockManager = deviceBindingRepositoryOrNull
         )
     }
 

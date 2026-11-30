@@ -51,6 +51,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun AccountScreen(
     settings: UserSettings,
+    virtualMac: String = "",
+    googleUserEmail: String? = null,
     onBack: () -> Unit
 ) {
     val details = settings.accountDetails
@@ -152,6 +154,23 @@ fun AccountScreen(
                                 value = details.timezone
                             )
                         }
+                        if (virtualMac.isNotBlank()) {
+                            AccountDivider()
+                            AccountInfoRow(
+                                label = stringResource(R.string.device_mac_label),
+                                value = virtualMac,
+                                valueColor = AmberGold,
+                                valueTestTag = "account_virtual_mac_value"
+                            )
+                        }
+                        if (!googleUserEmail.isNullOrBlank()) {
+                            AccountDivider()
+                            AccountInfoRow(
+                                label = "Google",
+                                value = googleUserEmail,
+                                valueTestTag = "account_google_email_value"
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
@@ -164,7 +183,8 @@ fun AccountScreen(
 private fun AccountInfoRow(
     label: String,
     value: String,
-    valueColor: Color = Color.White
+    valueColor: Color = Color.White,
+    valueTestTag: String? = null
 ) {
     Row(
         modifier = Modifier
@@ -181,7 +201,8 @@ private fun AccountInfoRow(
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
-            color = valueColor
+            color = valueColor,
+            modifier = if (valueTestTag != null) Modifier.testTag(valueTestTag) else Modifier
         )
     }
 }

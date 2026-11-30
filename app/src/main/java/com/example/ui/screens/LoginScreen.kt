@@ -44,11 +44,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -125,6 +128,10 @@ fun LoginScreen(
     savedCredentials: ServerCredentials,
     authState: AuthUiState,
     selectedLanguage: String = "system",
+    virtualMac: String = "",
+    googleUserEmail: String? = null,
+    isGoogleSignInLoading: Boolean = false,
+    onGoogleSignInClick: () -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
     onHostUrlChange: (String) -> Unit = {},
     onLoginClick: (profileName: String, hostUrl: String, username: String, password: String) -> Unit,
@@ -263,6 +270,10 @@ fun LoginScreen(
                                     },
                                     showPassword = showPassword,
                                     onTogglePassword = { showPassword = !showPassword },
+                                    virtualMac = virtualMac,
+                                    googleUserEmail = googleUserEmail,
+                                    isGoogleSignInLoading = isGoogleSignInLoading,
+                                    onGoogleSignInClick = onGoogleSignInClick,
                                     isLoading = isLoading,
                                     localEmptyError = localEmptyError,
                                     authState = authState,
@@ -311,6 +322,10 @@ fun LoginScreen(
                             },
                             showPassword = showPassword,
                             onTogglePassword = { showPassword = !showPassword },
+                            virtualMac = virtualMac,
+                            googleUserEmail = googleUserEmail,
+                            isGoogleSignInLoading = isGoogleSignInLoading,
+                            onGoogleSignInClick = onGoogleSignInClick,
                             isLoading = isLoading,
                             localEmptyError = localEmptyError,
                             authState = authState,
@@ -399,6 +414,10 @@ private fun GoldenLoginFormCard(
     onPasswordChange: (String) -> Unit,
     showPassword: Boolean,
     onTogglePassword: () -> Unit,
+    virtualMac: String,
+    googleUserEmail: String?,
+    isGoogleSignInLoading: Boolean,
+    onGoogleSignInClick: () -> Unit,
     isLoading: Boolean,
     localEmptyError: Boolean,
     authState: AuthUiState,
@@ -495,7 +514,39 @@ private fun GoldenLoginFormCard(
                 color = Color(0xFFE7DAC6)
             )
 
-            Spacer(modifier = Modifier.height(if (compact) 10.dp else 18.dp))
+            if (virtualMac.isNotBlank()) {
+                Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF140B03).copy(alpha = 0.78f))
+                        .border(
+                            1.dp,
+                            LoginGoldBronze.copy(alpha = 0.45f),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .testTag("login_device_mac_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Devices,
+                        contentDescription = null,
+                        tint = LoginGoldPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "${stringResource(R.string.device_mac_label)}: $virtualMac",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF6C667)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (compact) 10.dp else 16.dp))
 
             // Username Field (Native EditText inside golden glass box for 100% Phone + TV IME reliability)
             GoldenNativeTextField(
@@ -567,6 +618,8 @@ private fun GoldenLoginFormCard(
                     LoginErrorReason.INVALID_URL -> stringResource(R.string.error_connection_failed)
                     LoginErrorReason.INVALID_CREDENTIALS -> stringResource(R.string.error_invalid_credentials)
                     LoginErrorReason.EXPIRED_OR_DISABLED -> stringResource(R.string.error_account_expired)
+                    LoginErrorReason.DEVICE_BOUND_OTHER -> stringResource(R.string.error_device_bound_other)
+                    LoginErrorReason.GOOGLE_SIGN_IN_REQUIRED -> stringResource(R.string.error_google_signin_required)
                     LoginErrorReason.NETWORK_ERROR -> stringResource(R.string.error_connection_failed)
                 }
                 else -> null
@@ -676,6 +729,91 @@ private fun GoldenLoginFormCard(
                             color = Color(0xFF140A02)
                         )
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
+
+            if (googleUserEmail.isNullOrBlank()) {
+                val googleInteraction = remember { MutableInteractionSource() }
+                val googleFocused by googleInteraction.collectIsFocusedAsState()
+                val googleShape = RoundedCornerShape(12.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (compact) 44.dp else 48.dp)
+                        .clip(googleShape)
+                        .background(
+                            if (googleFocused) Color(0xFF2D1908) else Color(0xFF140B03).copy(alpha = 0.88f)
+                        )
+                        .border(
+                            width = if (googleFocused) 2.dp else 1.dp,
+                            color = if (googleFocused) Color(0xFFFFE57F) else LoginGoldBronze.copy(alpha = 0.72f),
+                            shape = googleShape
+                        )
+                        .clickable(
+                            enabled = !isLoading && !isGoogleSignInLoading,
+                            interactionSource = googleInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onGoogleSignInClick
+                        )
+                        .testTag("google_sign_in_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isGoogleSignInLoading) {
+                        CircularProgressIndicator(
+                            color = LoginGoldPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AccountCircle,
+                                contentDescription = null,
+                                tint = LoginGoldPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.google_sign_in_button),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFFF4D8)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0E2416).copy(alpha = 0.75f))
+                        .border(
+                            1.dp,
+                            Color(0xFF2ECC71).copy(alpha = 0.55f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .testTag("google_linked_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.VerifiedUser,
+                        contentDescription = null,
+                        tint = Color(0xFF2ECC71),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.google_signed_in_badge, googleUserEmail),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFD5F5E3)
+                    )
                 }
             }
         }

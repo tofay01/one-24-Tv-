@@ -15,7 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -31,14 +35,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil.Coil
+import com.example.data.remote.attemptAutoSignIn
+import com.example.data.remote.authStateFlow
+import com.example.data.remote.onGoogleSignInClicked
 import com.example.di.AppContainer
 import com.example.domain.model.MediaContentType
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import com.example.ui.navigation.AccountRoute
 import com.example.ui.navigation.BouquetsRoute
 import com.example.ui.navigation.CatalogRoute
@@ -101,8 +112,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun One24TvApp(container: AppContainer) {
     val navController = rememberNavController()
+    val appContext = LocalContext.current
+    val activityContext = appContext.findActivity() ?: appContext
+    val authScope = rememberCoroutineScope()
+    val credentialManager = remember(appContext) { CredentialManager.create(appContext) }
+    val deviceBindingRepo = remember { container.deviceBindingRepositoryOrNull }
+    val firebaseAuth = remember(deviceBindingRepo) { runCatching { Firebase.auth }.getOrNull() }
+    val localVirtualMac = remember { container.deviceIdentityManager.getVirtualMac() }
+
     val mainViewModel: MainViewModel = viewModel(
-        factory = MainViewModel.Factory(container.iptvRepository)
+        factory = MainViewModel.Factory(container.iptvRepository, deviceBindingRepo)
     )
     val settings by mainViewModel.settings.collectAsStateWithLifecycle()
     val splashDest by mainViewModel.splashDest.collectAsStateWithLifecycle()
@@ -118,13 +137,52 @@ private fun One24TvApp(container: AppContainer) {
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
     val refreshMessage by mainViewModel.refreshMessage.collectAsStateWithLifecycle()
     val subscriptionExpiredNotice by mainViewModel.subscriptionExpiredNotice.collectAsStateWithLifecycle()
+    val deviceMismatchNotice by mainViewModel.deviceMismatchNotice.collectAsStateWithLifecycle()
+    val adminBindings by mainViewModel.adminBindings.collectAsStateWithLifecycle()
+
+    val currentGoogleUser: FirebaseUser? by (firebaseAuth?.authStateFlow() ?: flowOf(null))
+        .collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
+    val isAdminUser = currentGoogleUser != null &&
+        (deviceBindingRepo?.isCurrentUserAdmin() == true)
+    var isGoogleSignInLoading by remember { mutableStateOf(false) }
+    var googleSignInError by remember { mutableStateOf<String?>(null) }
 
     var autoPlayedOnce by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(firebaseAuth) {
+        if (firebaseAuth != null) {
+            attemptAutoSignIn(
+                context = activityContext,
+                credentialManager = credentialManager,
+                onAuthSuccess = { mainViewModel.onGoogleUserAuthenticated() },
+                onUnauthenticated = {},
+                scope = authScope
+            )
+        }
+    }
+
+    LaunchedEffect(currentGoogleUser?.uid, currentGoogleUser?.isEmailVerified) {
+        mainViewModel.syncGoogleAuthSession(
+            uid = currentGoogleUser?.uid,
+            isAdmin = isAdminUser
+        )
+    }
 
     LaunchedEffect(subscriptionExpiredNotice) {
         if (subscriptionExpiredNotice) {
             container.releaseLivePlayer()
             mainViewModel.markSubscriptionExpiredError()
+            navController.navigate(LoginRoute) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(deviceMismatchNotice) {
+        if (deviceMismatchNotice) {
+            container.releaseLivePlayer()
+            mainViewModel.markDeviceMismatchError()
             navController.navigate(LoginRoute) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
@@ -167,6 +225,43 @@ private fun One24TvApp(container: AppContainer) {
             )
         }
 
+        if (deviceMismatchNotice) {
+            AlertDialog(
+                onDismissRequest = { mainViewModel.consumeDeviceMismatchNotice() },
+                title = { Text(stringResource(R.string.device_mismatch_title)) },
+                text = { Text(stringResource(R.string.device_mismatch_logout_msg)) },
+                confirmButton = {
+                    Button(
+                        onClick = { mainViewModel.consumeDeviceMismatchNotice() },
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                        modifier = Modifier.testTag("device_mismatch_ok_button")
+                    ) {
+                        Text(stringResource(R.string.ok_label))
+                    }
+                },
+                modifier = Modifier.testTag("device_mismatch_dialog")
+            )
+        }
+
+        val activeGoogleErr = googleSignInError
+        if (activeGoogleErr != null) {
+            AlertDialog(
+                onDismissRequest = { googleSignInError = null },
+                title = { Text(stringResource(R.string.google_sign_in_button)) },
+                text = { Text(activeGoogleErr) },
+                confirmButton = {
+                    Button(
+                        onClick = { googleSignInError = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                    ) {
+                        Text(stringResource(R.string.ok_label))
+                    }
+                }
+            )
+        }
+
+        val sessionUidKey = currentGoogleUser?.uid ?: "guest"
+
         NavHost(
             navController = navController,
             startDestination = SplashRoute
@@ -192,6 +287,30 @@ private fun One24TvApp(container: AppContainer) {
                     savedCredentials = settings.credentials,
                     authState = authState,
                     selectedLanguage = settings.appLanguage,
+                    virtualMac = localVirtualMac,
+                    googleUserEmail = currentGoogleUser?.email,
+                    isGoogleSignInLoading = isGoogleSignInLoading,
+                    onGoogleSignInClick = {
+                        if (!isGoogleSignInLoading) {
+                            isGoogleSignInLoading = true
+                            onGoogleSignInClicked(
+                                context = activityContext,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isGoogleSignInLoading = false
+                                    mainViewModel.onGoogleUserAuthenticated()
+                                },
+                                onAuthError = { msg ->
+                                    isGoogleSignInLoading = false
+                                    googleSignInError = msg
+                                },
+                                scope = authScope,
+                                onAuthCancelled = {
+                                    isGoogleSignInLoading = false
+                                }
+                            )
+                        }
+                    },
                     onLanguageChange = { mainViewModel.setAppLanguage(it) },
                     onHostUrlChange = { mainViewModel.updateHostUrl(it) },
                     onLoginClick = { profile, host, user, pass ->
@@ -532,42 +651,56 @@ private fun One24TvApp(container: AppContainer) {
         }
 
         composable<AccountRoute> {
-            AccountScreen(
-                settings = settings,
-                onBack = { navController.popBackStack() }
-            )
+            key(sessionUidKey) {
+                AccountScreen(
+                    settings = settings,
+                    virtualMac = localVirtualMac,
+                    googleUserEmail = currentGoogleUser?.email,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable<SettingsRoute> {
-            SettingsScreen(
-                settings = settings,
-                liveCategories = liveCategories,
-                isRefreshing = isRefreshing,
-                onBack = { navController.popBackStack() },
-                onLanguageChange = { mainViewModel.setAppLanguage(it) },
-                onStreamFormatChange = { mainViewModel.setStreamFormat(it) },
-                onTimeFormat24hChange = { mainViewModel.setTimeFormat24h(it) },
-                onAutoPlayLastChange = { mainViewModel.setAutoPlayLastChannel(it) },
-                onParentalEnabledChange = { mainViewModel.setParentalEnabled(it) },
-                onParentalPinChange = { mainViewModel.setParentalPin(it) },
-                onToggleCategoryLock = { mainViewModel.toggleCategoryLock(it) },
-                onOpenBouquets = { navController.navigate(BouquetsRoute) },
-                onUpdateHostUrl = { newHost ->
-                    mainViewModel.updateHostAndRefresh(newHost, refreshSuccessText, refreshErrorText)
-                },
-                refreshMessage = refreshMessage,
-                onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
-                onClearCacheRefresh = {
-                    mainViewModel.clearCacheAndRefresh(refreshSuccessText, refreshErrorText)
-                },
-                onLogoutConfirm = {
-                    mainViewModel.logout {
-                        navController.navigate(LoginRoute) {
-                            popUpTo(0) { inclusive = true }
+            key(sessionUidKey) {
+                SettingsScreen(
+                    settings = settings,
+                    liveCategories = liveCategories,
+                    isRefreshing = isRefreshing,
+                    isAdminUser = isAdminUser,
+                    boundDevices = adminBindings,
+                    onAdminUnbindByUsername = { targetUser, onResult ->
+                        mainViewModel.releaseDeviceBindingByUsername(targetUser, onResult)
+                    },
+                    onAdminUnbindById = { bindingId, onResult ->
+                        mainViewModel.releaseDeviceBindingById(bindingId, onResult)
+                    },
+                    onBack = { navController.popBackStack() },
+                    onLanguageChange = { mainViewModel.setAppLanguage(it) },
+                    onStreamFormatChange = { mainViewModel.setStreamFormat(it) },
+                    onTimeFormat24hChange = { mainViewModel.setTimeFormat24h(it) },
+                    onAutoPlayLastChange = { mainViewModel.setAutoPlayLastChannel(it) },
+                    onParentalEnabledChange = { mainViewModel.setParentalEnabled(it) },
+                    onParentalPinChange = { mainViewModel.setParentalPin(it) },
+                    onToggleCategoryLock = { mainViewModel.toggleCategoryLock(it) },
+                    onOpenBouquets = { navController.navigate(BouquetsRoute) },
+                    onUpdateHostUrl = { newHost ->
+                        mainViewModel.updateHostAndRefresh(newHost, refreshSuccessText, refreshErrorText)
+                    },
+                    refreshMessage = refreshMessage,
+                    onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
+                    onClearCacheRefresh = {
+                        mainViewModel.clearCacheAndRefresh(refreshSuccessText, refreshErrorText)
+                    },
+                    onLogoutConfirm = {
+                        mainViewModel.logout {
+                            navController.navigate(LoginRoute) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         composable<BouquetsRoute> {

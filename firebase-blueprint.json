@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "DeviceBinding": {
+      "title": "DeviceBinding",
+      "description": "Binds an IPTV subscription identifier hash to a single Android device Virtual MAC address and owner Google UID.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the Google user that registered this device binding."
+        },
+        "boundVirtualMac": {
+          "type": "string",
+          "description": "Deterministic 6-byte Virtual MAC address (XX:XX:XX:XX:XX:XX) of the authorized device."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Human-readable hardware model label of the bound Android/TV device."
+        },
+        "usernameHint": {
+          "type": "string",
+          "description": "Masked IPTV username hint for admin identification without exposing credentials."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["BOUND", "RELEASED"],
+          "description": "Current lock status of the device binding."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the binding was created (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last verification or update (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "boundVirtualMac",
+        "deviceLabel",
+        "usernameHint",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/device_bindings/{bindingId}": {
+      "schema": {
+        "$ref": "#/entities/DeviceBinding"
+      },
+      "description": "Stores per-subscription device Virtual MAC locks keyed by the SHA-256 hash of normalizedHost|username."
+    }
+  }
+}
