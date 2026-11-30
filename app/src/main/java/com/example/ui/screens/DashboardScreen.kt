@@ -30,11 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
@@ -83,12 +81,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -97,6 +93,7 @@ import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
 import com.example.ui.components.rememberDashboardFocusAudioFeedback
+import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.OutfitFontFamily
 import java.text.SimpleDateFormat
@@ -128,11 +125,10 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onRefreshClick: () -> Unit,
     onResumeLastChannel: () -> Unit,
-    onLogoutConfirm: () -> Unit,
+    onLogoutConfirm: () -> Unit = {},
     onExitApp: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    var showLogoutDialog by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     var selectedTileIndex by remember { mutableIntStateOf(0) }
     val tileFocusRequesters = remember { List(3) { FocusRequester() } }
@@ -169,31 +165,6 @@ fun DashboardScreen(
             snackbarHostState.showSnackbar(refreshMessage)
             onConsumeRefreshMessage()
         }
-    }
-
-    if (showLogoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text(stringResource(R.string.logout_confirm_title)) },
-            text = { Text(stringResource(R.string.logout_confirm_msg)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showLogoutDialog = false
-                        onLogoutConfirm()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
-                    modifier = Modifier.testTag("dashboard_confirm_logout_button")
-                ) {
-                    Text(stringResource(R.string.confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
     }
 
     if (showExitDialog) {
@@ -306,35 +277,26 @@ fun DashboardScreen(
                                 .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = buildAnnotatedString {
-                                    withStyle(
-                                        SpanStyle(
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black
+                                text = "ONE 24 TV",
+                                style = TextStyle(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0xFFFFF8E1),
+                                            Color(0xFFFFDC7A),
+                                            Color(0xFFF3AF3D),
+                                            Color(0xFFBD6E16)
                                         )
-                                    ) {
-                                        append("ONE ")
-                                    }
-                                    withStyle(
-                                        SpanStyle(
-                                            color = GoldPrimary,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    ) {
-                                        append("24")
-                                    }
-                                    withStyle(
-                                        SpanStyle(
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                    ) {
-                                        append(" TV")
-                                    }
-                                },
-                                fontFamily = OutfitFontFamily,
-                                fontSize = if (isWide) 32.sp else 23.sp,
-                                letterSpacing = 1.2.sp,
+                                    ),
+                                    fontFamily = CinzelFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isWide) 31.sp else 22.sp,
+                                    letterSpacing = if (isWide) 3.sp else 1.8.sp,
+                                    shadow = Shadow(
+                                        color = Color(0xD9120601),
+                                        offset = Offset(0f, 3f),
+                                        blurRadius = 8f
+                                    )
+                                ),
                                 maxLines = 1,
                                 modifier = Modifier
                                     .align(Alignment.Center)
@@ -544,66 +506,6 @@ fun DashboardScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = if (isWide) 22.dp else 12.dp, vertical = 2.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(0.dp),
-                                    modifier = Modifier.align(Alignment.CenterStart)
-                                ) {
-                                    val favInteraction = remember { MutableInteractionSource() }
-                                    val favFocused by favInteraction.collectIsFocusedAsState()
-                                    IconButton(
-                                        onClick = onOpenFavorites,
-                                        interactionSource = favInteraction,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .then(
-                                                if (favFocused) {
-                                                    Modifier
-                                                        .clip(CircleShape)
-                                                        .background(GoldBronze.copy(alpha = 0.45f))
-                                                        .border(2.dp, GoldHighlight, CircleShape)
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .testTag("card_favorites")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Favorite,
-                                            contentDescription = "${stringResource(R.string.section_favorites)} (${favoritesCount + historyCount})",
-                                            tint = if (favFocused) Color.White else GoldPrimary.copy(alpha = 0.78f),
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-
-                                    val logoutInteraction = remember { MutableInteractionSource() }
-                                    val logoutFocused by logoutInteraction.collectIsFocusedAsState()
-                                    IconButton(
-                                        onClick = { showLogoutDialog = true },
-                                        interactionSource = logoutInteraction,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .then(
-                                                if (logoutFocused) {
-                                                    Modifier
-                                                        .clip(CircleShape)
-                                                        .background(CrimsonPrimary.copy(alpha = 0.5f))
-                                                        .border(2.dp, GoldHighlight, CircleShape)
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .testTag("dashboard_logout_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                                            contentDescription = stringResource(R.string.dashboard_logout),
-                                            tint = if (logoutFocused) Color.White else Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-
                                 val accountInteraction = remember { MutableInteractionSource() }
                                 val accountFocused by accountInteraction.collectIsFocusedAsState()
                                 Row(
@@ -612,7 +514,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .align(Alignment.Center)
                                         .widthIn(max = if (isWide) 520.dp else 310.dp)
-                                        .padding(horizontal = if (isWide) 114.dp else 98.dp)
+                                        .padding(horizontal = if (isWide) 118.dp else 104.dp)
                                         .clip(RoundedCornerShape(50))
                                         .then(
                                             if (accountFocused) {

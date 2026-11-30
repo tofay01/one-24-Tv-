@@ -356,6 +356,68 @@ class XtreamParserTest {
             db.close()
         }
     }
-}
 
+    @Test
+    fun parseVodAndSeries_preservesCoverOverBlankStreamIcon_andResolvesPosterUrls() {
+        val vodJson = """
+            [
+              {
+                "stream_id": 1001,
+                "name": "Desert Film",
+                "cover": "/images/posters/desert.jpg",
+                "stream_icon": "",
+                "category_id": "10"
+              },
+              {
+                "stream_id": 1002,
+                "name": "TMDB Film",
+                "stream_icon": "null",
+                "poster_path": "/k9xyz123.jpg",
+                "category_id": "10"
+              },
+              {
+                "stream_id": 1003,
+                "name": "Backdrop Film",
+                "stream_icon": "N/A",
+                "backdrop_path": ["http://line.r221126.biz/images/backdrop.jpg"],
+                "category_id": "10"
+              }
+            ]
+        """.trimIndent()
+        val movies = XtreamParser.parseVodStreams(vodJson)
+        assertEquals(3, movies.size)
+        assertEquals("/images/posters/desert.jpg", movies[0].icon)
+        assertEquals("https://image.tmdb.org/t/p/w500/k9xyz123.jpg", movies[1].icon)
+        assertEquals("http://line.r221126.biz/images/backdrop.jpg", movies[2].icon)
+
+        val host = "http://line.r221126.biz:8080"
+        assertEquals(
+            "http://line.r221126.biz:8080/images/posters/desert.jpg",
+            NetworkModule.resolvePosterUrl(movies[0].icon, host)
+        )
+        assertEquals(
+            "https://image.tmdb.org/t/p/w500/k9xyz123.jpg",
+            NetworkModule.resolvePosterUrl(movies[1].icon, host)
+        )
+        assertEquals(
+            "http://line.r221126.biz:8080/images/backdrop.jpg",
+            NetworkModule.resolvePosterUrl(movies[2].icon, host)
+        )
+
+        val seriesJson = """
+            [
+              {
+                "series_id": 2001,
+                "name": "Ramadan Series",
+                "cover_big": "https:\/\/cdn.example.com\/series poster.jpg",
+                "cover": "",
+                "category_id": "20"
+              }
+            ]
+        """.trimIndent()
+        val series = XtreamParser.parseSeriesList(seriesJson)
+        assertEquals(1, series.size)
+        assertEquals("https://cdn.example.com/series%20poster.jpg", series[0].icon)
+    }
+}
 

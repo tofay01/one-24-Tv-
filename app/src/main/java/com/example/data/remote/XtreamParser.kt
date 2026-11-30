@@ -237,7 +237,12 @@ object XtreamParser {
         var streamId = ""
         var fallbackId = ""
         var name = ""
-        var icon = ""
+        var streamIcon = ""
+        var cover = ""
+        var coverBig = ""
+        var movieImage = ""
+        var posterPath = ""
+        var backdropPath = ""
         var categoryId = ""
         var categoryIdsFirst = ""
         var streamNumber = index + 1
@@ -255,8 +260,12 @@ object XtreamParser {
                 "series_id" -> if (type == MediaContentType.SERIES) streamId = reader.nextStringSafe() else reader.skipValue()
                 "id" -> fallbackId = reader.nextStringSafe()
                 "name" -> name = reader.nextStringSafe()
-                "stream_icon" -> if (type != MediaContentType.SERIES) icon = reader.nextStringSafe() else reader.skipValue()
-                "cover" -> if (type == MediaContentType.SERIES || icon.isBlank()) icon = reader.nextStringSafe() else reader.skipValue()
+                "stream_icon" -> streamIcon = normalizePosterCandidate(reader.nextStringSafe())
+                "cover" -> cover = normalizePosterCandidate(reader.nextStringSafe())
+                "cover_big" -> coverBig = normalizePosterCandidate(reader.nextStringSafe())
+                "movie_image" -> movieImage = normalizePosterCandidate(reader.nextStringSafe())
+                "poster_path" -> posterPath = normalizePosterCandidate(reader.nextStringSafe(), isTmdbField = true)
+                "backdrop_path" -> backdropPath = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                 "category_id" -> categoryId = reader.nextStringSafe()
                 "category_ids" -> categoryIdsFirst = reader.readFirstArrayStringSafe()
                 "num" -> streamNumber = reader.nextIntSafe(index + 1)
@@ -273,6 +282,12 @@ object XtreamParser {
             }
         }
         reader.endObject()
+
+        val icon = if (type == MediaContentType.SERIES) {
+            firstNonBlank(cover, coverBig, streamIcon, movieImage, posterPath, backdropPath)
+        } else {
+            firstNonBlank(streamIcon, cover, coverBig, movieImage, posterPath, backdropPath)
+        }
 
         val resolvedId = streamId.ifBlank { fallbackId }
         if (resolvedId.isBlank()) return null
@@ -424,13 +439,14 @@ object XtreamParser {
     }
 
     fun parseVodInfo(rawJson: String, vodId: String, fallbackName: String, fallbackIcon: String): VodInfoDetail {
+        val cleanFallbackIcon = normalizePosterCandidate(fallbackIcon)
         val trimmed = cleanJsonStart(rawJson)
         if (!trimmed.startsWith("{")) {
             return VodInfoDetail(
                 vodId = vodId,
                 name = fallbackName,
-                cover = fallbackIcon,
-                backdrop = fallbackIcon,
+                cover = cleanFallbackIcon,
+                backdrop = cleanFallbackIcon,
                 plot = "",
                 cast = "",
                 director = "",
@@ -447,10 +463,17 @@ object XtreamParser {
         val info = root.optJSONObject("info") ?: JSONObject()
         val movieData = root.optJSONObject("movie_data") ?: JSONObject()
 
-        val backdrop = extractBackdrop(info, fallbackIcon)
-        val cover = info.optStringSafe("movie_image").ifBlank {
-            info.optStringSafe("cover_big").ifBlank { fallbackIcon }
-        }
+        val cover = firstNonBlank(
+            normalizePosterCandidate(info.optStringSafe("movie_image")),
+            normalizePosterCandidate(info.optStringSafe("cover_big")),
+            normalizePosterCandidate(info.optStringSafe("cover")),
+            normalizePosterCandidate(info.optStringSafe("stream_icon")),
+            normalizePosterCandidate(info.optStringSafe("poster_path"), isTmdbField = true),
+            normalizePosterCandidate(movieData.optStringSafe("stream_icon")),
+            normalizePosterCandidate(movieData.optStringSafe("cover")),
+            cleanFallbackIcon
+        )
+        val backdrop = extractBackdrop(info, cover.ifBlank { cleanFallbackIcon })
         return VodInfoDetail(
             vodId = vodId,
             name = movieData.optStringSafe("name").ifBlank {
@@ -477,13 +500,14 @@ object XtreamParser {
         fallbackName: String,
         fallbackIcon: String
     ): SeriesInfoDetail {
+        val cleanFallbackIcon = normalizePosterCandidate(fallbackIcon)
         val trimmed = cleanJsonStart(rawJson)
         if (!trimmed.startsWith("{")) {
             return SeriesInfoDetail(
                 seriesId = seriesId,
                 name = fallbackName,
-                cover = fallbackIcon,
-                backdrop = fallbackIcon,
+                cover = cleanFallbackIcon,
+                backdrop = cleanFallbackIcon,
                 plot = "",
                 cast = "",
                 director = "",
@@ -523,11 +547,19 @@ object XtreamParser {
             list.sortedBy { it.episodeNum }
         }
 
+        val resolvedCover = firstNonBlank(
+            normalizePosterCandidate(info.optStringSafe("cover")),
+            normalizePosterCandidate(info.optStringSafe("cover_big")),
+            normalizePosterCandidate(info.optStringSafe("stream_icon")),
+            normalizePosterCandidate(info.optStringSafe("poster_path"), isTmdbField = true),
+            cleanFallbackIcon
+        )
+
         return SeriesInfoDetail(
             seriesId = seriesId,
             name = info.optStringSafe("name").ifBlank { fallbackName },
-            cover = info.optStringSafe("cover").ifBlank { fallbackIcon },
-            backdrop = extractBackdrop(info, fallbackIcon),
+            cover = resolvedCover,
+            backdrop = extractBackdrop(info, resolvedCover.ifBlank { cleanFallbackIcon }),
             plot = info.optStringSafe("plot"),
             cast = info.optStringSafe("cast"),
             director = info.optStringSafe("director"),
@@ -559,16 +591,22 @@ object XtreamParser {
         val seasonNum = obj.optIntSafe("season", defaultSeason).let { if (it <= 0) defaultSeason else it }
         val epNum = obj.optIntSafe("episode_num", 1)
         val epInfo = obj.optJSONObject("info")
+        val epCover = firstNonBlank(
+            normalizePosterCandidate(epInfo?.optStringSafe("movie_image").orEmpty()),
+            normalizePosterCandidate(epInfo?.optStringSafe("cover").orEmpty()),
+            normalizePosterCandidate(obj.optStringSafe("movie_image")),
+            normalizePosterCandidate(obj.optStringSafe("cover"))
+        )
         val episode = EpisodeItem(
             id = epId,
             episodeNum = epNum,
             seasonNum = seasonNum,
             title = obj.optStringSafe("title").ifBlank { "Episode $epNum" },
             containerExtension = obj.optStringSafe("container_extension", "mp4"),
-            plot = epInfo?.optStringSafe("plot") ?: obj.optStringSafe("plot"),
-            duration = epInfo?.optStringSafe("duration") ?: obj.optStringSafe("duration"),
-            rating = epInfo?.optStringSafe("rating") ?: obj.optStringSafe("rating"),
-            cover = epInfo?.optStringSafe("movie_image") ?: obj.optStringSafe("cover"),
+            plot = epInfo?.optStringSafe("plot")?.takeIf { it.isNotBlank() } ?: obj.optStringSafe("plot"),
+            duration = epInfo?.optStringSafe("duration")?.takeIf { it.isNotBlank() } ?: obj.optStringSafe("duration"),
+            rating = epInfo?.optStringSafe("rating")?.takeIf { it.isNotBlank() } ?: obj.optStringSafe("rating"),
+            cover = epCover,
             directSource = obj.optStringSafe("direct_source")
         )
         target.getOrPut(seasonNum) { mutableListOf() }.add(episode)
@@ -576,14 +614,47 @@ object XtreamParser {
 
     private fun extractBackdrop(info: JSONObject, fallback: String): String {
         val backdropAny = info.opt("backdrop_path")
-        return when (backdropAny) {
+        val backdropCandidate = when (backdropAny) {
             is JSONArray -> {
-                val first = backdropAny.optString(0, "")
-                if (first.isNotBlank() && first != "null") first else fallback
+                var found = ""
+                for (i in 0 until backdropAny.length()) {
+                    val candidate = normalizePosterCandidate(backdropAny.optString(i, ""), isTmdbField = true)
+                    if (candidate.isNotBlank()) {
+                        found = candidate
+                        break
+                    }
+                }
+                found
             }
-            is String -> if (backdropAny.isNotBlank() && backdropAny != "null") backdropAny else fallback
-            else -> info.optStringSafe("cover_big").ifBlank { fallback }
+            is String -> normalizePosterCandidate(backdropAny, isTmdbField = true)
+            else -> ""
         }
+        return firstNonBlank(
+            backdropCandidate,
+            normalizePosterCandidate(info.optStringSafe("cover_big")),
+            normalizePosterCandidate(info.optStringSafe("cover")),
+            normalizePosterCandidate(info.optStringSafe("movie_image")),
+            normalizePosterCandidate(fallback)
+        )
+    }
+
+    private fun normalizePosterCandidate(raw: String, isTmdbField: Boolean = false): String {
+        val cleaned = NetworkModule.sanitizeImageUrl(raw)
+        if (cleaned.isBlank()) return ""
+        if (isTmdbField && cleaned.startsWith("/") && cleaned.indexOf('/', 1) == -1) {
+            val lower = cleaned.lowercase(Locale.ROOT)
+            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+                return "https://image.tmdb.org/t/p/w500$cleaned"
+            }
+        }
+        return cleaned
+    }
+
+    private fun firstNonBlank(vararg values: String): String {
+        for (value in values) {
+            if (value.isNotBlank()) return value
+        }
+        return ""
     }
 
     fun decodeBase64Safe(raw: String): String {
@@ -644,7 +715,7 @@ object XtreamParser {
 
             if (line.startsWith("#EXTINF", ignoreCase = true)) {
                 hasPendingExtInf = true
-                pendingLogo = extractM3uAttr(line, "tvg-logo")
+                pendingLogo = normalizePosterCandidate(extractM3uAttr(line, "tvg-logo"))
                 pendingGroup = extractM3uAttr(line, "group-title").ifBlank { "General" }
                 pendingEpgId = extractM3uAttr(line, "tvg-id")
                 val tvgName = extractM3uAttr(line, "tvg-name")

@@ -20,6 +20,13 @@ val PlusJakartaFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal)
 )
 
+val CinzelFontFamily = FontFamily(
+    Font(R.font.cinzel, FontWeight.Normal),
+    Font(R.font.cinzel, FontWeight.SemiBold),
+    Font(R.font.cinzel, FontWeight.Bold),
+    Font(R.font.cinzel, FontWeight.ExtraBold)
+)
+
 val AppTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = OutfitFontFamily,

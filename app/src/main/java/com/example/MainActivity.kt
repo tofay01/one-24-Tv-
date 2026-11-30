@@ -6,7 +6,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -59,6 +64,7 @@ import com.example.ui.screens.PlayerScreen
 import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashIntroScreen
+import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.One24TvTheme
 import com.example.ui.viewmodel.CatalogViewModel
@@ -111,8 +117,20 @@ private fun One24TvApp(container: AppContainer) {
     val preferredLiveChannel by mainViewModel.preferredLiveChannel.collectAsStateWithLifecycle()
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
     val refreshMessage by mainViewModel.refreshMessage.collectAsStateWithLifecycle()
+    val subscriptionExpiredNotice by mainViewModel.subscriptionExpiredNotice.collectAsStateWithLifecycle()
 
     var autoPlayedOnce by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(subscriptionExpiredNotice) {
+        if (subscriptionExpiredNotice) {
+            container.releaseLivePlayer()
+            mainViewModel.markSubscriptionExpiredError()
+            navController.navigate(LoginRoute) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, mainViewModel) {
@@ -130,6 +148,24 @@ private fun One24TvApp(container: AppContainer) {
     ProvideAppLocale(languageCode = settings.appLanguage) {
         val refreshSuccessText = stringResource(R.string.refresh_success)
         val refreshErrorText = stringResource(R.string.error_connection_failed)
+
+        if (subscriptionExpiredNotice) {
+            AlertDialog(
+                onDismissRequest = { mainViewModel.consumeSubscriptionExpiredNotice() },
+                title = { Text(stringResource(R.string.subscription_expired_title)) },
+                text = { Text(stringResource(R.string.subscription_expired_logout_msg)) },
+                confirmButton = {
+                    Button(
+                        onClick = { mainViewModel.consumeSubscriptionExpiredNotice() },
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
+                        modifier = Modifier.testTag("subscription_expired_ok_button")
+                    ) {
+                        Text(stringResource(R.string.ok_label))
+                    }
+                },
+                modifier = Modifier.testTag("subscription_expired_dialog")
+            )
+        }
 
         NavHost(
             navController = navController,

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,7 +30,8 @@ data class UserSettings(
     val lastChannelName: String = "",
     val lastChannelIcon: String = "",
     val lastContentUpdateMs: Long = 0L,
-    val appLanguage: String = "system"
+    val appLanguage: String = "system",
+    val posterCacheVersion: Int = 0
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -61,6 +63,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_CHANNEL_ICON = stringPreferencesKey("last_channel_icon")
         val LAST_UPDATE_MS = longPreferencesKey("last_content_update_ms")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val POSTER_CACHE_VERSION = intPreferencesKey("poster_cache_version")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -106,7 +109,8 @@ class UserPreferencesRepository(private val context: Context) {
             lastChannelName = prefs[Keys.LAST_CHANNEL_NAME] ?: "",
             lastChannelIcon = prefs[Keys.LAST_CHANNEL_ICON] ?: "",
             lastContentUpdateMs = prefs[Keys.LAST_UPDATE_MS] ?: 0L,
-            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system"
+            appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
+            posterCacheVersion = prefs[Keys.POSTER_CACHE_VERSION] ?: 0
         )
     }
 
@@ -150,6 +154,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setLastContentUpdate(timestampMs: Long) {
         context.dataStore.edit { prefs ->
             prefs[Keys.LAST_UPDATE_MS] = timestampMs
+        }
+    }
+
+    suspend fun setPosterCacheVersion(version: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.POSTER_CACHE_VERSION] = version
         }
     }
 

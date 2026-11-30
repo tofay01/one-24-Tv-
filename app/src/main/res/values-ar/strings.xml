@@ -16,6 +16,9 @@
     <string name="error_empty_fields">يرجى إدخال اسم المستخدم وكلمة المرور</string>
     <string name="error_invalid_credentials">بيانات الدخول غير صحيحة أو الحساب غير مفعل</string>
     <string name="error_account_expired">انتهت صلاحية الاشتراك على هذا الخادم</string>
+    <string name="subscription_expired_title">نهاية الاشتراك</string>
+    <string name="subscription_expired_logout_msg">انتهت صلاحية اشتراكك وتم تسجيل الخروج من التطبيق. يرجى تجديد الاشتراك أو تسجيل الدخول بحساب نشط.</string>
+    <string name="ok_label">حسناً</string>
     <string name="error_connection_failed">تعذر الاتصال بالخادم، تأكد من الاتصال بالإنترنت</string>
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>

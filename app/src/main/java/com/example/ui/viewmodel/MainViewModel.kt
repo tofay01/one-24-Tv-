@@ -59,6 +59,12 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage: StateFlow<String?> = _refreshMessage.asStateFlow()
 
+    val subscriptionExpiredNotice: StateFlow<Boolean> = repository.subscriptionExpiredNotice
+
+    fun consumeSubscriptionExpiredNotice() {
+        repository.consumeSubscriptionExpiredNotice()
+    }
+
     private val sessionServerKey: Flow<String?> = settings
         .map { s -> if (!s.isLoggedIn) null else repository.serverKeyFor(s.credentials) }
         .distinctUntilChanged()
@@ -135,9 +141,17 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         viewModelScope.launch {
             val current = repository.settingsFlow.first()
             if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {
+                if (repository.checkStoredSubscriptionExpired()) {
+                    _authState.value = AuthUiState.Error(LoginErrorReason.EXPIRED_OR_DISABLED)
+                    _splashDest.value = SplashDestination.ToLogin
+                    return@launch
+                }
                 _splashDest.value = SplashDestination.ToDashboard
                 delay(250L)
-                repository.silentVerifyAccount()
+                val verified = repository.recoverPlaybackSession(forceRefresh = true)
+                if (verified) {
+                    repository.refreshVodAndSeriesPostersIfNeeded()
+                }
             } else {
                 _splashDest.value = SplashDestination.ToLogin
             }
@@ -149,7 +163,9 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
         viewModelScope.launch {
             val current = repository.latestSettings ?: repository.settingsFlow.first()
             if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {
-                repository.silentVerifyAccount(forceRefresh = false)
+                if (repository.recoverPlaybackSession(forceRefresh = false)) {
+                    repository.refreshVodAndSeriesPostersIfNeeded()
+                }
             }
         }
     }
@@ -334,6 +350,11 @@ class MainViewModel(private val repository: IptvRepository) : ViewModel() {
                 _isRefreshing.value = false
             }
         }
+    }
+
+    fun markSubscriptionExpiredError() {
+        initialSyncAttempted = false
+        _authState.value = AuthUiState.Error(LoginErrorReason.EXPIRED_OR_DISABLED)
     }
 
     fun logout(onComplete: () -> Unit) {

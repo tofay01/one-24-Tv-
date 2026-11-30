@@ -47,6 +47,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.remote.NetworkModule
 import com.example.domain.model.ChannelItem
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.WatchHistoryEntry
@@ -231,6 +233,8 @@ private fun FavoriteItemRow(
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val resolvedIcon = remember(item.icon) { NetworkModule.resolvePosterUrl(item.icon) }
+        var imageFailed by remember(resolvedIcon) { mutableStateOf(false) }
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -238,11 +242,13 @@ private fun FavoriteItemRow(
                 .background(ObsidianSurfaceElevated),
             contentAlignment = Alignment.Center
         ) {
-            if (item.icon.isNotBlank()) {
+            if (resolvedIcon.isNotBlank() && !imageFailed) {
                 AsyncImage(
-                    model = item.icon,
+                    model = resolvedIcon,
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,
+                    onError = { imageFailed = true },
+                    onSuccess = { imageFailed = false },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -304,6 +310,8 @@ private fun HistoryItemRow(
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val resolvedIcon = remember(entry.icon) { NetworkModule.resolvePosterUrl(entry.icon) }
+            var imageFailed by remember(resolvedIcon) { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .size(56.dp)
@@ -311,11 +319,13 @@ private fun HistoryItemRow(
                     .background(ObsidianSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                if (entry.icon.isNotBlank()) {
+                if (resolvedIcon.isNotBlank() && !imageFailed) {
                     AsyncImage(
-                        model = entry.icon,
+                        model = resolvedIcon,
                         contentDescription = entry.name,
                         contentScale = ContentScale.Crop,
+                        onError = { imageFailed = true },
+                        onSuccess = { imageFailed = false },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

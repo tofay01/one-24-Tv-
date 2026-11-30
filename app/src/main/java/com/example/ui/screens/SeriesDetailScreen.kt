@@ -49,7 +49,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.remote.NetworkModule
 import com.example.domain.model.EpisodeItem
 import com.example.domain.model.SeriesInfoDetail
 import com.example.ui.components.EmptyStateView
@@ -98,15 +101,16 @@ fun SeriesDetailScreen(
         contentPadding = PaddingValues(bottom = 32.dp)
     ) {
         item {
+            val resolvedBackdrop = remember(detail.backdrop) { NetworkModule.resolvePosterUrl(detail.backdrop) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
                     .background(ObsidianSurfaceElevated)
             ) {
-                if (detail.backdrop.isNotBlank()) {
+                if (resolvedBackdrop.isNotBlank()) {
                     AsyncImage(
-                        model = detail.backdrop,
+                        model = resolvedBackdrop,
                         contentDescription = detail.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -157,6 +161,8 @@ fun SeriesDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom
                 ) {
+                    val resolvedCover = remember(detail.cover) { NetworkModule.resolvePosterUrl(detail.cover) }
+                    var coverFailed by remember(resolvedCover) { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .width(104.dp)
@@ -166,11 +172,13 @@ fun SeriesDetailScreen(
                             .background(ObsidianCard),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (detail.cover.isNotBlank()) {
+                        if (resolvedCover.isNotBlank() && !coverFailed) {
                             AsyncImage(
-                                model = detail.cover,
+                                model = resolvedCover,
                                 contentDescription = detail.name,
                                 contentScale = ContentScale.Crop,
+                                onError = { coverFailed = true },
+                                onSuccess = { coverFailed = false },
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {

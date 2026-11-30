@@ -16,6 +16,9 @@
     <string name="error_empty_fields">Veuillez saisir votre nom d\'utilisateur et mot de passe</string>
     <string name="error_invalid_credentials">Identifiants incorrects ou compte inactif</string>
     <string name="error_account_expired">Votre abonnement a expiré sur ce serveur</string>
+    <string name="subscription_expired_title">Abonnement expiré</string>
+    <string name="subscription_expired_logout_msg">Votre abonnement est arrivé à expiration et vous avez été déconnecté de l\'application. Veuillez le renouveler ou vous connecter avec un compte actif.</string>
+    <string name="ok_label">OK</string>
     <string name="error_connection_failed">Impossible de joindre le serveur, vérifiez votre connexion</string>
     <string name="show_password">Afficher le mot de passe</string>
     <string name="hide_password">Masquer le mot de passe</string>

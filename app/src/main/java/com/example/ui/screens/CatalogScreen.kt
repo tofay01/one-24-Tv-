@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -97,6 +98,7 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.data.remote.NetworkModule
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem
 import com.example.domain.model.MediaContentType
@@ -105,6 +107,7 @@ import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ParentalPinDialog
 import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.AmberGold
+import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
@@ -180,8 +183,8 @@ fun CatalogScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(horizontal = 8.dp),
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CatalogHeaderIconButton(
@@ -192,30 +195,44 @@ fun CatalogScreen(
                         onClick = onBack
                     )
 
+                    Spacer(modifier = Modifier.width(4.dp))
+
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF221307))
+                                .border(1.dp, CatalogNeonBlue.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("catalog_brand_badge")
                         ) {
                             Text(
-                                text = "oNe",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 18.sp,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "24",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp,
-                                color = CatalogNeonBlue
+                                text = "ONE 24",
+                                fontFamily = CinzelFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.4.sp,
+                                color = CatalogNeonCyan,
+                                maxLines = 1
                             )
                         }
                     }
 
-                    Column(modifier = Modifier.weight(1f)) {
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(26.dp)
+                            .background(CatalogNeonBlue.copy(alpha = 0.45f))
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = activePackageTitle,
                             style = MaterialTheme.typography.titleMedium,
@@ -232,6 +249,8 @@ fun CatalogScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Surface(
                         shape = RoundedCornerShape(50),
@@ -816,10 +835,13 @@ private fun LiveChannelCard(
         Spacer(modifier = Modifier.width(8.dp))
 
         val context = LocalContext.current
-        val iconModel = remember(channel.icon, context) {
-            if (channel.icon.isBlank()) null
+        val resolvedIconUrl = remember(channel.icon) {
+            NetworkModule.resolvePosterUrl(channel.icon)
+        }
+        val iconModel = remember(resolvedIconUrl, context) {
+            if (resolvedIconUrl.isBlank()) null
             else ImageRequest.Builder(context)
-                .data(channel.icon)
+                .data(resolvedIconUrl)
                 .size(96, 96)
                 .crossfade(false)
                 .build()
@@ -909,11 +931,15 @@ private fun MediaPosterCard(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(targetValue = if (isFocused) 1.07f else 1f, label = "poster_focus_scale")
     val cardShape = RoundedCornerShape(10.dp)
-    val posterModel = remember(item.icon, context) {
-        if (item.icon.isBlank()) null
+    val resolvedPosterUrl = remember(item.icon) {
+        NetworkModule.resolvePosterUrl(item.icon)
+    }
+    var imageFailed by remember(resolvedPosterUrl) { mutableStateOf(false) }
+    val posterModel = remember(resolvedPosterUrl, context) {
+        if (resolvedPosterUrl.isBlank()) null
         else ImageRequest.Builder(context)
-            .data(item.icon)
-            .size(260, 380)
+            .data(resolvedPosterUrl)
+            .size(300, 440)
             .crossfade(false)
             .build()
     }
@@ -956,11 +982,13 @@ private fun MediaPosterCard(
                 .aspectRatio(0.68f)
                 .background(ObsidianSurfaceElevated)
         ) {
-            if (posterModel != null) {
+            if (posterModel != null && !imageFailed) {
                 AsyncImage(
                     model = posterModel,
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,
+                    onError = { imageFailed = true },
+                    onSuccess = { imageFailed = false },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

@@ -77,6 +77,8 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("dashboard_brand_title").assertIsDisplayed()
         composeRule.onNodeWithText("ONE 24 TV").assertIsDisplayed()
         composeRule.onNodeWithText("demoUser").assertDoesNotExist()
+        composeRule.onNodeWithTag("card_favorites").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard_logout_button").assertDoesNotExist()
         composeRule.onNodeWithTag("dashboard_prev_tile_button").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard_next_tile_button").assertIsDisplayed()
         composeRule.onNodeWithTag("card_live_tv").assertIsDisplayed()
@@ -175,6 +177,7 @@ class UiScreensRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("catalog_brand_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("category_chip_Action Movies").assertIsDisplayed()
         composeRule.onNodeWithTag("poster_card_202").assertIsDisplayed()
     }
@@ -1296,5 +1299,67 @@ class UiScreensRobolectricTest {
                 "http://line.r221126.biz:8080",
                 loaded.credentials.hostUrl
             )
+        }
+
+    @Test
+    fun iptvRepository_subscriptionExpired_logsOutAndEmitsExpiryNotice() =
+        kotlinx.coroutines.runBlocking {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val db = androidx.room.Room.inMemoryDatabaseBuilder(
+                ctx,
+                com.example.data.local.AppDatabase::class.java
+            ).allowMainThreadQueries().build()
+            val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+            val expiredApi = object : com.example.data.remote.XtreamApiService {
+                override suspend fun callApi(
+                    url: String,
+                    params: Map<String, String>,
+                    userAgent: String
+                ): retrofit2.Response<okhttp3.ResponseBody> {
+                    val json = """
+                        {
+                          "user_info": {"username": "vipUser", "status": "Expired", "auth": 0, "exp_date": "1609459200"},
+                          "server_info": {"url": "line.r221126.biz", "port": "8080", "server_protocol": "http"}
+                        }
+                    """.trimIndent()
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+                }
+            }
+            try {
+                prefs.saveSession(
+                    ServerCredentials(
+                        profileName = "ONE 24 TV",
+                        hostUrl = "http://line.r221126.biz:8080",
+                        username = "vipUser",
+                        password = "secret"
+                    ),
+                    AccountDetails(username = "vipUser", status = "Active", auth = 1, expDateEpoch = 1893456000L)
+                )
+                val repo = com.example.data.repository.IptvRepository(expiredApi, db.iptvDao(), prefs)
+                val ok = repo.recoverPlaybackSession(forceRefresh = true)
+                org.junit.Assert.assertFalse(ok)
+                org.junit.Assert.assertTrue(repo.subscriptionExpiredNotice.value)
+                org.junit.Assert.assertFalse(prefs.settingsFlow.first().isLoggedIn)
+
+                repo.consumeSubscriptionExpiredNotice()
+                org.junit.Assert.assertFalse(repo.subscriptionExpiredNotice.value)
+
+                // Also verify local stored past expDateEpoch logs out automatically
+                prefs.saveSession(
+                    ServerCredentials(
+                        profileName = "ONE 24 TV",
+                        hostUrl = "http://line.r221126.biz:8080",
+                        username = "vipUser",
+                        password = "secret"
+                    ),
+                    AccountDetails(username = "vipUser", status = "Active", auth = 1, expDateEpoch = 1609459200L)
+                )
+                val expiredLocally = repo.checkStoredSubscriptionExpired()
+                org.junit.Assert.assertTrue(expiredLocally)
+                org.junit.Assert.assertTrue(repo.subscriptionExpiredNotice.value)
+                org.junit.Assert.assertFalse(prefs.settingsFlow.first().isLoggedIn)
+            } finally {
+                db.close()
+            }
         }
 }

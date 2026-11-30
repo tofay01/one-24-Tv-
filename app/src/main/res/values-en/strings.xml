@@ -16,6 +16,9 @@
     <string name="error_empty_fields">Please enter username and password</string>
     <string name="error_invalid_credentials">Invalid credentials or inactive account</string>
     <string name="error_account_expired">Subscription has expired on this server</string>
+    <string name="subscription_expired_title">Subscription Expired</string>
+    <string name="subscription_expired_logout_msg">Your subscription has expired and you have been signed out. Please renew your subscription or sign in with an active account.</string>
+    <string name="ok_label">OK</string>
     <string name="error_connection_failed">Unable to connect to server, check your internet</string>
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>

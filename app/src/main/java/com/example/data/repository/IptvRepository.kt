@@ -25,6 +25,9 @@ import com.example.domain.model.WatchHistoryEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -39,6 +42,9 @@ import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 
 private const val SESSION_IDLE_REVERIFY_MS = 90_000L
+private const val CURRENT_POSTER_CACHE_VERSION = 2
+
+class SubscriptionExpiredException : IllegalStateException("Subscription expired")
 
 enum class LoginErrorReason {
     INVALID_URL,
@@ -78,9 +84,63 @@ class IptvRepository(
         private set
 
     private val sessionRefreshMutex = Mutex()
+    private val posterMigrationMutex = Mutex()
+
+    private val _subscriptionExpiredNotice = MutableStateFlow(false)
+    val subscriptionExpiredNotice: StateFlow<Boolean> = _subscriptionExpiredNotice.asStateFlow()
+
+    fun consumeSubscriptionExpiredNotice() {
+        _subscriptionExpiredNotice.value = false
+    }
+
+    fun isSubscriptionExpired(
+        details: AccountDetails,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
+    ): Boolean {
+        val statusLower = details.status.trim().lowercase()
+        val isAllowedStatus = statusLower.isEmpty() ||
+            statusLower == "active" ||
+            statusLower == "trial" ||
+            statusLower == "enabled" ||
+            statusLower == "1"
+        if (!isAllowedStatus) return true
+        return details.expDateEpoch in 1L..nowEpochSeconds
+    }
+
+    private fun isRevokedOrExpiredAuthResponse(
+        details: AccountDetails,
+        expectedUsername: String,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
+    ): Boolean {
+        if (isSubscriptionExpired(details, nowEpochSeconds)) return true
+        return details.auth == 0 && (
+            details.username.equals(expectedUsername, ignoreCase = true) ||
+                details.expDateEpoch > 0L ||
+                details.status.isNotBlank()
+            )
+    }
+
+    private suspend fun expireAndLogout() {
+        logout()
+        _subscriptionExpiredNotice.value = true
+    }
+
+    suspend fun checkStoredSubscriptionExpired(): Boolean {
+        val current = prefs.settingsFlow.first()
+        if (current.isLoggedIn && isSubscriptionExpired(current.accountDetails)) {
+            expireAndLogout()
+            return true
+        }
+        return false
+    }
 
     val settingsFlow: Flow<UserSettings> = prefs.settingsFlow
-        .onEach { latestSettings = it }
+        .onEach { settings ->
+            latestSettings = settings
+            if (settings.credentials.hostUrl.isNotBlank()) {
+                NetworkModule.activeHostUrl = NetworkModule.normalizeHostUrl(settings.credentials.hostUrl)
+            }
+        }
 
     fun serverKeyFor(credentials: ServerCredentials): String {
         return NetworkModule.buildServerKey(credentials.hostUrl, credentials.username)
@@ -110,17 +170,11 @@ class IptvRepository(
             when (authResult) {
                 is AuthFetchResult.SuccessJson -> {
                     val details = XtreamParser.parseAuthResponse(authResult.json)
+                    if (isSubscriptionExpired(details)) {
+                        return@withContext LoginResult.Error(LoginErrorReason.EXPIRED_OR_DISABLED, details.status)
+                    }
                     if (details.auth != 1) {
                         return@withContext LoginResult.Error(LoginErrorReason.INVALID_CREDENTIALS)
-                    }
-                    val statusLower = details.status.trim().lowercase()
-                    val isAllowedStatus = statusLower.isEmpty() ||
-                        statusLower == "active" ||
-                        statusLower == "trial" ||
-                        statusLower == "enabled" ||
-                        statusLower == "1"
-                    if (!isAllowedStatus) {
-                        return@withContext LoginResult.Error(LoginErrorReason.EXPIRED_OR_DISABLED, details.status)
                     }
 
                     val initialCredentials = ServerCredentials(
@@ -142,8 +196,10 @@ class IptvRepository(
                     }
 
                     val finalCredentials = initialCredentials.copy(hostUrl = syncOutcome.effectiveHostUrl)
+                    NetworkModule.activeHostUrl = finalCredentials.hostUrl
                     prefs.saveSession(finalCredentials, details)
                     prefs.setLastContentUpdate(System.currentTimeMillis())
+                    prefs.setPosterCacheVersion(CURRENT_POSTER_CACHE_VERSION)
                     lastVerifiedAtMs = System.currentTimeMillis()
                     return@withContext LoginResult.Success(details)
                 }
@@ -189,8 +245,10 @@ class IptvRepository(
                     status = "Active",
                     auth = 1
                 )
+                NetworkModule.activeHostUrl = activeCreds.hostUrl
                 prefs.saveSession(activeCreds, fallbackDetails)
                 prefs.setLastContentUpdate(System.currentTimeMillis())
+                prefs.setPosterCacheVersion(CURRENT_POSTER_CACHE_VERSION)
                 lastVerifiedAtMs = System.currentTimeMillis()
                 return@withContext LoginResult.Success(fallbackDetails)
             }
@@ -211,6 +269,10 @@ class IptvRepository(
         if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) {
             return@withContext Result.failure(IllegalStateException("Not logged in"))
         }
+        if (isSubscriptionExpired(current.accountDetails)) {
+            expireAndLogout()
+            return@withContext Result.failure(SubscriptionExpiredException())
+        }
         try {
             var details = current.accountDetails
             var redirectedHost: String? = null
@@ -225,6 +287,10 @@ class IptvRepository(
             if (authRes is AuthFetchResult.SuccessJson) {
                 redirectedHost = authRes.redirectedHost
                 val parsed = XtreamParser.parseAuthResponse(authRes.json)
+                if (isRevokedOrExpiredAuthResponse(parsed, current.credentials.username)) {
+                    expireAndLogout()
+                    return@withContext Result.failure(SubscriptionExpiredException())
+                }
                 if (parsed.auth == 1) {
                     details = parsed
                     prefs.updateAccountDetails(parsed)
@@ -234,10 +300,12 @@ class IptvRepository(
             }
             val syncOutcome = syncAllContentInternal(current.credentials, details, redirectedHost)
             if (syncOutcome.validResponses > 0 && syncOutcome.totalItemsSaved > 0) {
+                NetworkModule.activeHostUrl = syncOutcome.effectiveHostUrl
                 if (syncOutcome.effectiveHostUrl != current.credentials.hostUrl) {
                     prefs.saveSession(current.credentials.copy(hostUrl = syncOutcome.effectiveHostUrl), details)
                 }
                 prefs.setLastContentUpdate(System.currentTimeMillis())
+                prefs.setPosterCacheVersion(CURRENT_POSTER_CACHE_VERSION)
                 lastVerifiedAtMs = System.currentTimeMillis()
                 Result.success(Unit)
             } else {
@@ -258,18 +326,27 @@ class IptvRepository(
     }
 
     suspend fun recoverPlaybackSession(forceRefresh: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+        val cachedSettings = latestSettings
+        if (cachedSettings != null && cachedSettings.isLoggedIn && isSubscriptionExpired(cachedSettings.accountDetails)) {
+            expireAndLogout()
+            return@withContext false
+        }
         val now = System.currentTimeMillis()
         if (!forceRefresh && lastVerifiedAtMs > 0L && (now - lastVerifiedAtMs) < SESSION_IDLE_REVERIFY_MS) {
             return@withContext true
         }
         sessionRefreshMutex.withLock {
-            val recheckNow = System.currentTimeMillis()
-            if (!forceRefresh && lastVerifiedAtMs > 0L && (recheckNow - lastVerifiedAtMs) < SESSION_IDLE_REVERIFY_MS) {
-                return@withLock true
-            }
             val current = prefs.settingsFlow.first()
             if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) {
                 return@withLock false
+            }
+            if (isSubscriptionExpired(current.accountDetails)) {
+                expireAndLogout()
+                return@withLock false
+            }
+            val recheckNow = System.currentTimeMillis()
+            if (!forceRefresh && lastVerifiedAtMs > 0L && (recheckNow - lastVerifiedAtMs) < SESSION_IDLE_REVERIFY_MS) {
+                return@withLock true
             }
 
             // On forced recovery after playback error/stall, drop half-open sockets and expired session cookies.
@@ -295,11 +372,16 @@ class IptvRepository(
                     val res = fetchAuthWithUaFallback(url = url, params = params)
                     if (res is AuthFetchResult.SuccessJson) {
                         val details = XtreamParser.parseAuthResponse(res.json)
+                        if (isRevokedOrExpiredAuthResponse(details, current.credentials.username)) {
+                            expireAndLogout()
+                            return@withLock false
+                        }
                         if (details.auth == 1) {
                             val resolvedHost = res.redirectedHost
                                 ?.let { NetworkModule.normalizeHostUrl(it) }
                                 ?.takeIf { it.isNotBlank() }
                                 ?: candidateHost
+                            NetworkModule.activeHostUrl = resolvedHost
                             if (resolvedHost != current.credentials.hostUrl) {
                                 prefs.saveSession(current.credentials.copy(hostUrl = resolvedHost), details)
                             } else {
@@ -502,6 +584,7 @@ class IptvRepository(
             valid++
             savedCount = fetchedItems.size
             if (fetchedItems.isNotEmpty() || existingCount == 0) {
+                val baseHostForIcons = NetworkModule.normalizeHostUrl(url)
                 val itemEntities = fetchedItems.map { ch ->
                     CachedChannelEntity(
                         compositeKey = "${serverKey}_${type.name}_${ch.id}",
@@ -509,7 +592,7 @@ class IptvRepository(
                         contentType = type.name,
                         itemId = ch.id,
                         name = ch.name,
-                        icon = ch.icon,
+                        icon = NetworkModule.resolvePosterUrl(ch.icon, baseHostForIcons),
                         categoryId = ch.categoryId,
                         streamNumber = ch.streamNumber,
                         directSource = ch.directSource,
@@ -609,7 +692,7 @@ class IptvRepository(
                                                         contentType = type.name,
                                                         itemId = ch.id,
                                                         name = ch.name,
-                                                        icon = ch.icon,
+                                                        icon = NetworkModule.resolvePosterUrl(ch.icon, host),
                                                         categoryId = ch.categoryId,
                                                         streamNumber = ch.streamNumber,
                                                         directSource = ch.directSource,
@@ -685,6 +768,7 @@ class IptvRepository(
         if (liveCount == 0 && vodCount == 0 && seriesCount == 0) {
             val outcome = syncAllContentInternal(current.credentials, current.accountDetails, null)
             if (outcome.validResponses > 0 && outcome.totalItemsSaved > 0) {
+                NetworkModule.activeHostUrl = outcome.effectiveHostUrl
                 if (outcome.effectiveHostUrl != current.credentials.hostUrl) {
                     prefs.saveSession(
                         current.credentials.copy(hostUrl = outcome.effectiveHostUrl),
@@ -692,6 +776,7 @@ class IptvRepository(
                     )
                 }
                 prefs.setLastContentUpdate(System.currentTimeMillis())
+                prefs.setPosterCacheVersion(CURRENT_POSTER_CACHE_VERSION)
                 Result.success(Unit)
             } else {
                 Result.failure(
@@ -702,6 +787,55 @@ class IptvRepository(
             }
         } else {
             Result.success(Unit)
+        }
+    }
+
+    suspend fun refreshVodAndSeriesPostersIfNeeded() = withContext(Dispatchers.IO) {
+        posterMigrationMutex.withLock {
+            val current = prefs.settingsFlow.first()
+            if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withLock
+            if (current.posterCacheVersion >= CURRENT_POSTER_CACHE_VERSION) return@withLock
+            if (isSubscriptionExpired(current.accountDetails)) return@withLock
+
+            val candidates = buildCandidateHosts(current.credentials.hostUrl, current.accountDetails, null)
+            val activeKey = serverKeyFor(current.credentials)
+            val baseParams = mapOf(
+                "username" to current.credentials.username,
+                "password" to current.credentials.password
+            )
+            var vodOk = false
+            for (host in candidates) {
+                val stats = syncTypeSequential(
+                    serverKey = activeKey,
+                    url = NetworkModule.buildPlayerApiUrl(host),
+                    baseParams = baseParams,
+                    type = MediaContentType.VOD,
+                    catsAction = "get_vod_categories",
+                    itemsAction = "get_vod_streams"
+                )
+                if (stats.validResponses > 0) {
+                    vodOk = true
+                    break
+                }
+            }
+            var seriesOk = false
+            for (host in candidates) {
+                val stats = syncTypeSequential(
+                    serverKey = activeKey,
+                    url = NetworkModule.buildPlayerApiUrl(host),
+                    baseParams = baseParams,
+                    type = MediaContentType.SERIES,
+                    catsAction = "get_series_categories",
+                    itemsAction = "get_series"
+                )
+                if (stats.validResponses > 0) {
+                    seriesOk = true
+                    break
+                }
+            }
+            if (vodOk || seriesOk) {
+                prefs.setPosterCacheVersion(CURRENT_POSTER_CACHE_VERSION)
+            }
         }
     }
 
@@ -1219,12 +1353,13 @@ class IptvRepository(
                     "vod_id" to vodId
                 )
             )
+            val resolvedFallbackIcon = NetworkModule.resolvePosterUrl(fallbackIcon, settings.credentials.hostUrl)
             if (raw.isNullOrBlank()) {
                 return@withContext VodInfoDetail(
                     vodId = vodId,
                     name = fallbackName,
-                    cover = fallbackIcon,
-                    backdrop = fallbackIcon,
+                    cover = resolvedFallbackIcon,
+                    backdrop = resolvedFallbackIcon,
                     plot = "",
                     cast = "",
                     director = "",
@@ -1238,13 +1373,17 @@ class IptvRepository(
                 )
             }
             try {
-                XtreamParser.parseVodInfo(raw, vodId, fallbackName, fallbackIcon)
+                val parsed = XtreamParser.parseVodInfo(raw, vodId, fallbackName, resolvedFallbackIcon)
+                parsed.copy(
+                    cover = NetworkModule.resolvePosterUrl(parsed.cover, settings.credentials.hostUrl),
+                    backdrop = NetworkModule.resolvePosterUrl(parsed.backdrop, settings.credentials.hostUrl)
+                )
             } catch (_: Throwable) {
                 VodInfoDetail(
                     vodId = vodId,
                     name = fallbackName,
-                    cover = fallbackIcon,
-                    backdrop = fallbackIcon,
+                    cover = resolvedFallbackIcon,
+                    backdrop = resolvedFallbackIcon,
                     plot = "",
                     cast = "",
                     director = "",
@@ -1272,12 +1411,13 @@ class IptvRepository(
                     "series_id" to seriesId
                 )
             )
+            val resolvedFallbackIcon = NetworkModule.resolvePosterUrl(fallbackIcon, settings.credentials.hostUrl)
             if (raw.isNullOrBlank()) {
                 return@withContext SeriesInfoDetail(
                     seriesId = seriesId,
                     name = fallbackName,
-                    cover = fallbackIcon,
-                    backdrop = fallbackIcon,
+                    cover = resolvedFallbackIcon,
+                    backdrop = resolvedFallbackIcon,
                     plot = "",
                     cast = "",
                     director = "",
@@ -1288,13 +1428,17 @@ class IptvRepository(
                 )
             }
             try {
-                XtreamParser.parseSeriesInfo(raw, seriesId, fallbackName, fallbackIcon)
+                val parsed = XtreamParser.parseSeriesInfo(raw, seriesId, fallbackName, resolvedFallbackIcon)
+                parsed.copy(
+                    cover = NetworkModule.resolvePosterUrl(parsed.cover, settings.credentials.hostUrl),
+                    backdrop = NetworkModule.resolvePosterUrl(parsed.backdrop, settings.credentials.hostUrl)
+                )
             } catch (_: Throwable) {
                 SeriesInfoDetail(
                     seriesId = seriesId,
                     name = fallbackName,
-                    cover = fallbackIcon,
-                    backdrop = fallbackIcon,
+                    cover = resolvedFallbackIcon,
+                    backdrop = resolvedFallbackIcon,
                     plot = "",
                     cast = "",
                     director = "",

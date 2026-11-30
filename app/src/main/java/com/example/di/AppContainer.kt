@@ -47,7 +47,7 @@ class AppContainer(context: Context) {
 
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)
-            .okHttpClient(NetworkModule.okHttpClient)
+            .okHttpClient(NetworkModule.imageOkHttpClient)
             .memoryCache {
                 MemoryCache.Builder(appContext)
                     .maxSizePercent(0.25)

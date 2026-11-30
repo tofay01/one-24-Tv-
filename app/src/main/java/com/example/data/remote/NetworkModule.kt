@@ -4,10 +4,12 @@ import okhttp3.ConnectionPool
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
@@ -17,8 +19,10 @@ object NetworkModule {
     const val DEFAULT_HOST_URL = "http://line.r221126.biz:8080"
     const val LEGACY_DEFAULT_HOST_URL = "http://20272028.com:2095"
     const val IPTV_USER_AGENT = "IPTVSmartersPro"
+    private const val BROWSER_IMAGE_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
     val FALLBACK_USER_AGENTS = listOf(
-        "Mozilla/5.0 (Linux; Android 13; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        BROWSER_IMAGE_USER_AGENT,
         "XCIPTV",
         "TiviMate/4.7.0",
         "Dalvik/2.1.0 (Linux; U; Android 13; Android TV)"
@@ -26,6 +30,26 @@ object NetworkModule {
 
     @Volatile
     var activeUserAgent: String = IPTV_USER_AGENT
+
+    @Volatile
+    var activeHostUrl: String = DEFAULT_HOST_URL
+
+    /**
+     * Prefer IPv4 addresses ahead of IPv6 when resolving Cloudflare / dual-stack hosts so
+     * Android TV boxes without working IPv6 routing never stall waiting on IPv6 connects.
+     */
+    val ipv4FirstDns: Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val all = Dns.SYSTEM.lookup(hostname)
+            if (all.size <= 1) return all
+            val v4 = ArrayList<InetAddress>(all.size)
+            val v6 = ArrayList<InetAddress>(all.size)
+            for (addr in all) {
+                if (addr is Inet4Address) v4.add(addr) else v6.add(addr)
+            }
+            return if (v4.isEmpty() || v6.isEmpty()) all else v4 + v6
+        }
+    }
 
     private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
 
@@ -70,6 +94,7 @@ object NetworkModule {
             maxRequestsPerHost = 12
         }
         OkHttpClient.Builder()
+            .dns(ipv4FirstDns)
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
             .connectionPool(ConnectionPool(6, 60, TimeUnit.SECONDS))
@@ -98,6 +123,80 @@ object NetworkModule {
     }
 
     /**
+     * Dedicated HTTP client for Coil poster/backdrop image loading: uses IPv4-first DNS,
+     * browser-friendly Accept/User-Agent headers for CDNs (TMDB/Cloudflare), shares the
+     * IPTV host cookie jar, and rewrites/falls back to activeHostUrl if a panel returns
+     * same-host poster URLs missing the required port (e.g. :8080 vs Cloudflare 521 on :80/:443).
+     */
+    val imageOkHttpClient: OkHttpClient by lazy {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 48
+            maxRequestsPerHost = 24
+        }
+        OkHttpClient.Builder()
+            .dns(ipv4FirstDns)
+            .cookieJar(inMemoryCookieJar)
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(10, 60, TimeUnit.SECONDS))
+            .retryOnConnectionFailure(true)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val activeBase = normalizeHostUrl(activeHostUrl)
+                val activeUri = runCatching { URI(activeBase) }.getOrNull()
+                val reqUrl = original.url
+                val isSameIptvHost = activeUri != null &&
+                    !activeUri.host.isNullOrBlank() &&
+                    reqUrl.host.equals(activeUri.host, ignoreCase = true)
+
+                val ua = if (isSameIptvHost) activeUserAgent else BROWSER_IMAGE_USER_AGENT
+                val prepared = original.newBuilder()
+                    .header("User-Agent", ua)
+                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
+                    .build()
+
+                val response = try {
+                    chain.proceed(prepared)
+                } catch (e: Throwable) {
+                    if (isSameIptvHost && activeUri != null && activeUri.port > 0 && reqUrl.port != activeUri.port) {
+                        val rewrittenUrl = reqUrl.newBuilder()
+                            .scheme(activeUri.scheme ?: "http")
+                            .port(activeUri.port)
+                            .build()
+                        return@addInterceptor chain.proceed(
+                            prepared.newBuilder().url(rewrittenUrl).build()
+                        )
+                    }
+                    throw e
+                }
+
+                if (!response.isSuccessful &&
+                    response.code in listOf(403, 404, 520, 521, 522, 523, 525, 526) &&
+                    isSameIptvHost &&
+                    activeUri != null &&
+                    activeUri.port > 0 &&
+                    reqUrl.port != activeUri.port
+                ) {
+                    response.close()
+                    val rewrittenUrl = reqUrl.newBuilder()
+                        .scheme(activeUri.scheme ?: "http")
+                        .port(activeUri.port)
+                        .build()
+                    return@addInterceptor chain.proceed(
+                        prepared.newBuilder().url(rewrittenUrl).build()
+                    )
+                }
+                response
+            }
+            .build()
+    }
+
+    /**
      * Dedicated HTTP client for media streaming (Live TV / VOD / Series) so video playlists
      * and segments never contend with concurrent channel logo loads or EPG/API calls, avoid
      * HttpLoggingInterceptor overhead on binary chunks, keep warm TCP sockets across rapid zaps
@@ -109,6 +208,7 @@ object NetworkModule {
             maxRequestsPerHost = 12
         }
         OkHttpClient.Builder()
+            .dns(ipv4FirstDns)
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
             .connectionPool(ConnectionPool(8, 60, TimeUnit.SECONDS))
@@ -136,6 +236,7 @@ object NetworkModule {
 
     fun evictIdleAndStaleConnections() {
         runCatching { okHttpClient.connectionPool.evictAll() }
+        runCatching { imageOkHttpClient.connectionPool.evictAll() }
         runCatching { streamingOkHttpClient.connectionPool.evictAll() }
     }
 
@@ -154,7 +255,7 @@ object NetworkModule {
         runCatching {
             val host = URI(normalized).host
             if (!host.isNullOrBlank()) {
-                InetAddress.getAllByName(host)
+                ipv4FirstDns.lookup(host)
             }
         }
     }
@@ -168,6 +269,53 @@ object NetworkModule {
 
     val xtreamApiService: XtreamApiService by lazy {
         retrofit.create(XtreamApiService::class.java)
+    }
+
+    fun sanitizeImageUrl(raw: String): String {
+        var cleaned = raw.trim()
+        if (cleaned.isEmpty() ||
+            cleaned.equals("null", ignoreCase = true) ||
+            cleaned.equals("false", ignoreCase = true) ||
+            cleaned.equals("none", ignoreCase = true) ||
+            cleaned.equals("n/a", ignoreCase = true) ||
+            cleaned == "0"
+        ) {
+            return ""
+        }
+        cleaned = cleaned.replace("\\/", "/").replace(" ", "%20")
+        if (cleaned.startsWith("//")) {
+            cleaned = "https:$cleaned"
+        }
+        return cleaned
+    }
+
+    fun resolvePosterUrl(rawUrl: String, hostUrl: String = activeHostUrl): String {
+        val sanitized = sanitizeImageUrl(rawUrl)
+        if (sanitized.isBlank()) return ""
+        val baseHost = normalizeHostUrl(hostUrl).ifBlank { DEFAULT_HOST_URL }
+        val resolved = when {
+            sanitized.startsWith("http://", ignoreCase = true) ||
+                sanitized.startsWith("https://", ignoreCase = true) -> sanitized
+            sanitized.startsWith("/") -> "${baseHost.trimEnd('/')}$sanitized"
+            else -> "${baseHost.trimEnd('/')}/$sanitized"
+        }
+
+        val activeUri = runCatching { URI(baseHost) }.getOrNull() ?: return resolved
+        val reqUri = runCatching { URI(resolved) }.getOrNull() ?: return resolved
+        val activeHost = activeUri.host ?: return resolved
+        val reqHost = reqUri.host ?: return resolved
+
+        // Rewrite same-host poster URLs missing the panel's custom port (e.g., :8080)
+        if (reqHost.equals(activeHost, ignoreCase = true) &&
+            activeUri.port > 0 &&
+            reqUri.port <= 0
+        ) {
+            val scheme = activeUri.scheme ?: reqUri.scheme ?: "http"
+            val pathPart = reqUri.rawPath.orEmpty().let { if (it.startsWith("/")) it else "/$it" }
+            val queryPart = reqUri.rawQuery?.let { "?$it" }.orEmpty()
+            return "$scheme://$activeHost:${activeUri.port}$pathPart$queryPart"
+        }
+        return resolved
     }
 
     fun normalizeHostUrl(raw: String): String {
