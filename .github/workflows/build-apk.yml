@@ -57,16 +57,28 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Prepare Firebase config if provided via secret
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
+            echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > app/google-services.json
+          fi
+          if [ -f app/google-services.json ]; then
+            echo "google-services.json is present"
+          else
+            echo "::warning::app/google-services.json not found in checkout; building with passthrough strategy"
+          fi
+
       - name: Build Debug APK
         env:
           JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true"
         run: >
           gradle :app:assembleDebug
           --no-parallel
+          --no-configuration-cache
           --max-workers=2
           --console=plain
           --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -Djava.awt.headless=true"
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8 -Djava.awt.headless=true"
 
       - name: Upload ONE 24 TV APK Artifact
         uses: actions/upload-artifact@v5
