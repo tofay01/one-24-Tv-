@@ -155,6 +155,7 @@ fun MovieDetailScreen(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     var coverFailed by remember(resolvedCover) { mutableStateOf(false) }
+                    var backdropCoverFailed by remember(resolvedBackdrop) { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .width(116.dp)
@@ -171,6 +172,15 @@ fun MovieDetailScreen(
                                 contentScale = ContentScale.Crop,
                                 onError = { coverFailed = true },
                                 onSuccess = { coverFailed = false },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (resolvedBackdrop.isNotBlank() && resolvedBackdrop != resolvedCover && !backdropCoverFailed) {
+                            AsyncImage(
+                                model = resolvedBackdrop,
+                                contentDescription = detail.name,
+                                contentScale = ContentScale.Crop,
+                                onError = { backdropCoverFailed = true },
+                                onSuccess = { backdropCoverFailed = false },
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {

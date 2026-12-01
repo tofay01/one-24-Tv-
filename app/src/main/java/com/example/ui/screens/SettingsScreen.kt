@@ -31,12 +31,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pin
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -82,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.R
+import com.example.data.local.StarOverlayPresets
 import com.example.data.local.UserSettings
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.DeviceBinding
@@ -91,6 +96,7 @@ import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.TextSecondary
+import kotlin.math.roundToInt
 
 private val SettingsObsidianBase = Color(0xFF090502)
 private val SettingsTopBarBg = Color(0xFF170C04).copy(alpha = 0.86f)
@@ -119,6 +125,8 @@ fun SettingsScreen(
     onToggleCategoryLock: (CategoryItem) -> Unit,
     onOpenBouquets: () -> Unit = {},
     onUpdateHostUrl: (String) -> Unit = {},
+    onStarOverlayAlphaChange: (Float) -> Unit = {},
+    onStarOverlayColorChange: (Long) -> Unit = {},
     refreshMessage: String? = null,
     onConsumeRefreshMessage: () -> Unit = {},
     onClearCacheRefresh: () -> Unit,
@@ -595,6 +603,13 @@ fun SettingsScreen(
                 }
             }
 
+            StarOverlaySettingsCard(
+                alpha = settings.starCardOverlayAlpha,
+                colorArgb = settings.starCardOverlayColorArgb,
+                onAlphaChange = onStarOverlayAlphaChange,
+                onColorChange = onStarOverlayColorChange
+            )
+
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = SettingsCardSurface,
@@ -680,6 +695,221 @@ private fun SettingsToggleRow(
             interactionSource = switchInteraction,
             modifier = Modifier.testTag(testTag)
         )
+    }
+}
+
+@Composable
+private fun StarOverlaySettingsCard(
+    alpha: Float,
+    colorArgb: Long,
+    onAlphaChange: (Float) -> Unit,
+    onColorChange: (Long) -> Unit
+) {
+    val clampedAlpha = alpha.coerceIn(0f, 1f)
+    val overlayColor = Color(colorArgb)
+    val alphaPercent = (clampedAlpha * 100f).roundToInt()
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = SettingsCardSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .border(1.dp, SettingsGoldBorder, RoundedCornerShape(20.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF28190B))
+                        .border(1.dp, SettingsGoldBorder, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(overlayColor.copy(alpha = clampedAlpha))
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = null,
+                        tint = if (colorArgb == 0xFFE6DEC8L && clampedAlpha > 0.55f) Color.Black else AmberGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.setting_star_overlay_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.setting_star_overlay_opacity),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val decInteraction = remember { MutableInteractionSource() }
+                    val decFocused by decInteraction.collectIsFocusedAsState()
+                    val canDecrease = clampedAlpha > 0.005f
+                    IconButton(
+                        onClick = {
+                            val nextStep = ((clampedAlpha * 10f).roundToInt() - 1).coerceIn(0, 10)
+                            onAlphaChange(nextStep / 10f)
+                        },
+                        enabled = canDecrease,
+                        interactionSource = decInteraction,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    decFocused -> Color(0xFFFF6D00)
+                                    canDecrease -> Color(0xFF331D0A)
+                                    else -> Color(0xFF1D1208)
+                                }
+                            )
+                            .border(
+                                width = if (decFocused) 2.5.dp else 1.dp,
+                                color = if (decFocused) Color(0xFFFFE57F) else ObsidianBorder,
+                                shape = CircleShape
+                            )
+                            .testTag("star_overlay_decrease_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Remove,
+                            contentDescription = stringResource(R.string.setting_star_overlay_decrease),
+                            tint = if (canDecrease) Color.White else TextSecondary
+                        )
+                    }
+
+                    Text(
+                        text = "$alphaPercent%",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = AmberGold,
+                        modifier = Modifier
+                            .widthIn(min = 48.dp)
+                            .testTag("star_overlay_alpha_text")
+                    )
+
+                    val incInteraction = remember { MutableInteractionSource() }
+                    val incFocused by incInteraction.collectIsFocusedAsState()
+                    val canIncrease = clampedAlpha < 0.995f
+                    IconButton(
+                        onClick = {
+                            val nextStep = ((clampedAlpha * 10f).roundToInt() + 1).coerceIn(0, 10)
+                            onAlphaChange(nextStep / 10f)
+                        },
+                        enabled = canIncrease,
+                        interactionSource = incInteraction,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    incFocused -> Color(0xFFFF6D00)
+                                    canIncrease -> Color(0xFF331D0A)
+                                    else -> Color(0xFF1D1208)
+                                }
+                            )
+                            .border(
+                                width = if (incFocused) 2.5.dp else 1.dp,
+                                color = if (incFocused) Color(0xFFFFE57F) else ObsidianBorder,
+                                shape = CircleShape
+                            )
+                            .testTag("star_overlay_increase_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.setting_star_overlay_increase),
+                            tint = if (canIncrease) Color.White else TextSecondary
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+            Text(
+                text = stringResource(R.string.setting_star_overlay_color),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("star_overlay_color_row"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StarOverlayPresets.COLOR_OPTIONS_ARGB.forEachIndexed { idx, presetArgb ->
+                    val swatchInteraction = remember { MutableInteractionSource() }
+                    val swatchFocused by swatchInteraction.collectIsFocusedAsState()
+                    val isSelected = presetArgb == colorArgb
+                    val checkTint = if (presetArgb == 0xFFE6DEC8L) Color.Black else Color.White
+
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(presetArgb))
+                            .border(
+                                width = when {
+                                    swatchFocused -> 3.dp
+                                    isSelected -> 2.5.dp
+                                    else -> 1.dp
+                                },
+                                color = when {
+                                    swatchFocused -> Color(0xFFFFE57F)
+                                    isSelected -> AmberGold
+                                    else -> ObsidianBorder
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable(
+                                interactionSource = swatchInteraction,
+                                indication = LocalIndication.current,
+                                onClick = { onColorChange(presetArgb) }
+                            )
+                            .testTag("star_overlay_color_$idx"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = stringResource(R.string.setting_star_overlay_color),
+                                tint = checkTint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

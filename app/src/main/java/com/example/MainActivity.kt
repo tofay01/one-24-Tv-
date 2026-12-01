@@ -459,6 +459,7 @@ private fun One24TvApp(container: AppContainer) {
                 onSortChange = { catalogVm.updateSortOrder(it) },
                 onToggleFavorite = { catalogVm.toggleFavorite(it) },
                 onLoadMore = { catalogVm.loadMoreItems() },
+                onRequestPosterFallback = { catalogVm.requestPosterFallback(it) },
                 onItemClick = { item ->
                     when (item.type) {
                         MediaContentType.LIVE -> {
@@ -687,6 +688,8 @@ private fun One24TvApp(container: AppContainer) {
                     onUpdateHostUrl = { newHost ->
                         mainViewModel.updateHostAndRefresh(newHost, refreshSuccessText, refreshErrorText)
                     },
+                    onStarOverlayAlphaChange = { mainViewModel.setStarCardOverlayAlpha(it) },
+                    onStarOverlayColorChange = { mainViewModel.setStarCardOverlayColor(it) },
                     refreshMessage = refreshMessage,
                     onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
                     onClearCacheRefresh = {

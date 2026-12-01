@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.remote.NetworkModule
 import com.example.data.remote.XtreamParser
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -419,5 +420,149 @@ class XtreamParserTest {
         assertEquals(1, series.size)
         assertEquals("https://cdn.example.com/series%20poster.jpg", series[0].icon)
     }
+
+    @Test
+    fun parseVodAndSeries_handlesBareTmdbHash_nestedInfo_andEnrichesMissingPosterInDao() =
+        kotlinx.coroutines.runBlocking {
+            val complexVodJson = """
+                [
+                  {
+                    "stream_id": 3001,
+                    "name": "Hash Poster Movie",
+                    "stream_icon": "9bO2pQ7rS8tU9vW0xY1zA2bC3dE.jpg",
+                    "category_id": "10"
+                  },
+                  {
+                    "stream_id": 3002,
+                    "name": "Nested Info Movie",
+                    "stream_icon": "[\"http://image.tmdb.org/t/p/w342/abc987.jpg\"]",
+                    "category_id": "10"
+                  },
+                  {
+                    "stream_id": 3003,
+                    "name": "Deep Info Movie",
+                    "info": { "poster": "t/p/w500/deep123.jpg" },
+                    "category_id": "10"
+                  }
+                ]
+            """.trimIndent()
+            val parsed = XtreamParser.parseVodStreams(complexVodJson)
+            assertEquals(3, parsed.size)
+            assertEquals("https://image.tmdb.org/t/p/w500/9bO2pQ7rS8tU9vW0xY1zA2bC3dE.jpg", parsed[0].icon)
+            assertEquals("https://image.tmdb.org/t/p/w342/abc987.jpg", parsed[1].icon)
+            assertEquals("https://image.tmdb.org/t/p/w500/deep123.jpg", parsed[2].icon)
+
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val db = androidx.room.Room.inMemoryDatabaseBuilder(
+                ctx,
+                com.example.data.local.AppDatabase::class.java
+            ).allowMainThreadQueries().build()
+            val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+            val enrichApi = object : com.example.data.remote.XtreamApiService {
+                override suspend fun callApi(
+                    url: String,
+                    params: Map<String, String>,
+                    userAgent: String
+                ): retrofit2.Response<okhttp3.ResponseBody> {
+                    val action = params["action"].orEmpty()
+                    val json = when {
+                        action == "get_vod_info" && params["vod_id"] == "4001" ->
+                            """{"info":{"movie_image":"/realPoster999.jpg"},"movie_data":{"stream_id":4001,"name":"Enriched Film"}}"""
+                        action == "get_vod_info" && params["vod_id"] == "4002" ->
+                            """{"info":{"poster_path":"/tmdbFallback88.jpg"},"movie_data":{"stream_id":4002,"name":"TMDB Enriched Film"}}"""
+                        else -> """{}"""
+                    }
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+                }
+            }
+
+            try {
+                prefs.saveSession(
+                    com.example.domain.model.ServerCredentials(
+                        profileName = "ONE 24 TV",
+                        hostUrl = "http://line.r221126.biz:8080",
+                        username = "u1",
+                        password = "p1"
+                    ),
+                    com.example.domain.model.AccountDetails(username = "u1", status = "Active", auth = 1)
+                )
+                val sKey = NetworkModule.buildServerKey("http://line.r221126.biz:8080", "u1")
+                val compKey1 = "${sKey}_VOD_4001"
+                val compKey2 = "${sKey}_VOD_4002"
+                db.iptvDao().replaceContent(
+                    serverKey = sKey,
+                    type = com.example.domain.model.MediaContentType.VOD.name,
+                    categories = emptyList(),
+                    channels = listOf(
+                        com.example.data.local.CachedChannelEntity(
+                            compositeKey = compKey1,
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            itemId = "4001",
+                            name = "Enriched Film",
+                            icon = "",
+                            categoryId = "10",
+                            streamNumber = 1,
+                            directSource = "",
+                            containerExtension = "mp4",
+                            rating = "",
+                            epgChannelId = "",
+                            hasArchive = false,
+                            addedTimestamp = 0L
+                        ),
+                        com.example.data.local.CachedChannelEntity(
+                            compositeKey = compKey2,
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            itemId = "4002",
+                            name = "TMDB Enriched Film",
+                            icon = "",
+                            categoryId = "10",
+                            streamNumber = 2,
+                            directSource = "",
+                            containerExtension = "mp4",
+                            rating = "",
+                            epgChannelId = "",
+                            hasArchive = false,
+                            addedTimestamp = 0L
+                        )
+                    )
+                )
+
+                val repo = com.example.data.repository.IptvRepository(enrichApi, db.iptvDao(), prefs)
+                repo.enrichMissingPoster(
+                    com.example.domain.model.ChannelItem(
+                        id = "4001",
+                        name = "Enriched Film",
+                        icon = "",
+                        type = com.example.domain.model.MediaContentType.VOD,
+                        categoryId = "10"
+                    )
+                )
+                repo.enrichMissingPoster(
+                    com.example.domain.model.ChannelItem(
+                        id = "4002",
+                        name = "TMDB Enriched Film",
+                        icon = "",
+                        type = com.example.domain.model.MediaContentType.VOD,
+                        categoryId = "10"
+                    )
+                )
+                val vodRows = db.iptvDao()
+                    .observeChannels(sKey, com.example.domain.model.MediaContentType.VOD.name)
+                    .first()
+                assertEquals(
+                    "http://line.r221126.biz:8080/realPoster999.jpg",
+                    vodRows.firstOrNull { it.compositeKey == compKey1 }?.icon
+                )
+                assertEquals(
+                    "https://image.tmdb.org/t/p/w500/tmdbFallback88.jpg",
+                    vodRows.firstOrNull { it.compositeKey == compKey2 }?.icon
+                )
+            } finally {
+                db.close()
+            }
+        }
 }
 

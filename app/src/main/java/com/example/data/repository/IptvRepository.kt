@@ -35,15 +35,18 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
 
 private const val SESSION_IDLE_REVERIFY_MS = 90_000L
-private const val CURRENT_POSTER_CACHE_VERSION = 2
+private const val CURRENT_POSTER_CACHE_VERSION = 3
 
 class SubscriptionExpiredException : IllegalStateException("Subscription expired")
 class DeviceBoundElsewhereException : IllegalStateException("Account bound to another device")
@@ -90,6 +93,8 @@ class IptvRepository(
 
     private val sessionRefreshMutex = Mutex()
     private val posterMigrationMutex = Mutex()
+    private val posterEnrichSemaphore = Semaphore(4)
+    private val attemptedPosterEnrichmentKeys = ConcurrentHashMap.newKeySet<String>()
 
     private val _subscriptionExpiredNotice = MutableStateFlow(false)
     val subscriptionExpiredNotice: StateFlow<Boolean> = _subscriptionExpiredNotice.asStateFlow()
@@ -1543,6 +1548,36 @@ class IptvRepository(
             }
         }
 
+    suspend fun enrichMissingPoster(item: ChannelItem) = withContext(Dispatchers.IO) {
+        if (item.type == MediaContentType.LIVE) return@withContext
+        val current = prefs.settingsFlow.first()
+        if (!current.isLoggedIn || current.credentials.hostUrl.isBlank()) return@withContext
+        val sKey = serverKeyFor(current.credentials)
+        val compositeKey = "${sKey}_${item.type.name}_${item.id}"
+        if (!attemptedPosterEnrichmentKeys.add(compositeKey)) return@withContext
+
+        posterEnrichSemaphore.withPermit {
+            runCatching {
+                val fetchedIcon = when (item.type) {
+                    MediaContentType.VOD -> {
+                        val info = getVodInfo(item.id, item.name, "")
+                        info.cover.ifBlank { info.backdrop }
+                    }
+                    MediaContentType.SERIES -> {
+                        val info = getSeriesInfo(item.id, item.name, "")
+                        info.cover.ifBlank { info.backdrop }
+                    }
+                    MediaContentType.LIVE -> ""
+                }
+                val resolvedNew = NetworkModule.resolvePosterUrl(fetchedIcon, current.credentials.hostUrl)
+                val resolvedOld = NetworkModule.resolvePosterUrl(item.icon, current.credentials.hostUrl)
+                if (resolvedNew.isNotBlank() && resolvedNew != resolvedOld) {
+                    dao.updateChannelIcon(compositeKey, resolvedNew)
+                }
+            }
+        }
+    }
+
     fun buildPlaybackUrls(
         credentials: ServerCredentials,
         streamFormat: String,
@@ -1648,6 +1683,8 @@ class IptvRepository(
     suspend fun setParentalEnabled(enabled: Boolean) = prefs.setParentalEnabled(enabled)
     suspend fun setParentalPin(pin: String) = prefs.setParentalPin(pin)
     suspend fun setAppLanguage(languageCode: String) = prefs.setAppLanguage(languageCode)
+    suspend fun setStarCardOverlayAlpha(alpha: Float) = prefs.setStarCardOverlayAlpha(alpha)
+    suspend fun setStarCardOverlayColor(colorArgb: Long) = prefs.setStarCardOverlayColor(colorArgb)
 
     suspend fun setHostUrl(rawHostUrl: String) {
         val normalized = NetworkModule.normalizeHostUrl(rawHostUrl)

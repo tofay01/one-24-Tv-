@@ -402,6 +402,14 @@ class MainViewModel(
         }
     }
 
+    fun setStarCardOverlayAlpha(alpha: Float) {
+        viewModelScope.launch { repository.setStarCardOverlayAlpha(alpha) }
+    }
+
+    fun setStarCardOverlayColor(colorArgb: Long) {
+        viewModelScope.launch { repository.setStarCardOverlayColor(colorArgb) }
+    }
+
     private var initialSyncAttempted = false
 
     fun ensureLiveSynced() {

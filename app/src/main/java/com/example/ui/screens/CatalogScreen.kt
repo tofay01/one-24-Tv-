@@ -142,7 +142,8 @@ fun CatalogScreen(
     onSortChange: (SortOrder) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onItemClick: (ChannelItem) -> Unit,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    onRequestPosterFallback: (ChannelItem) -> Unit = {}
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -410,6 +411,7 @@ fun CatalogScreen(
                     onLoadMore = onLoadMore,
                     onToggleFavorite = onToggleFavorite,
                     onItemClick = onItemClick,
+                    onRequestPosterFallback = onRequestPosterFallback,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -682,6 +684,7 @@ private fun CatalogContentArea(
     onLoadMore: () -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onItemClick: (ChannelItem) -> Unit,
+    onRequestPosterFallback: (ChannelItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (isLoading && items.isEmpty()) {
@@ -776,7 +779,8 @@ private fun CatalogContentArea(
                     item = item,
                     compact = compact,
                     onClick = { onItemClick(item) },
-                    onToggleFavorite = { onToggleFavorite(item) }
+                    onToggleFavorite = { onToggleFavorite(item) },
+                    onRequestPosterFallback = onRequestPosterFallback
                 )
             }
         }
@@ -924,7 +928,8 @@ private fun MediaPosterCard(
     item: ChannelItem,
     compact: Boolean,
     onClick: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    onRequestPosterFallback: (ChannelItem) -> Unit
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -935,6 +940,13 @@ private fun MediaPosterCard(
         NetworkModule.resolvePosterUrl(item.icon)
     }
     var imageFailed by remember(resolvedPosterUrl) { mutableStateOf(false) }
+
+    LaunchedEffect(item.id, resolvedPosterUrl, imageFailed) {
+        if (item.type != MediaContentType.LIVE && (resolvedPosterUrl.isBlank() || imageFailed)) {
+            onRequestPosterFallback(item)
+        }
+    }
+
     val posterModel = remember(resolvedPosterUrl, context) {
         if (resolvedPosterUrl.isBlank()) null
         else ImageRequest.Builder(context)

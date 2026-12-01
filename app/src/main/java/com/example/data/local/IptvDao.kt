@@ -150,6 +150,9 @@ interface IptvDao {
     @Query("DELETE FROM hidden_categories WHERE compositeKey = :key")
     suspend fun showCategory(key: String)
 
+    @Query("UPDATE cached_channels SET icon = :icon WHERE compositeKey = :compositeKey")
+    suspend fun updateChannelIcon(compositeKey: String, icon: String)
+
     @Query("DELETE FROM cached_categories WHERE serverKey = :serverKey")
     suspend fun clearCachedCategories(serverKey: String)
 

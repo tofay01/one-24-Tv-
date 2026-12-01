@@ -130,8 +130,8 @@ object NetworkModule {
      */
     val imageOkHttpClient: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 48
-            maxRequestsPerHost = 24
+            maxRequests = 32
+            maxRequestsPerHost = 10
         }
         OkHttpClient.Builder()
             .dns(ipv4FirstDns)
@@ -139,8 +139,8 @@ object NetworkModule {
             .dispatcher(dispatcher)
             .connectionPool(ConnectionPool(10, 60, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(22, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -154,42 +154,71 @@ object NetworkModule {
                     reqUrl.host.equals(activeUri.host, ignoreCase = true)
 
                 val ua = if (isSameIptvHost) activeUserAgent else BROWSER_IMAGE_USER_AGENT
+                val acceptHeader = "image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5"
                 val prepared = original.newBuilder()
                     .header("User-Agent", ua)
-                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    .header("Accept", acceptHeader)
                     .header("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
                     .build()
 
                 val response = try {
                     chain.proceed(prepared)
                 } catch (e: Throwable) {
+                    if (isSameIptvHost && activeUri != null) {
+                        val targetScheme = activeUri.scheme ?: reqUrl.scheme
+                        val targetPort = if (activeUri.port > 0) activeUri.port else reqUrl.port
+                        if (targetScheme != reqUrl.scheme || targetPort != reqUrl.port) {
+                            val rewrittenUrl = reqUrl.newBuilder()
+                                .scheme(targetScheme)
+                                .port(targetPort)
+                                .build()
+                            return@addInterceptor chain.proceed(
+                                prepared.newBuilder()
+                                    .url(rewrittenUrl)
+                                    .header("User-Agent", BROWSER_IMAGE_USER_AGENT)
+                                    .build()
+                            )
+                        }
+                    }
+                    throw e
+                }
+
+                val contentType = response.header("Content-Type").orEmpty().lowercase()
+                val isHtmlInsteadOfImage = response.isSuccessful &&
+                    (contentType.contains("text/html") || contentType.contains("application/json"))
+
+                if ((!response.isSuccessful && response.code in listOf(403, 404, 406, 429, 520, 521, 522, 523, 525, 526)) ||
+                    isHtmlInsteadOfImage
+                ) {
                     if (isSameIptvHost && activeUri != null && activeUri.port > 0 && reqUrl.port != activeUri.port) {
+                        response.close()
                         val rewrittenUrl = reqUrl.newBuilder()
                             .scheme(activeUri.scheme ?: "http")
                             .port(activeUri.port)
                             .build()
                         return@addInterceptor chain.proceed(
-                            prepared.newBuilder().url(rewrittenUrl).build()
+                            prepared.newBuilder()
+                                .url(rewrittenUrl)
+                                .header("User-Agent", BROWSER_IMAGE_USER_AGENT)
+                                .build()
                         )
                     }
-                    throw e
-                }
-
-                if (!response.isSuccessful &&
-                    response.code in listOf(403, 404, 520, 521, 522, 523, 525, 526) &&
-                    isSameIptvHost &&
-                    activeUri != null &&
-                    activeUri.port > 0 &&
-                    reqUrl.port != activeUri.port
-                ) {
-                    response.close()
-                    val rewrittenUrl = reqUrl.newBuilder()
-                        .scheme(activeUri.scheme ?: "http")
-                        .port(activeUri.port)
-                        .build()
-                    return@addInterceptor chain.proceed(
-                        prepared.newBuilder().url(rewrittenUrl).build()
-                    )
+                    if (isSameIptvHost && ua != BROWSER_IMAGE_USER_AGENT) {
+                        response.close()
+                        return@addInterceptor chain.proceed(
+                            prepared.newBuilder()
+                                .header("User-Agent", BROWSER_IMAGE_USER_AGENT)
+                                .build()
+                        )
+                    }
+                    if (!isSameIptvHost && response.code in listOf(403, 406) && original.header("Referer").isNullOrBlank()) {
+                        response.close()
+                        return@addInterceptor chain.proceed(
+                            prepared.newBuilder()
+                                .header("Referer", "${reqUrl.scheme}://${reqUrl.host}/")
+                                .build()
+                        )
+                    }
                 }
                 response
             }
@@ -271,8 +300,25 @@ object NetworkModule {
         retrofit.create(XtreamApiService::class.java)
     }
 
+    private val TMDB_HASH_PATH_REGEX =
+        Regex("""^/?[A-Za-z0-9_-]{20,}\.(jpg|jpeg|png|webp)(\?.*)?$""", RegexOption.IGNORE_CASE)
+    private val TMDB_SIZE_PREFIX_REGEX =
+        Regex("""^(w\d+|original)/[A-Za-z0-9_/-]+\.(jpg|jpeg|png|webp)(\?.*)?$""", RegexOption.IGNORE_CASE)
+    private val BARE_DOMAIN_URL_REGEX =
+        Regex("""^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(:\d+)?/.*""")
+
     fun sanitizeImageUrl(raw: String): String {
         var cleaned = raw.trim()
+        if (cleaned.startsWith("[") && cleaned.endsWith("]")) {
+            cleaned = cleaned.substring(1, cleaned.length - 1).trim()
+            if (cleaned.contains(",")) {
+                cleaned = cleaned.substringBefore(",").trim()
+            }
+        }
+        cleaned = cleaned.trim('"', '\'', ' ')
+        if (cleaned.contains(",http", ignoreCase = true)) {
+            cleaned = cleaned.substringBefore(",http").trim('"', '\'', ' ')
+        }
         if (cleaned.isEmpty() ||
             cleaned.equals("null", ignoreCase = true) ||
             cleaned.equals("false", ignoreCase = true) ||
@@ -282,7 +328,10 @@ object NetworkModule {
         ) {
             return ""
         }
-        cleaned = cleaned.replace("\\/", "/").replace(" ", "%20")
+        cleaned = cleaned
+            .replace("\\/", "/")
+            .replace("&amp;", "&")
+            .replace(" ", "%20")
         if (cleaned.startsWith("//")) {
             cleaned = "https:$cleaned"
         }
@@ -292,10 +341,29 @@ object NetworkModule {
     fun resolvePosterUrl(rawUrl: String, hostUrl: String = activeHostUrl): String {
         val sanitized = sanitizeImageUrl(rawUrl)
         if (sanitized.isBlank()) return ""
+        if (sanitized.startsWith("http://image.tmdb.org/", ignoreCase = true)) {
+            return "https://" + sanitized.substring("http://".length)
+        }
+        if (sanitized.startsWith("/t/p/", ignoreCase = true) ||
+            sanitized.startsWith("t/p/", ignoreCase = true)
+        ) {
+            return "https://image.tmdb.org/${sanitized.trimStart('/')}"
+        }
+        if (TMDB_SIZE_PREFIX_REGEX.matches(sanitized)) {
+            return "https://image.tmdb.org/t/p/$sanitized"
+        }
+        if (TMDB_HASH_PATH_REGEX.matches(sanitized)) {
+            return "https://image.tmdb.org/t/p/w500/${sanitized.trimStart('/')}"
+        }
+
         val baseHost = normalizeHostUrl(hostUrl).ifBlank { DEFAULT_HOST_URL }
         val resolved = when {
             sanitized.startsWith("http://", ignoreCase = true) ||
                 sanitized.startsWith("https://", ignoreCase = true) -> sanitized
+            BARE_DOMAIN_URL_REGEX.matches(sanitized) -> {
+                if (sanitized.startsWith("image.tmdb.org", ignoreCase = true)) "https://$sanitized"
+                else "http://$sanitized"
+            }
             sanitized.startsWith("/") -> "${baseHost.trimEnd('/')}$sanitized"
             else -> "${baseHost.trimEnd('/')}/$sanitized"
         }

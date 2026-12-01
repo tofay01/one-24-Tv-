@@ -432,6 +432,8 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val starOverlayColor = Color(settings.starCardOverlayColorArgb)
+                                val starOverlayAlpha = settings.starCardOverlayAlpha.coerceIn(0f, 1f)
                                 LuxuryPortraitTile(
                                     title = liveTitle,
                                     drawableRes = R.drawable.img_dz_star_live,
@@ -445,7 +447,9 @@ fun DashboardScreen(
                                         onOpenCatalog(MediaContentType.LIVE)
                                     },
                                     tileWidth = tileWidth,
-                                    tileHeight = tileHeight
+                                    tileHeight = tileHeight,
+                                    overlayColor = starOverlayColor,
+                                    overlayAlpha = starOverlayAlpha
                                 )
                                 LuxuryPortraitTile(
                                     title = moviesTitle,
@@ -460,7 +464,9 @@ fun DashboardScreen(
                                         onOpenCatalog(MediaContentType.VOD)
                                     },
                                     tileWidth = tileWidth,
-                                    tileHeight = tileHeight
+                                    tileHeight = tileHeight,
+                                    overlayColor = starOverlayColor,
+                                    overlayAlpha = starOverlayAlpha
                                 )
                                 LuxuryPortraitTile(
                                     title = seriesTitle,
@@ -475,7 +481,9 @@ fun DashboardScreen(
                                         onOpenCatalog(MediaContentType.SERIES)
                                     },
                                     tileWidth = tileWidth,
-                                    tileHeight = tileHeight
+                                    tileHeight = tileHeight,
+                                    overlayColor = starOverlayColor,
+                                    overlayAlpha = starOverlayAlpha
                                 )
                             }
 
@@ -825,7 +833,9 @@ private fun LuxuryPortraitTile(
     testTag: String,
     onClick: () -> Unit,
     tileWidth: Dp,
-    tileHeight: Dp
+    tileHeight: Dp,
+    overlayColor: Color = Color(0xFF0A0501L),
+    overlayAlpha: Float = 0.30f
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -839,6 +849,7 @@ private fun LuxuryPortraitTile(
         val raw = tileWidth.value * (if (isCompact) 0.084f else 0.068f)
         raw.coerceIn(7.5f, 15.5f).sp
     }
+    val tileBoxShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = Modifier
@@ -879,6 +890,21 @@ private fun LuxuryPortraitTile(
             )
             .testTag(testTag)
     ) {
+        if (overlayAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(tileBoxShape)
+                    .background(overlayColor.copy(alpha = overlayAlpha))
+                    .border(
+                        width = 1.dp,
+                        color = overlayColor.copy(alpha = (overlayAlpha * 0.85f).coerceIn(0.15f, 0.70f)),
+                        shape = tileBoxShape
+                    )
+                    .testTag("${testTag}_overlay")
+            )
+        }
+
         Image(
             painter = painterResource(id = drawableRes),
             contentDescription = title,

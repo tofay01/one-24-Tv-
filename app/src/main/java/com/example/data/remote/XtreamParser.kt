@@ -243,6 +243,7 @@ object XtreamParser {
         var movieImage = ""
         var posterPath = ""
         var backdropPath = ""
+        var extraPoster = ""
         var categoryId = ""
         var categoryIdsFirst = ""
         var streamNumber = index + 1
@@ -264,8 +265,53 @@ object XtreamParser {
                 "cover" -> cover = normalizePosterCandidate(reader.nextStringSafe())
                 "cover_big" -> coverBig = normalizePosterCandidate(reader.nextStringSafe())
                 "movie_image" -> movieImage = normalizePosterCandidate(reader.nextStringSafe())
-                "poster_path" -> posterPath = normalizePosterCandidate(reader.nextStringSafe(), isTmdbField = true)
+                "poster_path" -> posterPath = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                 "backdrop_path" -> backdropPath = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
+                "poster", "cover_url", "tmdb_poster", "logo", "tvg_logo", "img", "image", "thumbnail", "thumb", "pic" -> {
+                    val candidate = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
+                    if (extraPoster.isBlank() && candidate.isNotBlank()) extraPoster = candidate
+                }
+                "backdrop" -> {
+                    val candidate = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
+                    if (backdropPath.isBlank() && candidate.isNotBlank()) backdropPath = candidate
+                }
+                "info" -> {
+                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            when (reader.nextName()) {
+                                "movie_image" -> {
+                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    if (movieImage.isBlank() && c.isNotBlank()) movieImage = c
+                                }
+                                "cover" -> {
+                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    if (cover.isBlank() && c.isNotBlank()) cover = c
+                                }
+                                "cover_big" -> {
+                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    if (coverBig.isBlank() && c.isNotBlank()) coverBig = c
+                                }
+                                "stream_icon" -> {
+                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    if (streamIcon.isBlank() && c.isNotBlank()) streamIcon = c
+                                }
+                                "poster_path", "poster" -> {
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
+                                    if (posterPath.isBlank() && c.isNotBlank()) posterPath = c
+                                }
+                                "backdrop_path" -> {
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
+                                    if (backdropPath.isBlank() && c.isNotBlank()) backdropPath = c
+                                }
+                                else -> reader.skipValue()
+                            }
+                        }
+                        reader.endObject()
+                    } else {
+                        reader.skipValue()
+                    }
+                }
                 "category_id" -> categoryId = reader.nextStringSafe()
                 "category_ids" -> categoryIdsFirst = reader.readFirstArrayStringSafe()
                 "num" -> streamNumber = reader.nextIntSafe(index + 1)
@@ -284,9 +330,9 @@ object XtreamParser {
         reader.endObject()
 
         val icon = if (type == MediaContentType.SERIES) {
-            firstNonBlank(cover, coverBig, streamIcon, movieImage, posterPath, backdropPath)
+            firstNonBlank(cover, coverBig, streamIcon, movieImage, posterPath, extraPoster, backdropPath)
         } else {
-            firstNonBlank(streamIcon, cover, coverBig, movieImage, posterPath, backdropPath)
+            firstNonBlank(streamIcon, movieImage, cover, coverBig, posterPath, extraPoster, backdropPath)
         }
 
         val resolvedId = streamId.ifBlank { fallbackId }
@@ -469,6 +515,7 @@ object XtreamParser {
             normalizePosterCandidate(info.optStringSafe("cover")),
             normalizePosterCandidate(info.optStringSafe("stream_icon")),
             normalizePosterCandidate(info.optStringSafe("poster_path"), isTmdbField = true),
+            normalizePosterCandidate(info.optStringSafe("poster"), isTmdbField = true),
             normalizePosterCandidate(movieData.optStringSafe("stream_icon")),
             normalizePosterCandidate(movieData.optStringSafe("cover")),
             cleanFallbackIcon
@@ -641,10 +688,26 @@ object XtreamParser {
     private fun normalizePosterCandidate(raw: String, isTmdbField: Boolean = false): String {
         val cleaned = NetworkModule.sanitizeImageUrl(raw)
         if (cleaned.isBlank()) return ""
-        if (isTmdbField && cleaned.startsWith("/") && cleaned.indexOf('/', 1) == -1) {
-            val lower = cleaned.lowercase(Locale.ROOT)
-            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
-                return "https://image.tmdb.org/t/p/w500$cleaned"
+        if (cleaned.startsWith("http://image.tmdb.org/", ignoreCase = true)) {
+            return "https://" + cleaned.substring("http://".length)
+        }
+        if (cleaned.startsWith("/t/p/", ignoreCase = true) ||
+            cleaned.startsWith("t/p/", ignoreCase = true)
+        ) {
+            return "https://image.tmdb.org/${cleaned.trimStart('/')}"
+        }
+        val lower = cleaned.lowercase(Locale.ROOT)
+        val hasImageExt = lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+            lower.endsWith(".png") || lower.endsWith(".webp")
+        if (hasImageExt) {
+            val isSingleSlashPath = cleaned.startsWith("/") && cleaned.indexOf('/', 1) == -1
+            val isBareHash = '/' !in cleaned && cleaned.length >= 20 &&
+                cleaned.substringBeforeLast('.').all { it.isLetterOrDigit() || it == '_' || it == '-' }
+            if ((isTmdbField && isSingleSlashPath) ||
+                (isSingleSlashPath && cleaned.length >= 20) ||
+                isBareHash
+            ) {
+                return "https://image.tmdb.org/t/p/w500/${cleaned.trimStart('/')}"
             }
         }
         return cleaned

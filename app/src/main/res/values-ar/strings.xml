@@ -143,6 +143,11 @@
     <string name="setting_change_pin">تغيير رمز القفل (PIN)</string>
     <string name="setting_edit_server">تبديل الحساب / تسجيل الخروج</string>
     <string name="setting_clear_cache">مسح الذاكرة المؤقتة وإعادة التحميل</string>
+    <string name="setting_star_overlay_title">تظليل بطاقات النجمات الثمانية</string>
+    <string name="setting_star_overlay_opacity">شفافية الطبقة المربعة</string>
+    <string name="setting_star_overlay_decrease">تقليل التظليل</string>
+    <string name="setting_star_overlay_increase">زيادة التظليل</string>
+    <string name="setting_star_overlay_color">لون الطبقة الشفافة</string>
     <string name="setting_bouquets">اختيار الباقات</string>
     <string name="setting_bouquets_desc">إظهار أو إخفاء الباقات من قائمة البث المباشر (محمي برمز سري)</string>
     <string name="bouquets_header">BOUQUETS</string>

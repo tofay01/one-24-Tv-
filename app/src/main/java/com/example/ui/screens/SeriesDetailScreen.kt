@@ -162,7 +162,9 @@ fun SeriesDetailScreen(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     val resolvedCover = remember(detail.cover) { NetworkModule.resolvePosterUrl(detail.cover) }
+                    val resolvedCoverBackdrop = remember(detail.backdrop) { NetworkModule.resolvePosterUrl(detail.backdrop) }
                     var coverFailed by remember(resolvedCover) { mutableStateOf(false) }
+                    var backdropCoverFailed by remember(resolvedCoverBackdrop) { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .width(104.dp)
@@ -179,6 +181,15 @@ fun SeriesDetailScreen(
                                 contentScale = ContentScale.Crop,
                                 onError = { coverFailed = true },
                                 onSuccess = { coverFailed = false },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (resolvedCoverBackdrop.isNotBlank() && resolvedCoverBackdrop != resolvedCover && !backdropCoverFailed) {
+                            AsyncImage(
+                                model = resolvedCoverBackdrop,
+                                contentDescription = detail.name,
+                                contentScale = ContentScale.Crop,
+                                onError = { backdropCoverFailed = true },
+                                onSuccess = { backdropCoverFailed = false },
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {

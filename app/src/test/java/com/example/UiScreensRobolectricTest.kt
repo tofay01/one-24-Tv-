@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -1362,4 +1363,103 @@ class UiScreensRobolectricTest {
                 db.close()
             }
         }
+
+    @Test
+    fun settingsScreen_starOverlayControls_adjustAlphaAndColor() {
+        var alpha by mutableStateOf(0.30f)
+        var colorArgb by mutableStateOf(com.example.data.local.StarOverlayPresets.DEFAULT_COLOR_ARGB)
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "en") {
+                    com.example.ui.screens.SettingsScreen(
+                        settings = UserSettings(
+                            appLanguage = "en",
+                            starCardOverlayAlpha = alpha,
+                            starCardOverlayColorArgb = colorArgb
+                        ),
+                        liveCategories = emptyList(),
+                        isRefreshing = false,
+                        onBack = {},
+                        onStreamFormatChange = {},
+                        onTimeFormat24hChange = {},
+                        onAutoPlayLastChange = {},
+                        onParentalEnabledChange = {},
+                        onParentalPinChange = {},
+                        onToggleCategoryLock = {},
+                        onStarOverlayAlphaChange = { alpha = it },
+                        onStarOverlayColorChange = { colorArgb = it },
+                        onClearCacheRefresh = {},
+                        onLogoutConfirm = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("star_overlay_alpha_text").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("30%").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("star_overlay_increase_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("40%").assertIsDisplayed()
+        org.junit.Assert.assertEquals(0.40f, alpha, 0.001f)
+
+        composeRule.onNodeWithTag("star_overlay_decrease_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("30%").assertIsDisplayed()
+        org.junit.Assert.assertEquals(0.30f, alpha, 0.001f)
+
+        composeRule.onNodeWithTag("star_overlay_color_row").performScrollTo()
+        composeRule.onNodeWithTag("star_overlay_color_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            com.example.data.local.StarOverlayPresets.COLOR_OPTIONS_ARGB[1],
+            colorArgb
+        )
+    }
+
+    @Test
+    fun dashboardScreen_starOverlayLayer_hidesAtZeroAlpha_andRendersAtPositiveAlpha() {
+        var alpha by mutableStateOf(0.40f)
+
+        composeRule.setContent {
+            One24TvTheme {
+                DashboardScreen(
+                    settings = UserSettings(
+                        starCardOverlayAlpha = alpha,
+                        starCardOverlayColorArgb = com.example.data.local.StarOverlayPresets.COLOR_OPTIONS_ARGB[2]
+                    ),
+                    liveCount = 10,
+                    vodCount = 10,
+                    seriesCount = 10,
+                    favoritesCount = 0,
+                    historyCount = 0,
+                    isRefreshing = false,
+                    refreshMessage = null,
+                    onConsumeRefreshMessage = {},
+                    onOpenCatalog = {},
+                    onOpenFavorites = {},
+                    onOpenAccount = {},
+                    onOpenSettings = {},
+                    onRefreshClick = {},
+                    onResumeLastChannel = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_live_tv").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_live_tv_overlay", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("card_movies_overlay", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("card_series_overlay", useUnmergedTree = true).assertExists()
+        val overlayBounds = composeRule.onNodeWithTag("card_live_tv_overlay", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("Expected non-empty overlay bounds, got $overlayBounds", overlayBounds.width > 0f && overlayBounds.height > 0f)
+
+        alpha = 0f
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_live_tv_overlay", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("card_movies_overlay", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("card_series_overlay", useUnmergedTree = true).assertDoesNotExist()
+    }
 }

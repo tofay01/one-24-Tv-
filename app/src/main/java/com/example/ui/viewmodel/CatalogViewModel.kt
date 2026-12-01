@@ -165,6 +165,9 @@ class CatalogViewModel(
             isSyncingMissing.value = true
             try {
                 repository.ensureContentTypeSyncedIfEmpty(contentType)
+                if (contentType != MediaContentType.LIVE) {
+                    repository.refreshVodAndSeriesPostersIfNeeded()
+                }
             } finally {
                 isSyncingMissing.value = false
             }
@@ -226,6 +229,13 @@ class CatalogViewModel(
         viewModelScope.launch {
             val sKey = repository.serverKeyFor(settings.value.credentials)
             repository.toggleCategoryLock(sKey, category)
+        }
+    }
+
+    fun requestPosterFallback(item: ChannelItem) {
+        if (item.type == MediaContentType.LIVE) return
+        viewModelScope.launch {
+            repository.enrichMissingPoster(item)
         }
     }
 
