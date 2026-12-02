@@ -261,13 +261,16 @@ object XtreamParser {
                 "series_id" -> if (type == MediaContentType.SERIES) streamId = reader.nextStringSafe() else reader.skipValue()
                 "id" -> fallbackId = reader.nextStringSafe()
                 "name" -> name = reader.nextStringSafe()
-                "stream_icon" -> streamIcon = normalizePosterCandidate(reader.nextStringSafe())
-                "cover" -> cover = normalizePosterCandidate(reader.nextStringSafe())
-                "cover_big" -> coverBig = normalizePosterCandidate(reader.nextStringSafe())
-                "movie_image" -> movieImage = normalizePosterCandidate(reader.nextStringSafe())
+                "stream_icon" -> streamIcon = normalizePosterCandidate(reader.readFirstArrayStringSafe())
+                "cover" -> cover = normalizePosterCandidate(reader.readFirstArrayStringSafe())
+                "cover_big" -> coverBig = normalizePosterCandidate(reader.readFirstArrayStringSafe())
+                "movie_image" -> movieImage = normalizePosterCandidate(reader.readFirstArrayStringSafe())
                 "poster_path" -> posterPath = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                 "backdrop_path" -> backdropPath = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
-                "poster", "cover_url", "tmdb_poster", "logo", "tvg_logo", "img", "image", "thumbnail", "thumb", "pic" -> {
+                "poster", "cover_url", "tmdb_poster", "tmdb_image", "poster_url",
+                "stream_logo", "image_url", "cover_path", "logo_url", "icon",
+                "logo", "tvg_logo", "img", "image", "thumbnail", "thumb", "pic",
+                "artwork", "fanart" -> {
                     val candidate = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                     if (extraPoster.isBlank() && candidate.isNotBlank()) extraPoster = candidate
                 }
@@ -275,34 +278,38 @@ object XtreamParser {
                     val candidate = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                     if (backdropPath.isBlank() && candidate.isNotBlank()) backdropPath = candidate
                 }
-                "info" -> {
+                "info", "movie_data" -> {
                     if (reader.peek() == JsonToken.BEGIN_OBJECT) {
                         reader.beginObject()
                         while (reader.hasNext()) {
                             when (reader.nextName()) {
                                 "movie_image" -> {
-                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe())
                                     if (movieImage.isBlank() && c.isNotBlank()) movieImage = c
                                 }
                                 "cover" -> {
-                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe())
                                     if (cover.isBlank() && c.isNotBlank()) cover = c
                                 }
                                 "cover_big" -> {
-                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe())
                                     if (coverBig.isBlank() && c.isNotBlank()) coverBig = c
                                 }
                                 "stream_icon" -> {
-                                    val c = normalizePosterCandidate(reader.nextStringSafe())
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe())
                                     if (streamIcon.isBlank() && c.isNotBlank()) streamIcon = c
                                 }
-                                "poster_path", "poster" -> {
+                                "poster_path", "poster", "poster_url", "tmdb_poster" -> {
                                     val c = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                                     if (posterPath.isBlank() && c.isNotBlank()) posterPath = c
                                 }
-                                "backdrop_path" -> {
+                                "backdrop_path", "backdrop" -> {
                                     val c = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
                                     if (backdropPath.isBlank() && c.isNotBlank()) backdropPath = c
+                                }
+                                "image", "img", "thumbnail", "thumb", "pic", "icon" -> {
+                                    val c = normalizePosterCandidate(reader.readFirstArrayStringSafe(), isTmdbField = true)
+                                    if (extraPoster.isBlank() && c.isNotBlank()) extraPoster = c
                                 }
                                 else -> reader.skipValue()
                             }
@@ -509,17 +516,8 @@ object XtreamParser {
         val info = root.optJSONObject("info") ?: JSONObject()
         val movieData = root.optJSONObject("movie_data") ?: JSONObject()
 
-        val cover = firstNonBlank(
-            normalizePosterCandidate(info.optStringSafe("movie_image")),
-            normalizePosterCandidate(info.optStringSafe("cover_big")),
-            normalizePosterCandidate(info.optStringSafe("cover")),
-            normalizePosterCandidate(info.optStringSafe("stream_icon")),
-            normalizePosterCandidate(info.optStringSafe("poster_path"), isTmdbField = true),
-            normalizePosterCandidate(info.optStringSafe("poster"), isTmdbField = true),
-            normalizePosterCandidate(movieData.optStringSafe("stream_icon")),
-            normalizePosterCandidate(movieData.optStringSafe("cover")),
-            cleanFallbackIcon
-        )
+        val candidates = extractVodPosterCandidatesFromRoot(root, cleanFallbackIcon)
+        val cover = candidates.firstOrNull().orEmpty()
         val backdrop = extractBackdrop(info, cover.ifBlank { cleanFallbackIcon })
         return VodInfoDetail(
             vodId = vodId,
@@ -539,6 +537,58 @@ object XtreamParser {
             containerExtension = movieData.optStringSafe("container_extension", "mp4"),
             directSource = movieData.optStringSafe("direct_source")
         )
+    }
+
+    fun parseVodPosterCandidates(rawJson: String, fallbackIcon: String = ""): List<String> {
+        val cleanFallbackIcon = normalizePosterCandidate(fallbackIcon)
+        val trimmed = cleanJsonStart(rawJson)
+        if (!trimmed.startsWith("{")) {
+            return if (cleanFallbackIcon.isNotBlank()) listOf(cleanFallbackIcon) else emptyList()
+        }
+        return runCatching {
+            val root = JSONObject(trimmed)
+            extractVodPosterCandidatesFromRoot(root, cleanFallbackIcon)
+        }.getOrElse {
+            if (cleanFallbackIcon.isNotBlank()) listOf(cleanFallbackIcon) else emptyList()
+        }
+    }
+
+    private fun extractVodPosterCandidatesFromRoot(root: JSONObject, cleanFallbackIcon: String): List<String> {
+        val info = root.optJSONObject("info") ?: JSONObject()
+        val movieData = root.optJSONObject("movie_data") ?: JSONObject()
+        val result = LinkedHashSet<String>()
+
+        fun addFrom(obj: JSONObject, key: String, isTmdbField: Boolean = false) {
+            extractPosterList(obj, key, isTmdbField).forEach { candidate ->
+                if (candidate.isNotBlank()) result.add(candidate)
+            }
+        }
+
+        addFrom(info, "movie_image")
+        addFrom(info, "cover_big")
+        addFrom(info, "cover")
+        addFrom(info, "stream_icon")
+        addFrom(info, "poster_path", isTmdbField = true)
+        addFrom(info, "poster", isTmdbField = true)
+        addFrom(info, "poster_url", isTmdbField = true)
+        addFrom(info, "tmdb_poster", isTmdbField = true)
+        addFrom(info, "image", isTmdbField = true)
+        addFrom(movieData, "stream_icon")
+        addFrom(movieData, "cover_big")
+        addFrom(movieData, "cover")
+        addFrom(movieData, "movie_image")
+        addFrom(movieData, "poster_path", isTmdbField = true)
+        addFrom(root, "stream_icon")
+        addFrom(root, "cover_big")
+        addFrom(root, "cover")
+        addFrom(root, "movie_image")
+        addFrom(root, "poster_path", isTmdbField = true)
+        addFrom(info, "backdrop_path", isTmdbField = true)
+        addFrom(info, "backdrop", isTmdbField = true)
+        addFrom(movieData, "backdrop_path", isTmdbField = true)
+        addFrom(root, "backdrop_path", isTmdbField = true)
+        if (cleanFallbackIcon.isNotBlank()) result.add(cleanFallbackIcon)
+        return result.toList()
     }
 
     fun parseSeriesInfo(
@@ -594,13 +644,7 @@ object XtreamParser {
             list.sortedBy { it.episodeNum }
         }
 
-        val resolvedCover = firstNonBlank(
-            normalizePosterCandidate(info.optStringSafe("cover")),
-            normalizePosterCandidate(info.optStringSafe("cover_big")),
-            normalizePosterCandidate(info.optStringSafe("stream_icon")),
-            normalizePosterCandidate(info.optStringSafe("poster_path"), isTmdbField = true),
-            cleanFallbackIcon
-        )
+        val resolvedCover = extractSeriesPosterCandidatesFromRoot(root, cleanFallbackIcon).firstOrNull().orEmpty()
 
         return SeriesInfoDetail(
             seriesId = seriesId,
@@ -615,6 +659,73 @@ object XtreamParser {
             rating = info.optStringSafe("rating"),
             episodesBySeason = sortedEpisodes
         )
+    }
+
+    fun parseSeriesPosterCandidates(rawJson: String, fallbackIcon: String = ""): List<String> {
+        val cleanFallbackIcon = normalizePosterCandidate(fallbackIcon)
+        val trimmed = cleanJsonStart(rawJson)
+        if (!trimmed.startsWith("{")) {
+            return if (cleanFallbackIcon.isNotBlank()) listOf(cleanFallbackIcon) else emptyList()
+        }
+        return runCatching {
+            val root = JSONObject(trimmed)
+            extractSeriesPosterCandidatesFromRoot(root, cleanFallbackIcon)
+        }.getOrElse {
+            if (cleanFallbackIcon.isNotBlank()) listOf(cleanFallbackIcon) else emptyList()
+        }
+    }
+
+    private fun extractSeriesPosterCandidatesFromRoot(root: JSONObject, cleanFallbackIcon: String): List<String> {
+        val info = root.optJSONObject("info") ?: JSONObject()
+        val result = LinkedHashSet<String>()
+
+        fun addFrom(obj: JSONObject, key: String, isTmdbField: Boolean = false) {
+            extractPosterList(obj, key, isTmdbField).forEach { candidate ->
+                if (candidate.isNotBlank()) result.add(candidate)
+            }
+        }
+
+        addFrom(info, "cover")
+        addFrom(info, "cover_big")
+        addFrom(info, "stream_icon")
+        addFrom(info, "movie_image")
+        addFrom(info, "poster_path", isTmdbField = true)
+        addFrom(info, "poster", isTmdbField = true)
+        addFrom(info, "poster_url", isTmdbField = true)
+        addFrom(info, "tmdb_poster", isTmdbField = true)
+        addFrom(root, "cover")
+        addFrom(root, "cover_big")
+        addFrom(root, "stream_icon")
+        addFrom(root, "poster_path", isTmdbField = true)
+        addFrom(info, "backdrop_path", isTmdbField = true)
+        addFrom(info, "backdrop", isTmdbField = true)
+        addFrom(root, "backdrop_path", isTmdbField = true)
+        if (cleanFallbackIcon.isNotBlank()) result.add(cleanFallbackIcon)
+        return result.toList()
+    }
+
+    private fun extractPosterList(
+        obj: JSONObject,
+        key: String,
+        isTmdbField: Boolean = false
+    ): List<String> {
+        if (!obj.has(key) || obj.isNull(key)) return emptyList()
+        return when (val rawVal = obj.opt(key)) {
+            is JSONArray -> {
+                val out = ArrayList<String>(rawVal.length())
+                for (i in 0 until rawVal.length()) {
+                    val rawStr = rawVal.optString(i, "")
+                    val norm = normalizePosterCandidate(rawStr, isTmdbField = isTmdbField)
+                    if (norm.isNotBlank()) out.add(norm)
+                }
+                out
+            }
+            else -> {
+                val rawStr = rawVal?.toString()?.trim().orEmpty()
+                val norm = normalizePosterCandidate(rawStr, isTmdbField = isTmdbField)
+                if (norm.isNotBlank()) listOf(norm) else emptyList()
+            }
+        }
     }
 
     private fun collectEpisodesFromArray(
@@ -685,27 +796,42 @@ object XtreamParser {
         )
     }
 
+    private val TMDB_SIZE_PATH_REGEX =
+        Regex("""^(w\d+|original)/[A-Za-z0-9_/-]+\.(jpg|jpeg|png|webp)(\?.*)?$""", RegexOption.IGNORE_CASE)
+
     private fun normalizePosterCandidate(raw: String, isTmdbField: Boolean = false): String {
         val cleaned = NetworkModule.sanitizeImageUrl(raw)
         if (cleaned.isBlank()) return ""
         if (cleaned.startsWith("http://image.tmdb.org/", ignoreCase = true)) {
             return "https://" + cleaned.substring("http://".length)
         }
+        if (cleaned.startsWith("http://www.themoviedb.org/t/p/", ignoreCase = true) ||
+            cleaned.startsWith("https://www.themoviedb.org/t/p/", ignoreCase = true) ||
+            cleaned.startsWith("http://themoviedb.org/t/p/", ignoreCase = true) ||
+            cleaned.startsWith("https://themoviedb.org/t/p/", ignoreCase = true)
+        ) {
+            return "https://image.tmdb.org/t/p/" + cleaned.substringAfter("/t/p/")
+        }
         if (cleaned.startsWith("/t/p/", ignoreCase = true) ||
             cleaned.startsWith("t/p/", ignoreCase = true)
         ) {
             return "https://image.tmdb.org/${cleaned.trimStart('/')}"
         }
-        val lower = cleaned.lowercase(Locale.ROOT)
-        val hasImageExt = lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
-            lower.endsWith(".png") || lower.endsWith(".webp")
+        if (TMDB_SIZE_PATH_REGEX.matches(cleaned)) {
+            return "https://image.tmdb.org/t/p/$cleaned"
+        }
+        val pathOnlyLower = cleaned.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+        val hasImageExt = pathOnlyLower.endsWith(".jpg") || pathOnlyLower.endsWith(".jpeg") ||
+            pathOnlyLower.endsWith(".png") || pathOnlyLower.endsWith(".webp")
         if (hasImageExt) {
-            val isSingleSlashPath = cleaned.startsWith("/") && cleaned.indexOf('/', 1) == -1
-            val isBareHash = '/' !in cleaned && cleaned.length >= 20 &&
-                cleaned.substringBeforeLast('.').all { it.isLetterOrDigit() || it == '_' || it == '-' }
-            if ((isTmdbField && isSingleSlashPath) ||
-                (isSingleSlashPath && cleaned.length >= 20) ||
-                isBareHash
+            val pathNoQuery = cleaned.substringBefore('?').substringBefore('#')
+            val isSingleSlashPath = pathNoQuery.startsWith("/") && pathNoQuery.indexOf('/', 1) == -1
+            val isBareFilename = '/' !in pathNoQuery &&
+                pathNoQuery.substringBeforeLast('.').all { it.isLetterOrDigit() || it == '_' || it == '-' }
+            val isLongBareHash = isBareFilename && pathNoQuery.length >= 20
+            if ((isTmdbField && (isSingleSlashPath || isBareFilename)) ||
+                (isSingleSlashPath && pathNoQuery.length >= 20) ||
+                isLongBareHash
             ) {
                 return "https://image.tmdb.org/t/p/w500/${cleaned.trimStart('/')}"
             }

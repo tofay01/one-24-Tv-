@@ -564,5 +564,168 @@ class XtreamParserTest {
                 db.close()
             }
         }
+
+    @Test
+    fun resolvePosterUrl_fixesSameHostHttpsOnHttpPort_brackets_andThemoviedbHost() {
+        val host = "http://line.r221126.biz:8080"
+        assertEquals(
+            "http://line.r221126.biz:8080/images/movie.jpg",
+            NetworkModule.resolvePosterUrl("https://line.r221126.biz:8080/images/movie.jpg", host)
+        )
+        assertEquals(
+            "https://image.tmdb.org/t/p/w500/abc123.jpg",
+            NetworkModule.resolvePosterUrl("http://https://www.themoviedb.org/t/p/w500/abc123.jpg", host)
+        )
+        assertEquals(
+            "http://line.r221126.biz:8080/images/Action%20%5B2024%5D.jpg",
+            NetworkModule.resolvePosterUrl("/images/Action [2024].jpg", host)
+        )
+        assertEquals(
+            "",
+            NetworkModule.resolvePosterUrl("https://image.tmdb.org/t/p/w600_and_h900_bestv2/null", host)
+        )
+        assertEquals(
+            "",
+            NetworkModule.resolvePosterUrl("https://image.tmdb.org/t/p/w500/", host)
+        )
+
+        val emptyPrefixVod = """
+            [
+              {
+                "stream_id": 3010,
+                "name": "Covenant",
+                "stream_icon": "https://image.tmdb.org/t/p/w600_and_h900_bestv2",
+                "poster_path": "/covenantReal123.jpg",
+                "category_id": "10"
+              }
+            ]
+        """.trimIndent()
+        val parsed = XtreamParser.parseVodStreams(emptyPrefixVod)
+        assertEquals("https://image.tmdb.org/t/p/w500/covenantReal123.jpg", parsed.first().icon)
+    }
+
+    @Test
+    fun enrichMissingPoster_skipsBrokenInitialUrl_andAdvancesThroughCandidates() =
+        kotlinx.coroutines.runBlocking {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val db = androidx.room.Room.inMemoryDatabaseBuilder(
+                ctx,
+                com.example.data.local.AppDatabase::class.java
+            ).allowMainThreadQueries().build()
+            val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+            val brokenUrl = "http://dead.cdn.example/broken_poster.jpg"
+            val tmdbPoster = "https://image.tmdb.org/t/p/w500/workingPoster99.jpg"
+            val backdropPoster = "https://image.tmdb.org/t/p/w500/workingBackdrop77.jpg"
+            var shouldFailFirstRequest = true
+
+            val api = object : com.example.data.remote.XtreamApiService {
+                override suspend fun callApi(
+                    url: String,
+                    params: Map<String, String>,
+                    userAgent: String
+                ): retrofit2.Response<okhttp3.ResponseBody> {
+                    if (shouldFailFirstRequest) {
+                        return retrofit2.Response.error(503, okhttp3.ResponseBody.create(null, "Busy"))
+                    }
+                    val json = """
+                        {
+                          "info": {
+                            "movie_image": "$brokenUrl",
+                            "poster_path": "/workingPoster99.jpg",
+                            "backdrop_path": ["/workingBackdrop77.jpg"]
+                          },
+                          "movie_data": {
+                            "stream_id": 5001,
+                            "name": "Fallback Progression Film"
+                          }
+                        }
+                    """.trimIndent()
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+                }
+            }
+
+            try {
+                prefs.saveSession(
+                    com.example.domain.model.ServerCredentials(
+                        profileName = "ONE 24 TV",
+                        hostUrl = "http://line.r221126.biz:8080",
+                        username = "u1",
+                        password = "p1"
+                    ),
+                    com.example.domain.model.AccountDetails(username = "u1", status = "Active", auth = 1)
+                )
+                val sKey = NetworkModule.buildServerKey("http://line.r221126.biz:8080", "u1")
+                val compKey = "${sKey}_VOD_5001"
+                db.iptvDao().replaceContent(
+                    serverKey = sKey,
+                    type = com.example.domain.model.MediaContentType.VOD.name,
+                    categories = emptyList(),
+                    channels = listOf(
+                        com.example.data.local.CachedChannelEntity(
+                            compositeKey = compKey,
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            itemId = "5001",
+                            name = "Fallback Progression Film",
+                            icon = brokenUrl,
+                            categoryId = "10",
+                            streamNumber = 1,
+                            directSource = "",
+                            containerExtension = "mp4",
+                            rating = "",
+                            epgChannelId = "",
+                            hasArchive = false,
+                            addedTimestamp = 0L
+                        )
+                    )
+                )
+
+                val repo = com.example.data.repository.IptvRepository(api, db.iptvDao(), prefs)
+                // Simulate transient 503 failure first; retry afterward must still succeed
+                repo.enrichMissingPoster(
+                    item = com.example.domain.model.ChannelItem(
+                        id = "5001",
+                        name = "Fallback Progression Film",
+                        icon = brokenUrl,
+                        type = com.example.domain.model.MediaContentType.VOD,
+                        categoryId = "10"
+                    ),
+                    failedUrl = brokenUrl
+                )
+                shouldFailFirstRequest = false
+                repo.enrichMissingPoster(
+                    item = com.example.domain.model.ChannelItem(
+                        id = "5001",
+                        name = "Fallback Progression Film",
+                        icon = brokenUrl,
+                        type = com.example.domain.model.MediaContentType.VOD,
+                        categoryId = "10"
+                    ),
+                    failedUrl = brokenUrl
+                )
+                val afterFirstFallback = db.iptvDao()
+                    .observeChannels(sKey, com.example.domain.model.MediaContentType.VOD.name)
+                    .first()
+                assertEquals(tmdbPoster, afterFirstFallback.first { it.compositeKey == compKey }.icon)
+
+                repo.enrichMissingPoster(
+                    item = com.example.domain.model.ChannelItem(
+                        id = "5001",
+                        name = "Fallback Progression Film",
+                        icon = tmdbPoster,
+                        type = com.example.domain.model.MediaContentType.VOD,
+                        categoryId = "10"
+                    ),
+                    failedUrl = tmdbPoster
+                )
+                val afterSecondFallback = db.iptvDao()
+                    .observeChannels(sKey, com.example.domain.model.MediaContentType.VOD.name)
+                    .first()
+                assertEquals(backdropPoster, afterSecondFallback.first { it.compositeKey == compKey }.icon)
+            } finally {
+                db.close()
+            }
+        }
 }
 

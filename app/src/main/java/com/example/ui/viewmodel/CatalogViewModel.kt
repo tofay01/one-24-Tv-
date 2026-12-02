@@ -232,10 +232,10 @@ class CatalogViewModel(
         }
     }
 
-    fun requestPosterFallback(item: ChannelItem) {
+    fun requestPosterFallback(item: ChannelItem, failedUrl: String = "") {
         if (item.type == MediaContentType.LIVE) return
         viewModelScope.launch {
-            repository.enrichMissingPoster(item)
+            repository.enrichMissingPoster(item, failedUrl)
         }
     }
 

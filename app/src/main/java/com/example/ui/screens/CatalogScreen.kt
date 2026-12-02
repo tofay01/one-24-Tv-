@@ -68,10 +68,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,7 +145,8 @@ fun CatalogScreen(
     onToggleFavorite: (ChannelItem) -> Unit,
     onItemClick: (ChannelItem) -> Unit,
     onLoadMore: () -> Unit = {},
-    onRequestPosterFallback: (ChannelItem) -> Unit = {}
+    onRequestPosterFallback: (ChannelItem) -> Unit = {},
+    onRequestPosterFallbackWithUrl: ((ChannelItem, String) -> Unit)? = null
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -411,7 +414,13 @@ fun CatalogScreen(
                     onLoadMore = onLoadMore,
                     onToggleFavorite = onToggleFavorite,
                     onItemClick = onItemClick,
-                    onRequestPosterFallback = onRequestPosterFallback,
+                    onRequestPosterFallback = { item, failedUrl ->
+                        if (onRequestPosterFallbackWithUrl != null) {
+                            onRequestPosterFallbackWithUrl(item, failedUrl)
+                        } else {
+                            onRequestPosterFallback(item)
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -684,7 +693,7 @@ private fun CatalogContentArea(
     onLoadMore: () -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onItemClick: (ChannelItem) -> Unit,
-    onRequestPosterFallback: (ChannelItem) -> Unit,
+    onRequestPosterFallback: (ChannelItem, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (isLoading && items.isEmpty()) {
@@ -929,7 +938,7 @@ private fun MediaPosterCard(
     compact: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onRequestPosterFallback: (ChannelItem) -> Unit
+    onRequestPosterFallback: (ChannelItem, String) -> Unit
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -940,17 +949,24 @@ private fun MediaPosterCard(
         NetworkModule.resolvePosterUrl(item.icon)
     }
     var imageFailed by remember(resolvedPosterUrl) { mutableStateOf(false) }
+    var retryNonce by remember(resolvedPosterUrl) { mutableIntStateOf(0) }
 
     LaunchedEffect(item.id, resolvedPosterUrl, imageFailed) {
         if (item.type != MediaContentType.LIVE && (resolvedPosterUrl.isBlank() || imageFailed)) {
-            onRequestPosterFallback(item)
+            onRequestPosterFallback(item, resolvedPosterUrl)
+            if (imageFailed && resolvedPosterUrl.isNotBlank() && retryNonce == 0) {
+                delay(1500L)
+                retryNonce = 1
+                imageFailed = false
+            }
         }
     }
 
-    val posterModel = remember(resolvedPosterUrl, context) {
+    val posterModel = remember(resolvedPosterUrl, retryNonce, context) {
         if (resolvedPosterUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(resolvedPosterUrl)
+            .setParameter("retry_nonce", retryNonce, memoryCacheKey = null)
             .size(300, 440)
             .crossfade(false)
             .build()

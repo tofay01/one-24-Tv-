@@ -460,6 +460,9 @@ private fun One24TvApp(container: AppContainer) {
                 onToggleFavorite = { catalogVm.toggleFavorite(it) },
                 onLoadMore = { catalogVm.loadMoreItems() },
                 onRequestPosterFallback = { catalogVm.requestPosterFallback(it) },
+                onRequestPosterFallbackWithUrl = { item, failedUrl ->
+                    catalogVm.requestPosterFallback(item, failedUrl)
+                },
                 onItemClick = { item ->
                     when (item.type) {
                         MediaContentType.LIVE -> {
