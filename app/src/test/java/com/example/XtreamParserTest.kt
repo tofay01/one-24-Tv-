@@ -727,5 +727,155 @@ class XtreamParserTest {
                 db.close()
             }
         }
-}
 
+    @Test
+    fun titlePosterResolver_parseCleanTitle_stripsIptvTagsAndExtractsYearAndAlternate() {
+        val covenant = com.example.data.remote.TitlePosterResolver.parseCleanTitle(
+            "|FR| Guy Ritchie's The Covenant (2023) [1080p] MULTI"
+        )
+        assertEquals("Guy Ritchie's The Covenant", covenant.cleanTitle)
+        assertEquals("The Covenant", covenant.alternateTitle)
+        assertEquals(2023, covenant.year)
+
+        val interdit = com.example.data.remote.TitlePosterResolver.parseCleanTitle(
+            "Interdit aux chiens et aux italiens (2023)"
+        )
+        assertEquals("Interdit aux chiens et aux italiens", interdit.cleanTitle)
+        assertEquals(2023, interdit.year)
+
+        val arabicMovie = com.example.data.remote.TitlePosterResolver.parseCleanTitle(
+            "AR | فيلم الفيل الازرق 2 (2019) HD"
+        )
+        assertEquals("فيلم الفيل الازرق 2", arabicMovie.cleanTitle)
+        assertEquals("الفيل الازرق 2", arabicMovie.alternateTitle)
+        assertEquals(2019, arabicMovie.year)
+
+        val numericTitle = com.example.data.remote.TitlePosterResolver.parseCleanTitle("1917 (2019)")
+        assertEquals("1917", numericTitle.cleanTitle)
+        assertEquals(2019, numericTitle.year)
+    }
+
+    @Test
+    fun titlePosterResolver_resolvesAndScoresImdbItunesTvMaze_andExtractsTitleHints() =
+        kotlinx.coroutines.runBlocking {
+            val resolver = com.example.data.remote.TitlePosterResolver
+
+            // 1. IMDb suggestion: picks exact year & feature film over older/series entries, resizes image
+            val imdbJson = """
+                {
+                  "d": [
+                    {
+                      "l": "The Covenant",
+                      "q": "feature",
+                      "y": 2006,
+                      "i": {"imageUrl": "https://m.media-amazon.com/images/M/old2006._V1_.jpg"}
+                    },
+                    {
+                      "l": "Guy Ritchie's The Covenant",
+                      "q": "feature",
+                      "y": 2023,
+                      "i": {"imageUrl": "https://m.media-amazon.com/images/M/covenant2023._V1_.jpg"}
+                    }
+                  ]
+                }
+            """.trimIndent()
+            val imdbUrls = mutableListOf<String>()
+            val imdbPosters = resolver.resolvePosterCandidates(
+                rawName = "|FR| Guy Ritchie's The Covenant (2023) [MULTI]",
+                type = com.example.domain.model.MediaContentType.VOD
+            ) { url ->
+                imdbUrls.add(url)
+                if (url.contains("v3.sg.media-imdb.com")) imdbJson else null
+            }
+            assertTrue(imdbUrls.first().contains("v3.sg.media-imdb.com/suggestion/x/"))
+            assertEquals(
+                "https://m.media-amazon.com/images/M/covenant2023._V1_QL80_UX450_.jpg",
+                imdbPosters.firstOrNull()
+            )
+
+            // 2. French title falls back to Apple iTunes FR store and upgrades artwork to 600x600bb
+            val itunesUrls = mutableListOf<String>()
+            val itunesFrJson = """
+                {
+                  "results": [
+                    {
+                      "trackName": "Interdit aux chiens et aux italiens",
+                      "releaseDate": "2023-01-25T08:00:00Z",
+                      "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Video/poster/100x100bb.jpg"
+                    }
+                  ]
+                }
+            """.trimIndent()
+            val itunesPosters = resolver.resolvePosterCandidates(
+                rawName = "Interdit aux chiens et aux italiens (2023)",
+                type = com.example.domain.model.MediaContentType.VOD
+            ) { url ->
+                itunesUrls.add(url)
+                if (url.contains("itunes.apple.com/search") && url.contains("country=FR")) itunesFrJson else null
+            }
+            assertTrue(itunesUrls.any { it.contains("itunes.apple.com/search") && it.contains("country=FR") })
+            assertEquals(
+                listOf("https://is1-ssl.mzstatic.com/image/thumb/Video/poster/600x600bb.jpg"),
+                itunesPosters
+            )
+
+            // 3. Series falls back to TVMaze and uses HTTPS image
+            val tvMazeJson = """
+                [
+                  {
+                    "show": {
+                      "name": "La Traque",
+                      "premiered": "2021-03-15",
+                      "image": {
+                        "medium": "http://static.tvmaze.com/uploads/images/medium_portrait/123/la_traque.jpg"
+                      }
+                    }
+                  }
+                ]
+            """.trimIndent()
+            val tvMazePosters = resolver.resolvePosterCandidates(
+                rawName = "FR | La Traque (2021)",
+                type = com.example.domain.model.MediaContentType.SERIES
+            ) { url ->
+                if (url.contains("api.tvmaze.com/search/shows")) tvMazeJson else null
+            }
+            assertEquals(
+                listOf("https://static.tvmaze.com/uploads/images/medium_portrait/123/la_traque.jpg"),
+                tvMazePosters
+            )
+
+            // 4. Cross-language alternate name hint matches IMDb English result
+            val hintJson = """
+                {
+                  "info": {"o_name": "The Blue Elephant 2", "name": "فيلم الفيل الازرق 2"},
+                  "movie_data": {"name": "فيلم الفيل الازرق 2"}
+                }
+            """.trimIndent()
+            val hints = XtreamParser.extractTitleHints(hintJson)
+            assertEquals(listOf("The Blue Elephant 2", "فيلم الفيل الازرق 2"), hints)
+
+            val blueElephantImdb = """
+                {
+                  "d": [
+                    {
+                      "l": "The Blue Elephant 2",
+                      "q": "feature",
+                      "y": 2019,
+                      "i": {"imageUrl": "https://m.media-amazon.com/images/M/blue2._V1_.jpg"}
+                    }
+                  ]
+                }
+            """.trimIndent()
+            val crossLangPosters = resolver.resolvePosterCandidates(
+                rawName = "فيلم الفيل الازرق 2 (2019)",
+                type = com.example.domain.model.MediaContentType.VOD,
+                alternateNames = hints
+            ) { url ->
+                if (url.contains("blue%20elephant%202")) blueElephantImdb else null
+            }
+            assertEquals(
+                listOf("https://m.media-amazon.com/images/M/blue2._V1_QL80_UX450_.jpg"),
+                crossLangPosters
+            )
+        }
+}

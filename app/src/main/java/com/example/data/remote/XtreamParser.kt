@@ -728,6 +728,23 @@ object XtreamParser {
         }
     }
 
+    fun extractTitleHints(rawJson: String): List<String> {
+        val trimmed = cleanJsonStart(rawJson)
+        if (!trimmed.startsWith("{")) return emptyList()
+        return runCatching {
+            val root = JSONObject(trimmed)
+            val info = root.optJSONObject("info") ?: JSONObject()
+            val movieData = root.optJSONObject("movie_data") ?: JSONObject()
+            listOf(
+                info.optStringSafe("o_name"),
+                info.optStringSafe("original_name"),
+                info.optStringSafe("name"),
+                movieData.optStringSafe("name"),
+                root.optStringSafe("name")
+            ).filter { it.isNotBlank() }.distinct()
+        }.getOrElse { emptyList() }
+    }
+
     private fun collectEpisodesFromArray(
         arr: JSONArray,
         defaultSeason: Int,

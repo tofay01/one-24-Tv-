@@ -11,6 +11,7 @@ import com.example.data.local.UserPreferencesRepository
 import com.example.data.local.UserSettings
 import com.example.data.local.WatchHistoryEntity
 import com.example.data.remote.NetworkModule
+import com.example.data.remote.TitlePosterResolver
 import com.example.data.remote.XtreamApiService
 import com.example.data.remote.XtreamParser
 import com.example.domain.model.AccountDetails
@@ -95,6 +96,8 @@ class IptvRepository(
     private val posterMigrationMutex = Mutex()
     private val posterEnrichSemaphore = Semaphore(6)
     private val attemptedFallbackSignatureKeys = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightPosterEnrichKeys = ConcurrentHashMap.newKeySet<String>()
+    private val titleLookupAttemptedKeys = ConcurrentHashMap.newKeySet<String>()
     private val failedPosterUrlsByKey = ConcurrentHashMap<String, MutableSet<String>>()
     private val discoveredPosterCandidatesByKey = ConcurrentHashMap<String, List<String>>()
 
@@ -1473,11 +1476,23 @@ class IptvRepository(
             )
             val resolvedFallbackIcon = NetworkModule.resolvePosterUrl(fallbackIcon, effectiveHost)
             if (raw.isNullOrBlank()) {
+                val titleCover = if (resolvedFallbackIcon.isBlank()) {
+                    TitlePosterResolver.resolvePosterCandidates(fallbackName, MediaContentType.VOD)
+                        .firstOrNull()
+                        .orEmpty()
+                } else {
+                    ""
+                }
+                val finalCover = resolvedFallbackIcon.ifBlank { titleCover }
+                if (resolvedFallbackIcon.isBlank() && finalCover.isNotBlank() && settings.isLoggedIn) {
+                    val sKey = serverKeyFor(settings.credentials)
+                    runCatching { dao.updateChannelIcon("${sKey}_${MediaContentType.VOD.name}_$vodId", finalCover) }
+                }
                 return@withContext VodInfoDetail(
                     vodId = vodId,
                     name = fallbackName,
-                    cover = resolvedFallbackIcon,
-                    backdrop = resolvedFallbackIcon,
+                    cover = finalCover,
+                    backdrop = finalCover,
                     plot = "",
                     cast = "",
                     director = "",
@@ -1493,16 +1508,29 @@ class IptvRepository(
             try {
                 val sKey = serverKeyFor(settings.credentials)
                 val compKey = "${sKey}_${MediaContentType.VOD.name}_$vodId"
-                val candidates = XtreamParser.parseVodPosterCandidates(raw, resolvedFallbackIcon)
+                val titleHints = XtreamParser.extractTitleHints(raw)
+                val serverCandidates = XtreamParser.parseVodPosterCandidates(raw, resolvedFallbackIcon)
                     .map { NetworkModule.resolvePosterUrl(it, effectiveHost) }
                     .filter { it.isNotBlank() }
                     .distinct()
+                val titleCandidates = if (serverCandidates.isEmpty()) {
+                    TitlePosterResolver.resolvePosterCandidates(fallbackName, MediaContentType.VOD, titleHints)
+                } else {
+                    emptyList()
+                }
+                val candidates = (serverCandidates + titleCandidates).distinct()
                 if (candidates.isNotEmpty()) {
                     discoveredPosterCandidatesByKey[compKey] = candidates
                 }
                 val parsed = XtreamParser.parseVodInfo(raw, vodId, fallbackName, resolvedFallbackIcon)
-                val resolvedCover = NetworkModule.resolvePosterUrl(parsed.cover, effectiveHost)
-                val resolvedBackdrop = NetworkModule.resolvePosterUrl(parsed.backdrop, effectiveHost)
+                var resolvedCover = NetworkModule.resolvePosterUrl(parsed.cover, effectiveHost)
+                var resolvedBackdrop = NetworkModule.resolvePosterUrl(parsed.backdrop, effectiveHost)
+                if (resolvedCover.isBlank() && titleCandidates.isNotEmpty()) {
+                    resolvedCover = titleCandidates.first()
+                }
+                if (resolvedBackdrop.isBlank()) {
+                    resolvedBackdrop = resolvedCover
+                }
                 if (resolvedFallbackIcon.isBlank() && resolvedCover.isNotBlank() && settings.isLoggedIn) {
                     runCatching { dao.updateChannelIcon(compKey, resolvedCover) }
                 }
@@ -1546,11 +1574,23 @@ class IptvRepository(
             )
             val resolvedFallbackIcon = NetworkModule.resolvePosterUrl(fallbackIcon, effectiveHost)
             if (raw.isNullOrBlank()) {
+                val titleCover = if (resolvedFallbackIcon.isBlank()) {
+                    TitlePosterResolver.resolvePosterCandidates(fallbackName, MediaContentType.SERIES)
+                        .firstOrNull()
+                        .orEmpty()
+                } else {
+                    ""
+                }
+                val finalCover = resolvedFallbackIcon.ifBlank { titleCover }
+                if (resolvedFallbackIcon.isBlank() && finalCover.isNotBlank() && settings.isLoggedIn) {
+                    val sKey = serverKeyFor(settings.credentials)
+                    runCatching { dao.updateChannelIcon("${sKey}_${MediaContentType.SERIES.name}_$seriesId", finalCover) }
+                }
                 return@withContext SeriesInfoDetail(
                     seriesId = seriesId,
                     name = fallbackName,
-                    cover = resolvedFallbackIcon,
-                    backdrop = resolvedFallbackIcon,
+                    cover = finalCover,
+                    backdrop = finalCover,
                     plot = "",
                     cast = "",
                     director = "",
@@ -1563,16 +1603,29 @@ class IptvRepository(
             try {
                 val sKey = serverKeyFor(settings.credentials)
                 val compKey = "${sKey}_${MediaContentType.SERIES.name}_$seriesId"
-                val candidates = XtreamParser.parseSeriesPosterCandidates(raw, resolvedFallbackIcon)
+                val titleHints = XtreamParser.extractTitleHints(raw)
+                val serverCandidates = XtreamParser.parseSeriesPosterCandidates(raw, resolvedFallbackIcon)
                     .map { NetworkModule.resolvePosterUrl(it, effectiveHost) }
                     .filter { it.isNotBlank() }
                     .distinct()
+                val titleCandidates = if (serverCandidates.isEmpty()) {
+                    TitlePosterResolver.resolvePosterCandidates(fallbackName, MediaContentType.SERIES, titleHints)
+                } else {
+                    emptyList()
+                }
+                val candidates = (serverCandidates + titleCandidates).distinct()
                 if (candidates.isNotEmpty()) {
                     discoveredPosterCandidatesByKey[compKey] = candidates
                 }
                 val parsed = XtreamParser.parseSeriesInfo(raw, seriesId, fallbackName, resolvedFallbackIcon)
-                val resolvedCover = NetworkModule.resolvePosterUrl(parsed.cover, effectiveHost)
-                val resolvedBackdrop = NetworkModule.resolvePosterUrl(parsed.backdrop, effectiveHost)
+                var resolvedCover = NetworkModule.resolvePosterUrl(parsed.cover, effectiveHost)
+                var resolvedBackdrop = NetworkModule.resolvePosterUrl(parsed.backdrop, effectiveHost)
+                if (resolvedCover.isBlank() && titleCandidates.isNotEmpty()) {
+                    resolvedCover = titleCandidates.first()
+                }
+                if (resolvedBackdrop.isBlank()) {
+                    resolvedBackdrop = resolvedCover
+                }
                 if (resolvedFallbackIcon.isBlank() && resolvedCover.isNotBlank() && settings.isLoggedIn) {
                     runCatching { dao.updateChannelIcon(compKey, resolvedCover) }
                 }
@@ -1616,61 +1669,92 @@ class IptvRepository(
 
         val signatureKey = "$compositeKey|$resolvedFailed"
         if (signatureKey in attemptedFallbackSignatureKeys) return@withContext
+        if (!inFlightPosterEnrichKeys.add(signatureKey)) return@withContext
 
-        posterEnrichSemaphore.withPermit {
-            if (signatureKey in attemptedFallbackSignatureKeys) return@withPermit
-            runCatching {
-                var candidates = discoveredPosterCandidatesByKey[compositeKey]
-                var fetchedFromNetwork = false
-                if (candidates == null) {
-                    val apiUrl = NetworkModule.buildPlayerApiUrl(effectiveHost)
-                    val params = when (item.type) {
-                        MediaContentType.VOD -> mapOf(
-                            "username" to current.credentials.username,
-                            "password" to current.credentials.password,
-                            "action" to "get_vod_info",
-                            "vod_id" to item.id
-                        )
-                        MediaContentType.SERIES -> mapOf(
-                            "username" to current.credentials.username,
-                            "password" to current.credentials.password,
-                            "action" to "get_series_info",
-                            "series_id" to item.id
-                        )
-                        MediaContentType.LIVE -> return@runCatching
+        try {
+            posterEnrichSemaphore.withPermit {
+                if (signatureKey in attemptedFallbackSignatureKeys) return@withPermit
+                runCatching {
+                    var candidates = discoveredPosterCandidatesByKey[compositeKey]
+                    var titleHints: List<String> = emptyList()
+                    var serverFetchedOk = candidates != null
+                    if (candidates == null) {
+                        val apiUrl = NetworkModule.buildPlayerApiUrl(effectiveHost)
+                        val params = when (item.type) {
+                            MediaContentType.VOD -> mapOf(
+                                "username" to current.credentials.username,
+                                "password" to current.credentials.password,
+                                "action" to "get_vod_info",
+                                "vod_id" to item.id
+                            )
+                            MediaContentType.SERIES -> mapOf(
+                                "username" to current.credentials.username,
+                                "password" to current.credentials.password,
+                                "action" to "get_series_info",
+                                "series_id" to item.id
+                            )
+                            MediaContentType.LIVE -> return@runCatching
+                        }
+                        val raw = fetchSafe(apiUrl, params)
+                        if (raw != null) {
+                            serverFetchedOk = true
+                            titleHints = XtreamParser.extractTitleHints(raw)
+                            val extracted = when (item.type) {
+                                MediaContentType.VOD -> XtreamParser.parseVodPosterCandidates(raw)
+                                MediaContentType.SERIES -> XtreamParser.parseSeriesPosterCandidates(raw)
+                                MediaContentType.LIVE -> emptyList()
+                            }
+                            candidates = extracted
+                                .map { NetworkModule.resolvePosterUrl(it, effectiveHost) }
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                            discoveredPosterCandidatesByKey[compositeKey] = candidates
+                        } else {
+                            candidates = emptyList()
+                        }
                     }
-                    val raw = fetchSafe(apiUrl, params)
-                    if (raw == null) {
-                        // Transient network failure: do not lock out future retries
-                        return@runCatching
-                    }
-                    fetchedFromNetwork = true
-                    val extracted = when (item.type) {
-                        MediaContentType.VOD -> XtreamParser.parseVodPosterCandidates(raw)
-                        MediaContentType.SERIES -> XtreamParser.parseSeriesPosterCandidates(raw)
-                        MediaContentType.LIVE -> emptyList()
-                    }
-                    candidates = extracted
-                        .map { NetworkModule.resolvePosterUrl(it, effectiveHost) }
-                        .filter { it.isNotBlank() }
-                        .distinct()
-                    discoveredPosterCandidatesByKey[compositeKey] = candidates
-                }
 
-                if (fetchedFromNetwork || discoveredPosterCandidatesByKey.containsKey(compositeKey)) {
-                    attemptedFallbackSignatureKeys.add(signatureKey)
-                }
+                    var nextCandidate = candidates.firstOrNull { candidate ->
+                        candidate.isNotBlank() &&
+                            candidate !in failedSet &&
+                            candidate != resolvedFailed &&
+                            candidate != resolvedCurrentIcon
+                    }
 
-                val nextCandidate = candidates.firstOrNull { candidate ->
-                    candidate.isNotBlank() &&
-                        candidate !in failedSet &&
-                        candidate != resolvedFailed &&
-                        candidate != resolvedCurrentIcon
-                }
-                if (!nextCandidate.isNullOrBlank()) {
-                    dao.updateChannelIcon(compositeKey, nextCandidate)
+                    // Fallback to public title-based poster lookup when panel has no working poster
+                    if (nextCandidate == null && compositeKey !in titleLookupAttemptedKeys) {
+                        val titleCandidates = TitlePosterResolver.resolvePosterCandidates(
+                            rawName = item.name,
+                            type = item.type,
+                            alternateNames = titleHints
+                        ).filter { it.isNotBlank() }
+                        if (serverFetchedOk || titleCandidates.isNotEmpty()) {
+                            titleLookupAttemptedKeys.add(compositeKey)
+                        }
+                        if (titleCandidates.isNotEmpty()) {
+                            val merged = (candidates + titleCandidates).distinct()
+                            discoveredPosterCandidatesByKey[compositeKey] = merged
+                            candidates = merged
+                            nextCandidate = merged.firstOrNull { candidate ->
+                                candidate.isNotBlank() &&
+                                    candidate !in failedSet &&
+                                    candidate != resolvedFailed &&
+                                    candidate != resolvedCurrentIcon
+                            }
+                        }
+                    }
+
+                    if (serverFetchedOk || nextCandidate != null) {
+                        attemptedFallbackSignatureKeys.add(signatureKey)
+                    }
+
+                    if (!nextCandidate.isNullOrBlank()) {
+                        dao.updateChannelIcon(compositeKey, nextCandidate)
+                    }
                 }
             }
+        } finally {
+            inFlightPosterEnrichKeys.remove(signatureKey)
         }
     }
 
@@ -1811,8 +1895,11 @@ class IptvRepository(
         val current = prefs.settingsFlow.first()
         val sKey = serverKeyFor(current.credentials)
         attemptedFallbackSignatureKeys.clear()
+        inFlightPosterEnrichKeys.clear()
+        titleLookupAttemptedKeys.clear()
         failedPosterUrlsByKey.clear()
         discoveredPosterCandidatesByKey.clear()
+        TitlePosterResolver.clearCache()
         dao.clearCachedCategories(sKey)
         dao.clearCachedChannels(sKey)
         refreshSessionAndContent()
@@ -1821,8 +1908,11 @@ class IptvRepository(
     suspend fun logout() {
         lastVerifiedAtMs = 0L
         attemptedFallbackSignatureKeys.clear()
+        inFlightPosterEnrichKeys.clear()
+        titleLookupAttemptedKeys.clear()
         failedPosterUrlsByKey.clear()
         discoveredPosterCandidatesByKey.clear()
+        TitlePosterResolver.clearCache()
         NetworkModule.resetConnectionsAndCookies()
         prefs.logoutKeepHost()
     }

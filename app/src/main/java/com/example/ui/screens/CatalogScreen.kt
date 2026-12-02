@@ -955,7 +955,7 @@ private fun MediaPosterCard(
         if (item.type != MediaContentType.LIVE && (resolvedPosterUrl.isBlank() || imageFailed)) {
             onRequestPosterFallback(item, resolvedPosterUrl)
             if (imageFailed && resolvedPosterUrl.isNotBlank() && retryNonce == 0) {
-                delay(1500L)
+                delay(2500L)
                 retryNonce = 1
                 imageFailed = false
             }
