@@ -7,6 +7,11 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+data class ChannelIconEntry(
+    val itemId: String,
+    val icon: String
+)
+
 @Dao
 interface IptvDao {
 
@@ -62,6 +67,9 @@ interface IptvDao {
 
     @Query("SELECT COUNT(*) FROM cached_categories WHERE serverKey = :serverKey AND contentType = :type")
     fun observeCategoryCount(serverKey: String, type: String): Flow<Int>
+
+    @Query("SELECT itemId, icon FROM cached_channels WHERE serverKey = :serverKey AND contentType = :type AND icon != ''")
+    suspend fun getNonBlankChannelIcons(serverKey: String, type: String): List<ChannelIconEntry>
 
     @Query("SELECT * FROM favorites WHERE serverKey = :serverKey ORDER BY addedAt DESC")
     fun observeFavorites(serverKey: String): Flow<List<FavoriteEntity>>

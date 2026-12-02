@@ -10,9 +10,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -101,7 +104,15 @@ class AppContainer(context: Context) {
             val targetApp = context.applicationContext
             val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.streamingOkHttpClient)
                 .setUserAgent(NetworkModule.activeUserAgent)
-            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            val extractorsFactory = DefaultExtractorsFactory()
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+                .setTsExtractorTimestampSearchBytes(48 * 1024)
+            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+                .setLiveTargetOffsetMs(800L)
+            val renderersFactory = DefaultRenderersFactory(targetApp)
+                .forceEnableMediaCodecAsynchronousQueueing()
+                .setEnableDecoderFallback(true)
+                .setAllowedVideoJoiningTimeMs(0L)
             val trackSelector = DefaultTrackSelector(targetApp).apply {
                 parameters = buildUponParameters()
                     .setAllowVideoMixedMimeTypeAdaptiveness(true)
@@ -111,7 +122,7 @@ class AppContainer(context: Context) {
                     .build()
             }
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(10_000, 25_000, 120, 600)
+                .setBufferDurationsMs(4_000, 15_000, 50, 250)
                 .setBackBuffer(0, false)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
@@ -119,7 +130,7 @@ class AppContainer(context: Context) {
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build()
-            val created = ExoPlayer.Builder(targetApp)
+            val created = ExoPlayer.Builder(targetApp, renderersFactory)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .setTrackSelector(trackSelector)
                 .setLoadControl(loadControl)
@@ -128,6 +139,7 @@ class AppContainer(context: Context) {
                     setAudioAttributes(audioAttributes, true)
                     setHandleAudioBecomingNoisy(true)
                     setWakeMode(C.WAKE_MODE_NETWORK)
+                    setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
                     playWhenReady = true
                 }
             sharedLivePlayer = created
@@ -139,6 +151,10 @@ class AppContainer(context: Context) {
     fun warmUpStorageAndDns(hostUrl: String = NetworkModule.DEFAULT_HOST_URL) {
         runCatching { database.openHelper.readableDatabase }
         NetworkModule.prewarmHostDns(hostUrl)
+        val savedHost = iptvRepository.latestSettings?.credentials?.hostUrl
+        if (!savedHost.isNullOrBlank() && savedHost != hostUrl) {
+            NetworkModule.prewarmHostDns(savedHost)
+        }
     }
 
     fun prewarmLivePlayerIfIdle(context: Context) {

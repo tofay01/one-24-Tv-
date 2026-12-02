@@ -691,14 +691,32 @@ class IptvRepository(
             savedCount = fetchedItems.size
             if (fetchedItems.isNotEmpty() || existingCount == 0) {
                 val baseHostForIcons = NetworkModule.normalizeHostUrl(url)
+                val existingIcons = if (existingCount > 0 && type != MediaContentType.LIVE) {
+                    dao.getNonBlankChannelIcons(serverKey, type.name)
+                        .associate { it.itemId to it.icon }
+                } else {
+                    emptyMap()
+                }
                 val itemEntities = fetchedItems.map { ch ->
+                    val compositeKey = "${serverKey}_${type.name}_${ch.id}"
+                    val resolvedServerIcon = NetworkModule.resolvePosterUrl(ch.icon, baseHostForIcons)
+                    val previousIcon = existingIcons[ch.id].orEmpty()
+                    val serverIconPreviouslyFailed = resolvedServerIcon.isNotBlank() &&
+                        resolvedServerIcon in failedPosterUrlsByKey[compositeKey].orEmpty()
+                    val previousIsResolvedLookup = isResolvedFallbackPosterUrl(previousIcon)
+                    val effectiveIcon = when {
+                        resolvedServerIcon.isBlank() && previousIcon.isNotBlank() -> previousIcon
+                        serverIconPreviouslyFailed && previousIcon.isNotBlank() -> previousIcon
+                        previousIsResolvedLookup && !isResolvedFallbackPosterUrl(resolvedServerIcon) -> previousIcon
+                        else -> resolvedServerIcon
+                    }
                     CachedChannelEntity(
-                        compositeKey = "${serverKey}_${type.name}_${ch.id}",
+                        compositeKey = compositeKey,
                         serverKey = serverKey,
                         contentType = type.name,
                         itemId = ch.id,
                         name = ch.name,
-                        icon = NetworkModule.resolvePosterUrl(ch.icon, baseHostForIcons),
+                        icon = effectiveIcon,
                         categoryId = ch.categoryId,
                         streamNumber = ch.streamNumber,
                         directSource = ch.directSource,
@@ -721,6 +739,13 @@ class IptvRepository(
             itemsSynced = itemsSynced,
             lastDetail = lastDetail
         )
+    }
+
+    private fun isResolvedFallbackPosterUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        return url.contains("media-amazon.com/", ignoreCase = true) ||
+            url.contains("mzstatic.com/", ignoreCase = true) ||
+            url.contains("tvmaze.com/", ignoreCase = true)
     }
 
     private fun synthesizeCategoriesFromItems(

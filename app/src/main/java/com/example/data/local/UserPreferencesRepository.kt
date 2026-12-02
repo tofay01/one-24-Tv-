@@ -22,7 +22,7 @@ data class UserSettings(
     val isLoggedIn: Boolean = false,
     val credentials: ServerCredentials = ServerCredentials(),
     val accountDetails: AccountDetails = AccountDetails(),
-    val streamFormat: String = "m3u8",
+    val streamFormat: String = "ts",
     val timeFormat24h: Boolean = false,
     val autoPlayLastChannel: Boolean = false,
     val parentalEnabled: Boolean = false,
@@ -120,7 +120,7 @@ class UserPreferencesRepository(private val context: Context) {
                 httpsPort = prefs[Keys.HTTPS_PORT] ?: "",
                 timezone = prefs[Keys.TIMEZONE] ?: ""
             ),
-            streamFormat = prefs[Keys.STREAM_FORMAT] ?: "m3u8",
+            streamFormat = prefs[Keys.STREAM_FORMAT] ?: "ts",
             timeFormat24h = prefs[Keys.TIME_FORMAT_24H] ?: false,
             autoPlayLastChannel = prefs[Keys.AUTO_PLAY_LAST] ?: false,
             parentalEnabled = prefs[Keys.PARENTAL_ENABLED] ?: false,

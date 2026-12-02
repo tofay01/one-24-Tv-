@@ -135,6 +135,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -302,12 +303,15 @@ fun PlayerScreen(
             val dataSourceFactory = OkHttpDataSource.Factory(NetworkModule.streamingOkHttpClient)
                 .setUserAgent(NetworkModule.activeUserAgent)
             val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            val renderersFactory = DefaultRenderersFactory(context)
+                .forceEnableMediaCodecAsynchronousQueueing()
+                .setEnableDecoderFallback(true)
             val trackSelector = DefaultTrackSelector(context)
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 35_000, 600, 1_500)
+                .setBufferDurationsMs(12_000, 30_000, 250, 800)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
-            ExoPlayer.Builder(context)
+            ExoPlayer.Builder(context, renderersFactory)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .setTrackSelector(trackSelector)
                 .setLoadControl(loadControl)
@@ -401,8 +405,8 @@ fun PlayerScreen(
         }
     }
 
-    // Load active media URL into ExoPlayer with zero delay on initial open, single zaps & list clicks;
-    // 55ms coalesce only during rapid-fire D-pad key repeats
+    // Load active media URL into ExoPlayer at 0ms on initial open, single zaps & list clicks;
+    // preserve decoders by calling setMediaItem directly without stop()/clearMediaItems() on zaps.
     LaunchedEffect(activeMedia.streamId, currentUrl, isLive, playbackReloadNonce, localRetryNonce) {
         if (currentUrl.isNotBlank()) {
             val hadError = playbackError != null
@@ -411,8 +415,7 @@ fun PlayerScreen(
             if (playbackReloadNonce > 0 || localRetryNonce > 0 || hadError) {
                 stopCurrentStreamImmediately()
             } else if (isLive && pendingZapDebounce) {
-                stopCurrentStreamImmediately()
-                delay(55L)
+                delay(65L)
             }
             pendingZapDebounce = false
             hasLoadedFirstStream = true
@@ -422,10 +425,10 @@ fun PlayerScreen(
         }
     }
 
-    // Watchdog: if stream stalls in buffering for 10s (e.g., expired session/dead socket after idle), auto-recover once
-    LaunchedEffect(activeMedia.streamId, currentUrl, isBuffering, playbackError, playbackReloadNonce, localRetryNonce) {
+    // Watchdog: fail over quickly (4.5s Live / 8s VOD) if stream stalls silently in buffering
+    LaunchedEffect(activeMedia.streamId, currentUrl, isBuffering, playbackError, playbackReloadNonce, localRetryNonce, isLive) {
         if (!isBuffering || playbackError != null || currentUrl.isBlank()) return@LaunchedEffect
-        delay(10_000L)
+        delay(if (isLive) 4_500L else 8_000L)
         if (isBuffering && playbackError == null && !exoPlayer.isPlaying && exoPlayer.playbackState != Player.STATE_READY) {
             if (!recoveryTriggeredForMedia) {
                 recoveryTriggeredForMedia = true
@@ -657,12 +660,10 @@ fun PlayerScreen(
                                     val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                     val nextIdx = if (curIdx < 0) 0 else (curIdx + 1) % liveChannels.size
                                     val nowMs = android.os.SystemClock.uptimeMillis()
-                                    val rapidZap = (nowMs - lastZapUptimeMs) < 180L
+                                    val rapidZap = keyEvent.nativeKeyEvent.repeatCount > 0 ||
+                                        (nowMs - lastZapUptimeMs) < 100L
                                     lastZapUptimeMs = nowMs
                                     pendingZapDebounce = rapidZap
-                                    if (rapidZap) {
-                                        stopCurrentStreamImmediately()
-                                    }
                                     onSwitchChannel(liveChannels[nextIdx])
                                     zapBannerSeq++
                                 }
@@ -673,12 +674,10 @@ fun PlayerScreen(
                                     val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                     val prevIdx = if (curIdx <= 0) liveChannels.lastIndex else curIdx - 1
                                     val nowMs = android.os.SystemClock.uptimeMillis()
-                                    val rapidZap = (nowMs - lastZapUptimeMs) < 180L
+                                    val rapidZap = keyEvent.nativeKeyEvent.repeatCount > 0 ||
+                                        (nowMs - lastZapUptimeMs) < 100L
                                     lastZapUptimeMs = nowMs
                                     pendingZapDebounce = rapidZap
-                                    if (rapidZap) {
-                                        stopCurrentStreamImmediately()
-                                    }
                                     onSwitchChannel(liveChannels[prevIdx])
                                     zapBannerSeq++
                                 }
@@ -788,7 +787,7 @@ fun PlayerScreen(
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    setKeepContentOnPlayerReset(false)
+                    setKeepContentOnPlayerReset(isLive)
                     keepScreenOn = true
                     isClickable = false
                     isFocusable = false
@@ -801,6 +800,7 @@ fun PlayerScreen(
             update = { view ->
                 if (view.player != exoPlayer) view.player = exoPlayer
                 if (view.resizeMode != resizeMode) view.resizeMode = resizeMode
+                view.setKeepContentOnPlayerReset(isLive)
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -911,7 +911,7 @@ fun PlayerScreen(
                     pendingZapDebounce = false
                     onSwitchChannel(channel)
                     showLiveSearchBar = false
-                    onLiveSearchChange("")
+                    if (liveSearchQuery.isNotEmpty()) onLiveSearchChange("")
                     liveOverlayMode = LiveOverlayMode.HIDDEN
                 },
                 onSearchChange = onLiveSearchChange,
@@ -2225,6 +2225,14 @@ private fun buildPlaybackMediaItem(url: String, isLive: Boolean): MediaItem {
         ) {
             builder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
+        builder.setLiveConfiguration(
+            MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(800L)
+                .setMinOffsetMs(250L)
+                .setMaxOffsetMs(3_000L)
+                .setMaxPlaybackSpeed(1.06f)
+                .build()
+        )
     }
     return builder.build()
 }

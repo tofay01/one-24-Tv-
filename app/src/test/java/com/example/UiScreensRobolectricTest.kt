@@ -908,8 +908,8 @@ class UiScreensRobolectricTest {
         val streamHttp = com.example.data.remote.NetworkModule.streamingOkHttpClient
         val apiHttp = com.example.data.remote.NetworkModule.okHttpClient
         org.junit.Assert.assertNotSame(apiHttp, streamHttp)
-        org.junit.Assert.assertEquals(8_000, streamHttp.connectTimeoutMillis)
-        org.junit.Assert.assertEquals(15_000, streamHttp.readTimeoutMillis)
+        org.junit.Assert.assertEquals(5_000, streamHttp.connectTimeoutMillis)
+        org.junit.Assert.assertEquals(10_000, streamHttp.readTimeoutMillis)
 
         container.releaseLivePlayer()
     }

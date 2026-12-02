@@ -878,4 +878,104 @@ class XtreamParserTest {
                 crossLangPosters
             )
         }
+
+    @Test
+    fun refreshSessionAndContent_preservesResolvedPostersWhenServerIconBlank_andDnsCachesLookup() =
+        kotlinx.coroutines.runBlocking {
+            val resolvedFirst = NetworkModule.ipv4FirstDns.lookup("localhost")
+            val resolvedSecond = NetworkModule.ipv4FirstDns.lookup("localhost")
+            assertTrue(resolvedFirst.isNotEmpty())
+            assertEquals(resolvedFirst, resolvedSecond)
+
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val db = androidx.room.Room.inMemoryDatabaseBuilder(
+                ctx,
+                com.example.data.local.AppDatabase::class.java
+            ).allowMainThreadQueries().build()
+            val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+            val preservedImdbPoster = "https://m.media-amazon.com/images/M/covenant2023._V1_QL80_UX450_.jpg"
+
+            val refreshApi = object : com.example.data.remote.XtreamApiService {
+                override suspend fun callApi(
+                    url: String,
+                    params: Map<String, String>,
+                    userAgent: String
+                ): retrofit2.Response<okhttp3.ResponseBody> {
+                    val action = params["action"].orEmpty()
+                    val json = when (action) {
+                        "" -> """{"user_info":{"username":"u1","auth":1,"status":"Active"},"server_info":{"url":"line.r221126.biz","port":"8080","server_protocol":"http"}}"""
+                        "get_live_categories" -> """[{"category_id":"1","category_name":"Live"}]"""
+                        "get_live_streams" -> """[{"stream_id":10,"name":"Ch 1","category_id":"1","num":1}]"""
+                        "get_vod_categories" -> """[{"category_id":"20","category_name":"Movies"}]"""
+                        "get_vod_streams" -> """[{"stream_id":9001,"name":"Guy Ritchie's The Covenant (2023)","stream_icon":"","category_id":"20","num":1}]"""
+                        "get_series_categories" -> """[]"""
+                        "get_series" -> """[]"""
+                        else -> """[]"""
+                    }
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+                }
+            }
+
+            try {
+                val creds = com.example.domain.model.ServerCredentials(
+                    profileName = "ONE 24 TV",
+                    hostUrl = "http://line.r221126.biz:8080",
+                    username = "u1",
+                    password = "p1"
+                )
+                prefs.saveSession(
+                    creds,
+                    com.example.domain.model.AccountDetails(username = "u1", status = "Active", auth = 1)
+                )
+                val sKey = NetworkModule.buildServerKey(creds.hostUrl, creds.username)
+                val compKey = "${sKey}_VOD_9001"
+                db.iptvDao().replaceContent(
+                    serverKey = sKey,
+                    type = com.example.domain.model.MediaContentType.VOD.name,
+                    categories = listOf(
+                        com.example.data.local.CachedCategoryEntity(
+                            compositeKey = "${sKey}_VOD_20",
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            categoryId = "20",
+                            categoryName = "Movies",
+                            sortOrder = 0
+                        )
+                    ),
+                    channels = listOf(
+                        com.example.data.local.CachedChannelEntity(
+                            compositeKey = compKey,
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            itemId = "9001",
+                            name = "Guy Ritchie's The Covenant (2023)",
+                            icon = preservedImdbPoster,
+                            categoryId = "20",
+                            streamNumber = 1,
+                            directSource = "",
+                            containerExtension = "mp4",
+                            rating = "",
+                            epgChannelId = "",
+                            hasArchive = false,
+                            addedTimestamp = 0L
+                        )
+                    )
+                )
+
+                val repo = com.example.data.repository.IptvRepository(refreshApi, db.iptvDao(), prefs)
+                val refreshRes = repo.refreshSessionAndContent()
+                assertTrue(refreshRes.isSuccess)
+
+                val vodAfterRefresh = db.iptvDao()
+                    .observeChannels(sKey, com.example.domain.model.MediaContentType.VOD.name)
+                    .first()
+                assertEquals(
+                    preservedImdbPoster,
+                    vodAfterRefresh.firstOrNull { it.compositeKey == compKey }?.icon
+                )
+            } finally {
+                db.close()
+            }
+        }
 }

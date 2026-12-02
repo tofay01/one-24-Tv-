@@ -42,20 +42,49 @@ object NetworkModule {
     @Volatile
     var activeHostUrl: String = DEFAULT_HOST_URL
 
+    private data class CachedDnsEntry(
+        val addresses: List<InetAddress>,
+        val expiresAtMs: Long
+    )
+
+    private const val DNS_CACHE_TTL_MS = 5 * 60 * 1000L
+    private val dnsCache = ConcurrentHashMap<String, CachedDnsEntry>()
+
     /**
      * Prefer IPv4 addresses ahead of IPv6 when resolving Cloudflare / dual-stack hosts so
-     * Android TV boxes without working IPv6 routing never stall waiting on IPv6 connects.
+     * Android TV boxes without working IPv6 routing never stall waiting on IPv6 connects,
+     * and cache resolved addresses in memory so channel zaps pay 0ms DNS overhead.
      */
     val ipv4FirstDns: Dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            val all = Dns.SYSTEM.lookup(hostname)
-            if (all.size <= 1) return all
-            val v4 = ArrayList<InetAddress>(all.size)
-            val v6 = ArrayList<InetAddress>(all.size)
-            for (addr in all) {
-                if (addr is Inet4Address) v4.add(addr) else v6.add(addr)
+            val key = hostname.lowercase()
+            val now = System.currentTimeMillis()
+            val cached = dnsCache[key]
+            if (cached != null && now < cached.expiresAtMs && cached.addresses.isNotEmpty()) {
+                return cached.addresses
             }
-            return if (v4.isEmpty() || v6.isEmpty()) all else v4 + v6
+            val all = try {
+                Dns.SYSTEM.lookup(hostname)
+            } catch (t: Throwable) {
+                if (cached != null && cached.addresses.isNotEmpty()) {
+                    return cached.addresses
+                }
+                throw t
+            }
+            val ordered = if (all.size <= 1) {
+                all
+            } else {
+                val v4 = ArrayList<InetAddress>(all.size)
+                val v6 = ArrayList<InetAddress>(all.size)
+                for (addr in all) {
+                    if (addr is Inet4Address) v4.add(addr) else v6.add(addr)
+                }
+                if (v4.isEmpty() || v6.isEmpty()) all else v4 + v6
+            }
+            if (ordered.isNotEmpty()) {
+                dnsCache[key] = CachedDnsEntry(ordered, now + DNS_CACHE_TTL_MS)
+            }
+            return ordered
         }
     }
 
@@ -342,18 +371,18 @@ object NetworkModule {
      */
     val streamingOkHttpClient: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 20
-            maxRequestsPerHost = 12
+            maxRequests = 32
+            maxRequestsPerHost = 16
         }
         OkHttpClient.Builder()
             .dns(ipv4FirstDns)
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(8, 60, TimeUnit.SECONDS))
+            .connectionPool(ConnectionPool(16, 90, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->

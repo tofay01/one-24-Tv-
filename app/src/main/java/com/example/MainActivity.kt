@@ -37,6 +37,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -264,25 +270,50 @@ private fun One24TvApp(container: AppContainer) {
 
         NavHost(
             navController = navController,
-            startDestination = SplashRoute
+            startDestination = SplashRoute,
+            enterTransition = {
+                fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
+            },
+            popEnterTransition = {
+                fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
+            }
         ) {
-            composable<SplashRoute> {
+            composable<SplashRoute>(
+                exitTransition = {
+                    fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 1.035f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                }
+            ) {
                 SplashIntroScreen(
                     destination = splashDest,
                     onNavigateToLogin = {
                         navController.navigate(LoginRoute) {
                             popUpTo<SplashRoute> { inclusive = true }
+                            launchSingleTop = true
                         }
                     },
                     onNavigateToDashboard = {
                         navController.navigate(DashboardRoute) {
                             popUpTo<SplashRoute> { inclusive = true }
+                            launchSingleTop = true
                         }
                     }
                 )
             }
 
-            composable<LoginRoute> {
+            composable<LoginRoute>(
+                enterTransition = {
+                    fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.965f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+                }
+            ) {
                 LoginScreen(
                     savedCredentials = settings.credentials,
                     authState = authState,
@@ -326,7 +357,12 @@ private fun One24TvApp(container: AppContainer) {
                 )
             }
 
-        composable<DashboardRoute> {
+        composable<DashboardRoute>(
+            enterTransition = {
+                fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.965f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+            }
+        ) {
             val dashboardContext = LocalContext.current
             LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }

@@ -283,7 +283,7 @@ class PlayerViewModel(
             )
             epgAndSaveJob = viewModelScope.launch {
                 if (item.contentType == MediaContentType.LIVE) {
-                    delay(500L)
+                    delay(1_200L)
                     repository.saveWatchProgress(
                         serverKey = repository.serverKeyFor(cached.credentials),
                         type = MediaContentType.LIVE,
@@ -329,7 +329,7 @@ class PlayerViewModel(
             )
 
             if (item.contentType == MediaContentType.LIVE) {
-                delay(500L)
+                delay(1_200L)
                 repository.saveWatchProgress(
                     serverKey = repository.serverKeyFor(s.credentials),
                     type = MediaContentType.LIVE,
