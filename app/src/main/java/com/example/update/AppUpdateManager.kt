@@ -345,21 +345,19 @@ class AppUpdateManager(
 
         @Suppress("DEPRECATION")
         private fun extractCertDigests(info: PackageInfo): Set<String> {
-            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val collected = mutableListOf<android.content.pm.Signature>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val signingInfo = info.signingInfo
                 if (signingInfo != null) {
-                    if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
-                    else signingInfo.signingCertificateHistory
-                } else {
-                    info.signatures
+                    signingInfo.apkContentsSigners?.let { collected.addAll(it) }
+                    signingInfo.signingCertificateHistory?.let { collected.addAll(it) }
                 }
-            } else {
-                info.signatures
-            }.orEmpty()
+            }
+            info.signatures?.let { collected.addAll(it) }
 
-            if (signatures.isEmpty()) return emptySet()
+            if (collected.isEmpty()) return emptySet()
             val md = MessageDigest.getInstance("SHA-256")
-            return signatures.mapTo(HashSet()) { sig ->
+            return collected.mapTo(HashSet()) { sig ->
                 md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
             }
         }
@@ -371,7 +369,7 @@ class AppUpdateManager(
             }
             val pm = context.packageManager
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
             } else {
                 PackageManager.GET_SIGNATURES
             }

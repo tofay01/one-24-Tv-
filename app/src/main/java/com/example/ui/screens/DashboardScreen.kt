@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
+import com.example.ui.components.Luxury3DGoldText
 import com.example.ui.components.rememberDashboardFocusAudioFeedback
 import com.example.update.AppUpdateUiState
 import com.example.update.RemoteAppUpdateInfo
@@ -390,32 +391,15 @@ fun DashboardScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 4.dp)
                         ) {
-                            Text(
+                            Luxury3DGoldText(
                                 text = "ONE 24 Tv GOLD",
-                                style = TextStyle(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0xFFFFF8E1),
-                                            Color(0xFFFFDC7A),
-                                            Color(0xFFF3AF3D),
-                                            Color(0xFFBD6E16)
-                                        )
-                                    ),
-                                    fontFamily = CinzelFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = if (isWide) 30.sp else 19.sp,
-                                    letterSpacing = if (isWide) 2.4.sp else 1.sp,
-                                    shadow = Shadow(
-                                        color = Color(0xD9120601),
-                                        offset = Offset(0f, 3f),
-                                        blurRadius = 8f
-                                    )
-                                ),
-                                maxLines = 1,
+                                fontSize = if (isWide) 30.sp else 18.sp,
+                                letterSpacing = if (isWide) 2.2.sp else 0.9.sp,
+                                depthDp = if (isWide) 2.6.dp else 1.8.dp,
+                                testTag = "dashboard_brand_title",
                                 modifier = Modifier
                                     .align(if (isWide) Alignment.Center else Alignment.CenterStart)
                                     .padding(end = if (isWide) 0.dp else 114.dp)
-                                    .testTag("dashboard_brand_title")
                             )
 
                             Row(

@@ -40,11 +40,27 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare debug keystore
+      - name: Prepare consistent OTA signing keystore
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
-          elif [ ! -f debug.keystore ]; then
+            echo "Loaded keystore from debug.keystore.base64"
+          else
+            ASSET_ID=$(gh api "repos/${{ github.repository }}/releases" \
+              --jq '.[] | select(.tag_name=="ci-signing-keystore") | .assets[] | select(.name=="ci-debug.keystore") | .id' \
+              | head -n 1 || true)
+            if [ -n "$ASSET_ID" ]; then
+              curl -fsSL \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/octet-stream" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/$ASSET_ID" \
+                -o debug.keystore
+              echo "Loaded persistent CI signing keystore (asset $ASSET_ID)"
+            fi
+          fi
+          if [ ! -s debug.keystore ]; then
             keytool -genkeypair -noprompt \
               -keystore debug.keystore \
               -storetype PKCS12 \
@@ -55,6 +71,19 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+            EXISTING_ID=$(gh api "repos/${{ github.repository }}/releases" \
+              --jq '.[] | select(.tag_name=="ci-signing-keystore") | .id' \
+              | head -n 1 || true)
+            if [ -n "$EXISTING_ID" ]; then
+              gh api -X DELETE "repos/${{ github.repository }}/releases/$EXISTING_ID" >/dev/null 2>&1 || true
+            fi
+            cp debug.keystore ci-debug.keystore
+            gh release create ci-signing-keystore ci-debug.keystore \
+              --draft \
+              --title "CI Signing Keystore (Internal)" \
+              --notes "Internal persistent keystore so all GitHub APK updates share the same signature."
+            rm -f ci-debug.keystore
+            echo "Created and persisted CI signing keystore in private draft release"
           fi
 
       - name: Prepare Firebase config if provided via secret

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,21 +28,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.OutfitFontFamily
 
 internal val LoginGoldHighlight = Color(0xFFFFE59E)
@@ -334,39 +342,11 @@ fun GoldenBrandColumn(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "ONE",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Black,
-                    fontSize = if (compact) 18.sp else 26.sp,
-                    color = Color.White,
-                    letterSpacing = 0.4.sp
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "24",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (compact) 18.sp else 26.sp,
-                    color = LoginGoldPrimary
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "Tv",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 18.sp else 26.sp,
-                    color = Color.White,
-                    letterSpacing = 0.4.sp
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "GOLD",
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Black,
-                    fontSize = if (compact) 18.sp else 26.sp,
-                    color = LoginGoldHighlight,
-                    letterSpacing = 0.6.sp
+                Luxury3DGoldText(
+                    text = "ONE 24 Tv GOLD",
+                    fontSize = if (compact) 17.sp else 24.sp,
+                    letterSpacing = if (compact) 0.8.sp else 1.4.sp,
+                    depthDp = if (compact) 1.6.dp else 2.2.dp
                 )
             }
         }
@@ -393,6 +373,91 @@ fun GoldenBrandColumn(
                         listOf(Color.Transparent, LoginGoldHighlight, Color.Transparent)
                     )
                 )
+        )
+    }
+}
+
+@Composable
+fun Luxury3DGoldText(
+    text: String,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    letterSpacing: TextUnit = 1.6.sp,
+    fontFamily: FontFamily = CinzelFontFamily,
+    fontWeight: FontWeight = FontWeight.Black,
+    depthDp: Dp = 2.4.dp,
+    testTag: String? = null
+) {
+    val baseStyle = TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontSize = fontSize,
+        letterSpacing = letterSpacing
+    )
+    Box(modifier = modifier) {
+        // 1. Deepest dark bronze extrusion & ambient drop shadow
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = baseStyle.copy(
+                color = Color(0xFF2D1202),
+                shadow = Shadow(
+                    color = Color(0xE6050200),
+                    offset = Offset(2f, 5f),
+                    blurRadius = 10f
+                )
+            ),
+            modifier = Modifier
+                .offset(x = depthDp, y = depthDp * 1.15f)
+                .clearAndSetSemantics {}
+        )
+        // 2. Mid bronze 3D bevel extrusion
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = baseStyle.copy(color = Color(0xFF6B3407)),
+            modifier = Modifier
+                .offset(x = depthDp * 0.65f, y = depthDp * 0.75f)
+                .clearAndSetSemantics {}
+        )
+        // 3. Upper antique gold bevel edge
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = baseStyle.copy(color = Color(0xFFB56A14)),
+            modifier = Modifier
+                .offset(x = depthDp * 0.30f, y = depthDp * 0.35f)
+                .clearAndSetSemantics {}
+        )
+        // 4. Top-left champagne specular rim highlight
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = baseStyle.copy(color = Color(0xFFFFFCE6).copy(alpha = 0.70f)),
+            modifier = Modifier
+                .offset(x = (-0.5).dp, y = (-0.6).dp)
+                .clearAndSetSemantics {}
+        )
+        // 5. Front metallic 3D gold face with horizon reflection sheen
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = baseStyle.copy(
+                brush = Brush.verticalGradient(
+                    0.00f to Color(0xFFFFFEF2),
+                    0.26f to Color(0xFFFFE485),
+                    0.48f to Color(0xFFF6B737),
+                    0.53f to Color(0xFFC47311),
+                    0.78f to Color(0xFFFFD96E),
+                    1.00f to Color(0xFFA0530A)
+                )
+            ),
+            modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier
         )
     }
 }

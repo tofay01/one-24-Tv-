@@ -210,14 +210,11 @@ fun CatalogScreen(
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                                 .testTag("catalog_brand_badge")
                         ) {
-                            Text(
-                                text = "ONE 24 GOLD",
-                                fontFamily = CinzelFontFamily,
-                                fontWeight = FontWeight.Bold,
+                            com.example.ui.components.Luxury3DGoldText(
+                                text = "ONE 24 Tv GOLD",
                                 fontSize = 13.sp,
-                                letterSpacing = 1.sp,
-                                color = CatalogNeonCyan,
-                                maxLines = 1
+                                letterSpacing = 0.8.sp,
+                                depthDp = 1.4.dp
                             )
                         }
                     }

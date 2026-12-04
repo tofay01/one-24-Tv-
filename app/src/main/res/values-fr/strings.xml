@@ -172,11 +172,11 @@
     <string name="unlock_category">Déverrouiller</string>
 
     <!-- App Updates (GitHub OTA) -->
-    <string name="setting_updates_title">Mises à jour</string>
+    <string name="setting_updates_title">Mise à jour de l\'app (APK)</string>
     <string name="setting_updates_current_version">Version actuelle : %1$s (build %2$d)</string>
     <string name="setting_updates_repo_label">Dépôt des mises à jour</string>
     <string name="setting_updates_repo_hint">tofay01/one-24-Tv-</string>
-    <string name="setting_updates_check_button">Rechercher des mises à jour</string>
+    <string name="setting_updates_check_button">Rechercher mise à jour de l\'app</string>
     <string name="setting_updates_checking">Recherche de mises à jour...</string>
     <string name="setting_updates_up_to_date">Vous utilisez déjà la dernière version</string>
     <string name="setting_updates_available_title">Mise à jour disponible</string>

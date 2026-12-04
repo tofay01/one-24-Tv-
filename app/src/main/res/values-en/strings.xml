@@ -172,11 +172,11 @@
     <string name="unlock_category">Unlock</string>
 
     <!-- App Updates (GitHub OTA) -->
-    <string name="setting_updates_title">App Updates</string>
+    <string name="setting_updates_title">App Update (APK)</string>
     <string name="setting_updates_current_version">Current version: %1$s (build %2$d)</string>
     <string name="setting_updates_repo_label">Update Repository</string>
     <string name="setting_updates_repo_hint">tofay01/one-24-Tv-</string>
-    <string name="setting_updates_check_button">Check for Updates</string>
+    <string name="setting_updates_check_button">Check for App Update</string>
     <string name="setting_updates_checking">Checking for updates...</string>
     <string name="setting_updates_up_to_date">You are running the latest version</string>
     <string name="setting_updates_available_title">Update Available</string>
