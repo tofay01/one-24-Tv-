@@ -1462,4 +1462,71 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("card_movies_overlay", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("card_series_overlay", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    @Test
+    fun loginScreen_languageSwitcher_isOnLeftAndDoesNotOverlapForm() {
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
+                    com.example.ui.screens.LoginScreen(
+                        savedCredentials = ServerCredentials(),
+                        authState = com.example.ui.viewmodel.AuthUiState.Idle,
+                        selectedLanguage = "ar",
+                        onLoginClick = { _, _, _, _ -> },
+                        onLoginSuccess = {},
+                        onClearError = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val switcherBounds = composeRule.onNodeWithTag("login_lang_switcher")
+            .fetchSemanticsNode().boundsInRoot
+        val usernameBounds = composeRule.onNodeWithTag("login_username_input")
+            .fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Expected language switcher on the left, got $switcherBounds",
+            switcherBounds.left < 100f
+        )
+        org.junit.Assert.assertTrue(
+            "Expected language switcher ($switcherBounds) to sit cleanly above username input ($usernameBounds)",
+            switcherBounds.bottom <= usernameBounds.top
+        )
+    }
+
+    @Test
+    fun settingsScreen_updateCard_displaysRepoInputAndTriggersCheck() {
+        var checkedRepo = ""
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
+                    com.example.ui.screens.SettingsScreen(
+                        settings = UserSettings(
+                            appLanguage = "ar",
+                            githubUpdateRepo = "tofay01/one24-gold"
+                        ),
+                        liveCategories = emptyList(),
+                        isRefreshing = false,
+                        onBack = {},
+                        onStreamFormatChange = {},
+                        onTimeFormat24hChange = {},
+                        onAutoPlayLastChange = {},
+                        onParentalEnabledChange = {},
+                        onParentalPinChange = {},
+                        onToggleCategoryLock = {},
+                        onClearCacheRefresh = {},
+                        onLogoutConfirm = {},
+                        updateState = com.example.update.AppUpdateUiState.UpToDate("1.0", 1),
+                        onCheckForUpdate = { checkedRepo = it }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("settings_updates_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_update_repo_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_check_update_button").performScrollTo().performClick()
+        org.junit.Assert.assertEquals("tofay01/one24-gold", checkedRepo)
+    }
 }

@@ -1890,6 +1890,7 @@ class IptvRepository(
     suspend fun setAppLanguage(languageCode: String) = prefs.setAppLanguage(languageCode)
     suspend fun setStarCardOverlayAlpha(alpha: Float) = prefs.setStarCardOverlayAlpha(alpha)
     suspend fun setStarCardOverlayColor(colorArgb: Long) = prefs.setStarCardOverlayColor(colorArgb)
+    suspend fun setGithubUpdateRepo(repo: String) = prefs.setGithubUpdateRepo(repo)
 
     suspend fun setHostUrl(rawHostUrl: String) {
         val normalized = NetworkModule.normalizeHostUrl(rawHostUrl)

@@ -15,7 +15,15 @@ import com.example.domain.model.DeviceBinding
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.ServerCredentials
 import com.example.domain.model.WatchHistoryEntry
+import android.content.Context
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateUiState
+import com.example.update.InstallLaunchResult
+import com.example.update.RemoteAppUpdateInfo
+import com.example.update.UpdateCheckOutcome
+import com.example.update.UpdateErrorReason
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -49,7 +57,8 @@ sealed interface SplashDestination {
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
     private val repository: IptvRepository,
-    private val deviceBindingRepository: FirestoreDeviceBindingRepository? = null
+    private val deviceBindingRepository: FirestoreDeviceBindingRepository? = null,
+    private val appUpdateManager: AppUpdateManager = AppUpdateManager()
 ) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = repository.settingsFlow
@@ -66,6 +75,11 @@ class MainViewModel(
 
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage: StateFlow<String?> = _refreshMessage.asStateFlow()
+
+    private val _updateUiState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    val updateUiState: StateFlow<AppUpdateUiState> = _updateUiState.asStateFlow()
+
+    private var autoUpdateCheckedOnce = false
 
     val subscriptionExpiredNotice: StateFlow<Boolean> = repository.subscriptionExpiredNotice
 
@@ -410,6 +424,115 @@ class MainViewModel(
         viewModelScope.launch { repository.setStarCardOverlayColor(colorArgb) }
     }
 
+    fun saveAndCheckForAppUpdate(repoInput: String) {
+        val currentState = _updateUiState.value
+        if (currentState is AppUpdateUiState.Checking || currentState is AppUpdateUiState.Downloading) return
+        val normalized = AppUpdateManager.normalizeGithubRepo(repoInput)
+        if (normalized.isBlank()) {
+            _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.REPO_MISSING)
+            return
+        }
+        viewModelScope.launch {
+            repository.setGithubUpdateRepo(normalized)
+            _updateUiState.value = AppUpdateUiState.Checking
+            _updateUiState.value = when (val outcome = appUpdateManager.checkForUpdate(normalized)) {
+                is UpdateCheckOutcome.RepoMissing -> AppUpdateUiState.Error(UpdateErrorReason.REPO_MISSING)
+                is UpdateCheckOutcome.UpToDate -> AppUpdateUiState.UpToDate(
+                    currentVersionName = outcome.currentVersionName,
+                    currentVersionCode = outcome.currentVersionCode
+                )
+                is UpdateCheckOutcome.UpdateAvailable -> AppUpdateUiState.Available(outcome.update)
+                is UpdateCheckOutcome.Failure -> AppUpdateUiState.Error(
+                    reason = UpdateErrorReason.NETWORK_ERROR,
+                    detail = outcome.detail
+                )
+            }
+        }
+    }
+
+    fun autoCheckAppUpdateIfConfigured() {
+        if (autoUpdateCheckedOnce) return
+        val configured = AppUpdateManager.normalizeGithubRepo(settings.value.githubUpdateRepo)
+        if (configured.isBlank()) return
+        autoUpdateCheckedOnce = true
+        viewModelScope.launch {
+            when (val outcome = appUpdateManager.checkForUpdate(configured)) {
+                is UpdateCheckOutcome.UpdateAvailable -> {
+                    if (_updateUiState.value is AppUpdateUiState.Idle ||
+                        _updateUiState.value is AppUpdateUiState.UpToDate
+                    ) {
+                        _updateUiState.value = AppUpdateUiState.Available(outcome.update)
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context, update: RemoteAppUpdateInfo) {
+        val currentState = _updateUiState.value
+        if (currentState is AppUpdateUiState.Downloading) return
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            _updateUiState.value = AppUpdateUiState.Downloading(update, 0)
+            val result = appUpdateManager.downloadApk(appCtx, update.downloadUrl) { pct ->
+                _updateUiState.value = AppUpdateUiState.Downloading(update, pct)
+            }
+            val apkFile = result.getOrElse { err ->
+                val msg = err.message.orEmpty()
+                val reason = if (msg.contains("APK", ignoreCase = true)) {
+                    UpdateErrorReason.INVALID_APK
+                } else {
+                    UpdateErrorReason.NETWORK_ERROR
+                }
+                _updateUiState.value = AppUpdateUiState.Error(reason, msg)
+                return@launch
+            }
+            when (AppUpdateManager.launchApkInstaller(appCtx, apkFile)) {
+                InstallLaunchResult.LAUNCHED -> {
+                    _updateUiState.value = AppUpdateUiState.ReadyToInstall(
+                        update = update,
+                        apkPath = apkFile.absolutePath,
+                        needsPermission = false
+                    )
+                }
+                InstallLaunchResult.NEEDS_PERMISSION -> {
+                    AppUpdateManager.openUnknownSourcesSettings(appCtx)
+                    _updateUiState.value = AppUpdateUiState.ReadyToInstall(
+                        update = update,
+                        apkPath = apkFile.absolutePath,
+                        needsPermission = true
+                    )
+                }
+                InstallLaunchResult.FAILED -> {
+                    _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.INSTALL_FAILED)
+                }
+            }
+        }
+    }
+
+    fun retryLaunchInstaller(context: Context) {
+        val state = _updateUiState.value as? AppUpdateUiState.ReadyToInstall ?: return
+        val apkFile = File(state.apkPath)
+        val appCtx = context.applicationContext
+        when (AppUpdateManager.launchApkInstaller(appCtx, apkFile)) {
+            InstallLaunchResult.LAUNCHED -> {
+                _updateUiState.value = state.copy(needsPermission = false)
+            }
+            InstallLaunchResult.NEEDS_PERMISSION -> {
+                AppUpdateManager.openUnknownSourcesSettings(appCtx)
+                _updateUiState.value = state.copy(needsPermission = true)
+            }
+            InstallLaunchResult.FAILED -> {
+                _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.INSTALL_FAILED)
+            }
+        }
+    }
+
+    fun dismissUpdatePrompt() {
+        _updateUiState.value = AppUpdateUiState.Idle
+    }
+
     private var initialSyncAttempted = false
 
     fun ensureLiveSynced() {
@@ -458,11 +581,12 @@ class MainViewModel(
 
     class Factory(
         private val repository: IptvRepository,
-        private val deviceBindingRepository: FirestoreDeviceBindingRepository? = null
+        private val deviceBindingRepository: FirestoreDeviceBindingRepository? = null,
+        private val appUpdateManager: AppUpdateManager = AppUpdateManager()
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, deviceBindingRepository) as T
+            return MainViewModel(repository, deviceBindingRepository, appUpdateManager) as T
         }
     }
 }

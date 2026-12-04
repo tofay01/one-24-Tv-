@@ -93,6 +93,8 @@ import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
 import com.example.ui.components.rememberDashboardFocusAudioFeedback
+import com.example.update.AppUpdateUiState
+import com.example.update.RemoteAppUpdateInfo
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.OutfitFontFamily
@@ -126,7 +128,11 @@ fun DashboardScreen(
     onRefreshClick: () -> Unit,
     onResumeLastChannel: () -> Unit,
     onLogoutConfirm: () -> Unit = {},
-    onExitApp: () -> Unit = {}
+    onExitApp: () -> Unit = {},
+    updateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    onDownloadUpdate: (RemoteAppUpdateInfo) -> Unit = {},
+    onRetryInstallUpdate: () -> Unit = {},
+    onDismissUpdatePrompt: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showExitDialog by remember { mutableStateOf(false) }
@@ -190,6 +196,83 @@ fun DashboardScreen(
                 }
             }
         )
+    }
+
+    when (updateState) {
+        is AppUpdateUiState.Available -> {
+            AlertDialog(
+                onDismissRequest = onDismissUpdatePrompt,
+                title = { Text(stringResource(R.string.setting_updates_available_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.setting_updates_available_msg,
+                            updateState.update.versionName
+                        )
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onDownloadUpdate(updateState.update) },
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = LuxuryBgDeep),
+                        modifier = Modifier.testTag("dashboard_update_install_button")
+                    ) {
+                        Text(stringResource(R.string.setting_updates_install_now), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissUpdatePrompt) {
+                        Text(stringResource(R.string.setting_updates_later))
+                    }
+                }
+            )
+        }
+        is AppUpdateUiState.Downloading -> {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.setting_updates_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.setting_updates_downloading, updateState.progressPercent))
+                        LinearProgressIndicator(
+                            progress = { updateState.progressPercent / 100f },
+                            color = GoldPrimary,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {}
+            )
+        }
+        is AppUpdateUiState.ReadyToInstall -> {
+            AlertDialog(
+                onDismissRequest = onDismissUpdatePrompt,
+                title = { Text(stringResource(R.string.setting_updates_available_title)) },
+                text = {
+                    Text(
+                        if (updateState.needsPermission) {
+                            stringResource(R.string.setting_updates_permission_needed)
+                        } else {
+                            stringResource(R.string.setting_updates_available_msg, updateState.update.versionName)
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onRetryInstallUpdate,
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = LuxuryBgDeep)
+                    ) {
+                        Text(stringResource(R.string.setting_updates_retry_install), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissUpdatePrompt) {
+                        Text(stringResource(R.string.setting_updates_later))
+                    }
+                }
+            )
+        }
+        else -> Unit
     }
 
     val unlimitedText = stringResource(R.string.unlimited_label)

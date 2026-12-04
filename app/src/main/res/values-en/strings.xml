@@ -170,4 +170,23 @@
     <string name="save">Save</string>
     <string name="lock_category">Lock</string>
     <string name="unlock_category">Unlock</string>
+
+    <!-- App Updates (GitHub OTA) -->
+    <string name="setting_updates_title">App Updates (GitHub)</string>
+    <string name="setting_updates_current_version">Current version: %1$s (build %2$d)</string>
+    <string name="setting_updates_repo_label">GitHub Update Repository</string>
+    <string name="setting_updates_repo_hint">tofay01/repo-name</string>
+    <string name="setting_updates_check_button">Check for Updates</string>
+    <string name="setting_updates_checking">Checking GitHub for updates...</string>
+    <string name="setting_updates_up_to_date">You are running the latest version</string>
+    <string name="setting_updates_available_title">Update Available</string>
+    <string name="setting_updates_available_msg">A new version (%1$s) is available. Download and install directly on this TV?</string>
+    <string name="setting_updates_install_now">Update &amp; Install</string>
+    <string name="setting_updates_later">Later</string>
+    <string name="setting_updates_downloading">Downloading update... %1$d%%</string>
+    <string name="setting_updates_permission_needed">Allow installing unknown apps in TV settings, then tap Install Now</string>
+    <string name="setting_updates_retry_install">Install Update Now</string>
+    <string name="setting_updates_error_repo">Please enter the full repository (e.g. tofay01/repo-name)</string>
+    <string name="setting_updates_error_network">Could not fetch updates. Check the repo name, Public visibility, and network</string>
+    <string name="setting_updates_error_install">Unable to launch the Android package installer</string>
 </resources>

@@ -127,9 +127,14 @@ private fun One24TvApp(container: AppContainer) {
     val localVirtualMac = remember { container.deviceIdentityManager.getVirtualMac() }
 
     val mainViewModel: MainViewModel = viewModel(
-        factory = MainViewModel.Factory(container.iptvRepository, deviceBindingRepo)
+        factory = MainViewModel.Factory(
+            repository = container.iptvRepository,
+            deviceBindingRepository = deviceBindingRepo,
+            appUpdateManager = container.appUpdateManager
+        )
     )
     val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+    val updateUiState by mainViewModel.updateUiState.collectAsStateWithLifecycle()
     val splashDest by mainViewModel.splashDest.collectAsStateWithLifecycle()
     val authState by mainViewModel.authState.collectAsStateWithLifecycle()
     val liveCount by mainViewModel.liveCount.collectAsStateWithLifecycle()
@@ -375,6 +380,10 @@ private fun One24TvApp(container: AppContainer) {
                 }
             }
 
+            LaunchedEffect(settings.githubUpdateRepo) {
+                mainViewModel.autoCheckAppUpdateIfConfigured()
+            }
+
             LaunchedEffect(settings.autoPlayLastChannel, settings.lastChannelId) {
                 if (!autoPlayedOnce &&
                     settings.autoPlayLastChannel &&
@@ -473,6 +482,16 @@ private fun One24TvApp(container: AppContainer) {
                     container.releaseLivePlayer()
                     NetworkModule.resetConnectionsAndCookies()
                     dashboardContext.findActivity()?.finishAndRemoveTask()
+                },
+                updateState = updateUiState,
+                onDownloadUpdate = { update ->
+                    mainViewModel.downloadAndInstallUpdate(dashboardContext, update)
+                },
+                onRetryInstallUpdate = {
+                    mainViewModel.retryLaunchInstaller(dashboardContext)
+                },
+                onDismissUpdatePrompt = {
+                    mainViewModel.dismissUpdatePrompt()
                 }
             )
         }
@@ -740,6 +759,16 @@ private fun One24TvApp(container: AppContainer) {
                                 popUpTo(0) { inclusive = true }
                             }
                         }
+                    },
+                    updateState = updateUiState,
+                    onCheckForUpdate = { repo ->
+                        mainViewModel.saveAndCheckForAppUpdate(repo)
+                    },
+                    onDownloadUpdate = { update ->
+                        mainViewModel.downloadAndInstallUpdate(activityContext, update)
+                    },
+                    onRetryInstallUpdate = {
+                        mainViewModel.retryLaunchInstaller(activityContext)
                     }
                 )
             }

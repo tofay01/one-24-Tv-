@@ -25,6 +25,7 @@ import com.example.data.remote.DeviceIdentityManager
 import com.example.data.remote.NetworkModule
 import com.example.data.repository.FirestoreDeviceBindingRepository
 import com.example.data.repository.IptvRepository
+import com.example.update.AppUpdateManager
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -67,6 +68,10 @@ class AppContainer(context: Context) {
             prefs = preferencesRepository,
             deviceLockManager = deviceBindingRepositoryOrNull
         )
+    }
+
+    val appUpdateManager: AppUpdateManager by lazy {
+        AppUpdateManager()
     }
 
     val imageLoader: ImageLoader by lazy {

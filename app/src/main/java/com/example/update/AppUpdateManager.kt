@@ -1,0 +1,348 @@
+package com.example.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.example.BuildConfig
+import com.example.data.remote.NetworkModule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+
+@Serializable
+data class VersionManifestPayload(
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    val apkName: String = "",
+    val downloadUrl: String = "",
+    val releaseNotes: String = ""
+)
+
+@Serializable
+private data class GithubReleaseAssetPayload(
+    val name: String = "",
+    @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+    @SerialName("updated_at") val updatedAt: String = ""
+)
+
+@Serializable
+private data class GithubReleasePayload(
+    @SerialName("tag_name") val tagName: String = "",
+    val name: String = "",
+    val body: String = "",
+    val assets: List<GithubReleaseAssetPayload> = emptyList()
+)
+
+data class RemoteAppUpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val downloadUrl: String,
+    val releaseNotes: String = "",
+    val apkName: String = "ONE24TV-debug.apk"
+)
+
+enum class UpdateErrorReason {
+    REPO_MISSING,
+    NETWORK_ERROR,
+    INVALID_APK,
+    INSTALL_FAILED
+}
+
+sealed interface AppUpdateUiState {
+    data object Idle : AppUpdateUiState
+    data object Checking : AppUpdateUiState
+    data class UpToDate(val currentVersionName: String, val currentVersionCode: Int) : AppUpdateUiState
+    data class Available(val update: RemoteAppUpdateInfo) : AppUpdateUiState
+    data class Downloading(val update: RemoteAppUpdateInfo, val progressPercent: Int) : AppUpdateUiState
+    data class ReadyToInstall(
+        val update: RemoteAppUpdateInfo,
+        val apkPath: String,
+        val needsPermission: Boolean
+    ) : AppUpdateUiState
+    data class Error(val reason: UpdateErrorReason, val detail: String = "") : AppUpdateUiState
+}
+
+sealed interface UpdateCheckOutcome {
+    data object RepoMissing : UpdateCheckOutcome
+    data class UpToDate(val currentVersionCode: Int, val currentVersionName: String) : UpdateCheckOutcome
+    data class UpdateAvailable(val update: RemoteAppUpdateInfo) : UpdateCheckOutcome
+    data class Failure(val detail: String) : UpdateCheckOutcome
+}
+
+enum class InstallLaunchResult {
+    LAUNCHED,
+    NEEDS_PERMISSION,
+    FAILED
+}
+
+class AppUpdateManager(
+    private val client: OkHttpClient = NetworkModule.okHttpClient,
+    private val releaseBaseUrl: String = "https://github.com",
+    private val apiBaseUrl: String = "https://api.github.com"
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    suspend fun checkForUpdate(
+        repoInput: String,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+        currentVersionName: String = BuildConfig.VERSION_NAME
+    ): UpdateCheckOutcome = withContext(Dispatchers.IO) {
+        val repo = normalizeGithubRepo(repoInput)
+        if (repo.isBlank()) {
+            return@withContext UpdateCheckOutcome.RepoMissing
+        }
+
+        // 1. Direct version.json from latest release CDN (no GitHub API rate limit)
+        val manifestUrl = "${releaseBaseUrl.trimEnd('/')}/$repo/releases/download/latest/version.json"
+        val manifestResult = runCatching {
+            val req = Request.Builder()
+                .url(manifestUrl)
+                .header("Accept", "application/json")
+                .header("Cache-Control", "no-cache")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    null
+                } else {
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) null else json.decodeFromString<VersionManifestPayload>(body)
+                }
+            }
+        }.getOrNull()
+
+        if (manifestResult != null && manifestResult.downloadUrl.startsWith("http", ignoreCase = true)) {
+            val remoteCode = manifestResult.versionCode
+            return@withContext if (remoteCode > currentVersionCode) {
+                UpdateCheckOutcome.UpdateAvailable(
+                    RemoteAppUpdateInfo(
+                        versionCode = remoteCode,
+                        versionName = manifestResult.versionName.ifBlank { "1.0.$remoteCode" },
+                        downloadUrl = manifestResult.downloadUrl,
+                        releaseNotes = manifestResult.releaseNotes,
+                        apkName = manifestResult.apkName.ifBlank { "ONE24TV-debug.apk" }
+                    )
+                )
+            } else {
+                UpdateCheckOutcome.UpToDate(currentVersionCode, currentVersionName)
+            }
+        }
+
+        // 2. Fallback to GitHub Releases API (supports releases created before version.json existed)
+        var lastError = ""
+        val apiEndpoints = listOf(
+            "${apiBaseUrl.trimEnd('/')}/repos/$repo/releases/latest",
+            "${apiBaseUrl.trimEnd('/')}/repos/$repo/releases/tags/latest"
+        )
+        for (endpoint in apiEndpoints) {
+            val attempt = runCatching {
+                val req = Request.Builder()
+                    .url(endpoint)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "ONE24TvGOLD-Updater")
+                    .header("Cache-Control", "no-cache")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = "HTTP ${resp.code}"
+                        null
+                    } else {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isBlank()) null else json.decodeFromString<GithubReleasePayload>(body)
+                    }
+                }
+            }
+            attempt.exceptionOrNull()?.let { ex ->
+                lastError = ex.message.orEmpty()
+            }
+            val release = attempt.getOrNull() ?: continue
+            val apkAsset = release.assets.firstOrNull {
+                it.name.equals("ONE24TV-debug.apk", ignoreCase = true)
+            } ?: release.assets.firstOrNull {
+                it.name.endsWith(".apk", ignoreCase = true)
+            }
+            if (apkAsset == null || !apkAsset.browserDownloadUrl.startsWith("http", ignoreCase = true)) {
+                continue
+            }
+            val parsedCode = extractBuildNumber(release.body, release.name, release.tagName)
+            val hasNewerCode = parsedCode > currentVersionCode
+            val unknownLegacyVersionOnBaseInstall = parsedCode <= 0 && currentVersionCode <= 1
+            return@withContext if (hasNewerCode || unknownLegacyVersionOnBaseInstall) {
+                val displayVersion = if (parsedCode > 0) "1.0.$parsedCode" else release.tagName.ifBlank { "latest" }
+                UpdateCheckOutcome.UpdateAvailable(
+                    RemoteAppUpdateInfo(
+                        versionCode = if (parsedCode > 0) parsedCode else currentVersionCode + 1,
+                        versionName = displayVersion,
+                        downloadUrl = apkAsset.browserDownloadUrl,
+                        releaseNotes = release.body.ifBlank { release.name },
+                        apkName = apkAsset.name
+                    )
+                )
+            } else {
+                UpdateCheckOutcome.UpToDate(currentVersionCode, currentVersionName)
+            }
+        }
+
+        UpdateCheckOutcome.Failure(lastError.ifBlank { "Release not found for $repo" })
+    }
+
+    suspend fun downloadApk(
+        context: Context,
+        downloadUrl: String,
+        onProgress: (Int) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val tempFile = File(updatesDir, "ONE24TV-update.apk.part")
+            val finalFile = File(updatesDir, "ONE24TV-update.apk")
+            if (tempFile.exists()) tempFile.delete()
+
+            val req = Request.Builder()
+                .url(downloadUrl)
+                .header("User-Agent", "ONE24TvGOLD-Updater")
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("Download HTTP ${resp.code}")
+                }
+                val body = resp.body ?: throw IllegalStateException("Empty APK response")
+                val totalBytes = body.contentLength()
+                var downloadedBytes = 0L
+                var lastReportedPercent = -1
+
+                body.byteStream().use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloadedBytes += read
+                            if (totalBytes > 0L) {
+                                val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct != lastReportedPercent && (pct - lastReportedPercent >= 2 || pct == 100)) {
+                                    lastReportedPercent = pct
+                                    onProgress(pct)
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+            }
+
+            if (!isValidApkZipHeader(tempFile)) {
+                tempFile.delete()
+                throw IllegalStateException("Downloaded file is not a valid APK package")
+            }
+
+            if (finalFile.exists()) finalFile.delete()
+            if (!tempFile.renameTo(finalFile)) {
+                tempFile.copyTo(finalFile, overwrite = true)
+                tempFile.delete()
+            }
+            onProgress(100)
+            finalFile
+        }
+    }
+
+    companion object {
+        private val REPO_SEGMENT_REGEX = Regex("""^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$""")
+        private val BUILD_NUMBER_REGEX = Regex("""(?:Build\s*#|v|versionCode\D+)(\d+)""", RegexOption.IGNORE_CASE)
+
+        fun normalizeGithubRepo(raw: String): String {
+            var cleaned = raw.trim()
+            if (cleaned.isEmpty()) return ""
+            cleaned = cleaned
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .removePrefix("www.")
+            if (cleaned.startsWith("github.com/", ignoreCase = true)) {
+                cleaned = cleaned.substring("github.com/".length)
+            }
+            cleaned = cleaned.substringBefore('?').substringBefore('#').trim('/')
+            val parts = cleaned.split('/').filter { it.isNotBlank() }
+            if (parts.size < 2) return ""
+            val owner = parts[0]
+            val repo = parts[1].removeSuffix(".git")
+            val candidate = "$owner/$repo"
+            return if (REPO_SEGMENT_REGEX.matches(candidate)) candidate else ""
+        }
+
+        internal fun extractBuildNumber(vararg texts: String): Int {
+            for (text in texts) {
+                if (text.isBlank()) continue
+                val match = BUILD_NUMBER_REGEX.find(text)
+                val num = match?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (num != null && num > 0) return num
+            }
+            return 0
+        }
+
+        internal fun isValidApkZipHeader(file: File): Boolean {
+            if (!file.exists() || file.length() < 4L) return false
+            return runCatching {
+                file.inputStream().use { stream ->
+                    val b0 = stream.read()
+                    val b1 = stream.read()
+                    b0 == 0x50 && b1 == 0x4B
+                }
+            }.getOrDefault(false)
+        }
+
+        fun canInstallPackages(context: Context): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
+            } else {
+                true
+            }
+        }
+
+        fun openUnknownSourcesSettings(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            return runCatching {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+        }
+
+        fun launchApkInstaller(context: Context, apkFile: File): InstallLaunchResult {
+            if (!apkFile.exists()) return InstallLaunchResult.FAILED
+            if (!canInstallPackages(context)) return InstallLaunchResult.NEEDS_PERMISSION
+            return runCatching {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    apkFile
+                )
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                InstallLaunchResult.LAUNCHED
+            }.getOrElse {
+                InstallLaunchResult.FAILED
+            }
+        }
+    }
+}

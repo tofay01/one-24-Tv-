@@ -226,178 +226,191 @@ fun LoginScreen(
         )
         GoldenSilkBackdrop(modifier = Modifier.fillMaxSize())
 
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
                 .onSizeChanged { containerWidthPx = it.width }
         ) {
-            if (isWideScreen) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Box(
+            // Dedicated top-left bar for trilingual switcher pill so it never overlaps the login card
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF1A0D04).copy(alpha = 0.90f),
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 32.dp, vertical = 22.dp),
-                        contentAlignment = Alignment.Center
+                            .border(
+                                1.dp,
+                                LoginGoldBronze.copy(alpha = 0.72f),
+                                RoundedCornerShape(50)
+                            )
+                            .testTag("login_lang_switcher")
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
-                                GoldenBrandColumn(
-                                    compact = false,
+                            val effectiveLanguage = resolveAppLanguageCode(selectedLanguage, configuration)
+                            listOf(
+                                "ar" to "العربية",
+                                "fr" to "FR",
+                                "en" to "EN"
+                            ).forEach { (code, label) ->
+                                val isSelected = effectiveLanguage.equals(code, ignoreCase = true)
+                                val interaction = remember { MutableInteractionSource() }
+                                val focused by interaction.collectIsFocusedAsState()
+                                Box(
                                     modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .widthIn(max = 360.dp)
-                                )
-                            }
-                            CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
-                                GoldenLoginFormCard(
-                                    username = username,
-                                    onUsernameChange = {
-                                        username = it
-                                        localEmptyError = false
-                                        if (authState is AuthUiState.Error) onClearError()
-                                    },
-                                    password = password,
-                                    onPasswordChange = {
-                                        password = it
-                                        localEmptyError = false
-                                        if (authState is AuthUiState.Error) onClearError()
-                                    },
-                                    showPassword = showPassword,
-                                    onTogglePassword = { showPassword = !showPassword },
-                                    virtualMac = virtualMac,
-                                    googleUserEmail = googleUserEmail,
-                                    isGoogleSignInLoading = isGoogleSignInLoading,
-                                    onGoogleSignInClick = onGoogleSignInClick,
-                                    isLoading = isLoading,
-                                    localEmptyError = localEmptyError,
-                                    authState = authState,
-                                    onSubmit = attemptLogin,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .widthIn(max = 470.dp)
-                                )
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            when {
+                                                focused -> Color(0xFFFF6D00)
+                                                isSelected -> LoginGoldPrimary
+                                                else -> Color.Transparent
+                                            }
+                                        )
+                                        .then(
+                                            if (focused) Modifier.border(1.5.dp, Color(0xFFFFE57F), RoundedCornerShape(50))
+                                            else Modifier
+                                        )
+                                        .clickable(
+                                            interactionSource = interaction,
+                                            indication = LocalIndication.current
+                                        ) { onLanguageChange(code) }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .testTag("login_lang_$code")
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSelected || focused) FontWeight.Bold else FontWeight.Medium,
+                                        color = when {
+                                            focused -> Color.White
+                                            isSelected -> Color(0xFF160B02)
+                                            else -> Color(0xFFE7DBC8)
+                                        }
+                                    )
+                                }
                             }
                         }
-                    }
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Spacer(modifier = Modifier.height(if (isTallPortrait) 26.dp else 18.dp))
-                        if (isTallPortrait) {
-                            GoldenBrandColumn(compact = true)
-                            Spacer(modifier = Modifier.height(10.dp))
-                        } else {
-                            GoldenOne24Medallion(size = 58.dp)
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
-                        GoldenLoginFormCard(
-                            compact = true,
-                            username = username,
-                            onUsernameChange = {
-                                username = it
-                                localEmptyError = false
-                                if (authState is AuthUiState.Error) onClearError()
-                            },
-                            password = password,
-                            onPasswordChange = {
-                                password = it
-                                localEmptyError = false
-                                if (authState is AuthUiState.Error) onClearError()
-                            },
-                            showPassword = showPassword,
-                            onTogglePassword = { showPassword = !showPassword },
-                            virtualMac = virtualMac,
-                            googleUserEmail = googleUserEmail,
-                            isGoogleSignInLoading = isGoogleSignInLoading,
-                            onGoogleSignInClick = onGoogleSignInClick,
-                            isLoading = isLoading,
-                            localEmptyError = localEmptyError,
-                            authState = authState,
-                            onSubmit = attemptLogin,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 460.dp)
-                        )
                     }
                 }
             }
 
-            // Compact trilingual switcher pill in top-end corner
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color(0xFF1A0D04).copy(alpha = 0.88f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .border(
-                            1.dp,
-                            LoginGoldBronze.copy(alpha = 0.72f),
-                            RoundedCornerShape(50)
-                        )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val effectiveLanguage = resolveAppLanguageCode(selectedLanguage, configuration)
-                        listOf(
-                            "ar" to "العربية",
-                            "fr" to "FR",
-                            "en" to "EN"
-                        ).forEach { (code, label) ->
-                            val isSelected = effectiveLanguage.equals(code, ignoreCase = true)
-                            val interaction = remember { MutableInteractionSource() }
-                            val focused by interaction.collectIsFocusedAsState()
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        when {
-                                            focused -> Color(0xFFFF6D00)
-                                            isSelected -> LoginGoldPrimary
-                                            else -> Color.Transparent
-                                        }
-                                    )
-                                    .then(
-                                        if (focused) Modifier.border(1.5.dp, Color(0xFFFFE57F), RoundedCornerShape(50))
-                                        else Modifier
-                                    )
-                                    .clickable(
-                                        interactionSource = interaction,
-                                        indication = LocalIndication.current
-                                    ) { onLanguageChange(code) }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                                    .testTag("login_lang_$code")
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (isWideScreen) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 32.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSelected || focused) FontWeight.Bold else FontWeight.Medium,
-                                    color = when {
-                                        focused -> Color.White
-                                        isSelected -> Color(0xFF160B02)
-                                        else -> Color(0xFFE7DBC8)
-                                    }
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                                    GoldenBrandColumn(
+                                        compact = false,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .widthIn(max = 360.dp)
+                                    )
+                                }
+                                CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                                    GoldenLoginFormCard(
+                                        username = username,
+                                        onUsernameChange = {
+                                            username = it
+                                            localEmptyError = false
+                                            if (authState is AuthUiState.Error) onClearError()
+                                        },
+                                        password = password,
+                                        onPasswordChange = {
+                                            password = it
+                                            localEmptyError = false
+                                            if (authState is AuthUiState.Error) onClearError()
+                                        },
+                                        showPassword = showPassword,
+                                        onTogglePassword = { showPassword = !showPassword },
+                                        virtualMac = virtualMac,
+                                        googleUserEmail = googleUserEmail,
+                                        isGoogleSignInLoading = isGoogleSignInLoading,
+                                        onGoogleSignInClick = onGoogleSignInClick,
+                                        isLoading = isLoading,
+                                        localEmptyError = localEmptyError,
+                                        authState = authState,
+                                        onSubmit = attemptLogin,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .widthIn(max = 470.dp)
+                                    )
+                                }
                             }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            if (isTallPortrait) {
+                                GoldenBrandColumn(compact = true)
+                                Spacer(modifier = Modifier.height(10.dp))
+                            } else {
+                                GoldenOne24Medallion(size = 58.dp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                            GoldenLoginFormCard(
+                                compact = true,
+                                username = username,
+                                onUsernameChange = {
+                                    username = it
+                                    localEmptyError = false
+                                    if (authState is AuthUiState.Error) onClearError()
+                                },
+                                password = password,
+                                onPasswordChange = {
+                                    password = it
+                                    localEmptyError = false
+                                    if (authState is AuthUiState.Error) onClearError()
+                                },
+                                showPassword = showPassword,
+                                onTogglePassword = { showPassword = !showPassword },
+                                virtualMac = virtualMac,
+                                googleUserEmail = googleUserEmail,
+                                isGoogleSignInLoading = isGoogleSignInLoading,
+                                onGoogleSignInClick = onGoogleSignInClick,
+                                isLoading = isLoading,
+                                localEmptyError = localEmptyError,
+                                authState = authState,
+                                onSubmit = attemptLogin,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 460.dp)
+                            )
                         }
                     }
                 }

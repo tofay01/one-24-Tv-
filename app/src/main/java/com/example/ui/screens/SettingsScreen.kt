@@ -41,16 +41,19 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,6 +79,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -83,14 +88,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.rememberCoroutineScope
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.StarOverlayPresets
 import com.example.data.local.UserSettings
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.DeviceBinding
 import com.example.ui.components.LuxuryGeometricShardBackground
+import com.example.update.AppUpdateUiState
+import com.example.update.RemoteAppUpdateInfo
+import com.example.update.UpdateErrorReason
 import kotlinx.coroutines.launch
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
@@ -130,7 +140,11 @@ fun SettingsScreen(
     refreshMessage: String? = null,
     onConsumeRefreshMessage: () -> Unit = {},
     onClearCacheRefresh: () -> Unit,
-    onLogoutConfirm: () -> Unit
+    onLogoutConfirm: () -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    onCheckForUpdate: (String) -> Unit = {},
+    onDownloadUpdate: (RemoteAppUpdateInfo) -> Unit = {},
+    onRetryInstallUpdate: () -> Unit = {}
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -442,6 +456,14 @@ fun SettingsScreen(
                 }
             }
 
+            AppUpdateSettingsCard(
+                savedRepo = settings.githubUpdateRepo,
+                updateState = updateState,
+                onCheckForUpdate = onCheckForUpdate,
+                onDownloadUpdate = onDownloadUpdate,
+                onRetryInstallUpdate = onRetryInstallUpdate
+            )
+
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = SettingsCardSurface,
@@ -653,6 +675,236 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateSettingsCard(
+    savedRepo: String,
+    updateState: AppUpdateUiState,
+    onCheckForUpdate: (String) -> Unit,
+    onDownloadUpdate: (RemoteAppUpdateInfo) -> Unit,
+    onRetryInstallUpdate: () -> Unit
+) {
+    var repoText by remember(savedRepo) {
+        mutableStateOf(savedRepo.ifBlank { "tofay01/" })
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = SettingsCardSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .border(1.dp, AmberGold.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+            .testTag("settings_updates_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(AmberGold.copy(alpha = 0.2f))
+                        .border(1.dp, AmberGold.copy(alpha = 0.7f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = AmberGold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.setting_updates_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.setting_updates_current_version,
+                            BuildConfig.VERSION_NAME,
+                            BuildConfig.VERSION_CODE
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                OutlinedTextField(
+                    value = repoText,
+                    onValueChange = { repoText = it },
+                    label = { Text(stringResource(R.string.setting_updates_repo_label)) },
+                    placeholder = { Text(stringResource(R.string.setting_updates_repo_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { onCheckForUpdate(repoText) }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_update_repo_input")
+                )
+            }
+
+            when (updateState) {
+                is AppUpdateUiState.Checking -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AmberGold
+                        )
+                        Text(
+                            text = stringResource(R.string.setting_updates_checking),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmberGold
+                        )
+                    }
+                }
+                is AppUpdateUiState.UpToDate -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.setting_updates_up_to_date),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF81C784)
+                        )
+                    }
+                }
+                is AppUpdateUiState.Available -> {
+                    Text(
+                        text = stringResource(
+                            R.string.setting_updates_available_msg,
+                            updateState.update.versionName
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmberGold
+                    )
+                    Button(
+                        onClick = { onDownloadUpdate(updateState.update) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AmberGold,
+                            contentColor = Color(0xFF1A0D04)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_install_update_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.setting_updates_install_now),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                is AppUpdateUiState.Downloading -> {
+                    Text(
+                        text = stringResource(
+                            R.string.setting_updates_downloading,
+                            updateState.progressPercent
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmberGold
+                    )
+                    LinearProgressIndicator(
+                        progress = { updateState.progressPercent / 100f },
+                        color = AmberGold,
+                        trackColor = Color(0xFF332010),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+                }
+                is AppUpdateUiState.ReadyToInstall -> {
+                    if (updateState.needsPermission) {
+                        Text(
+                            text = stringResource(R.string.setting_updates_permission_needed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmberGold
+                        )
+                    }
+                    Button(
+                        onClick = onRetryInstallUpdate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AmberGold,
+                            contentColor = Color(0xFF1A0D04)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_retry_install_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.setting_updates_retry_install),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                is AppUpdateUiState.Error -> {
+                    val errText = when (updateState.reason) {
+                        UpdateErrorReason.REPO_MISSING -> stringResource(R.string.setting_updates_error_repo)
+                        UpdateErrorReason.NETWORK_ERROR,
+                        UpdateErrorReason.INVALID_APK -> stringResource(R.string.setting_updates_error_network)
+                        UpdateErrorReason.INSTALL_FAILED -> stringResource(R.string.setting_updates_error_install)
+                    }
+                    Text(
+                        text = if (updateState.detail.isNotBlank() && updateState.reason != UpdateErrorReason.REPO_MISSING) {
+                            "$errText (${updateState.detail})"
+                        } else {
+                            errText
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFF8A80)
+                    )
+                }
+                is AppUpdateUiState.Idle -> Unit
+            }
+
+            OutlinedButton(
+                onClick = { onCheckForUpdate(repoText) },
+                enabled = updateState !is AppUpdateUiState.Checking &&
+                    updateState !is AppUpdateUiState.Downloading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("settings_check_update_button")
+            ) {
+                Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = AmberGold)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.setting_updates_check_button),
+                    color = Color.White
+                )
+            }
         }
     }
 }

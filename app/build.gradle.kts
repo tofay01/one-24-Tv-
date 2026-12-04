@@ -14,11 +14,12 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val ciVersionCode = (project.findProperty("ciVersionCode") as String?)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
     applicationId = "com.aistudio.one24tv.k7m9xp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = ciVersionCode
+    versionName = if (ciVersionCode > 1) "1.0.$ciVersionCode" else "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

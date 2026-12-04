@@ -34,7 +34,8 @@ data class UserSettings(
     val appLanguage: String = "system",
     val posterCacheVersion: Int = 0,
     val starCardOverlayAlpha: Float = 0.30f,
-    val starCardOverlayColorArgb: Long = DEFAULT_STAR_OVERLAY_COLOR_ARGB
+    val starCardOverlayColorArgb: Long = DEFAULT_STAR_OVERLAY_COLOR_ARGB,
+    val githubUpdateRepo: String = ""
 )
 
 object StarOverlayPresets {
@@ -84,6 +85,7 @@ class UserPreferencesRepository(private val context: Context) {
         val POSTER_CACHE_VERSION = intPreferencesKey("poster_cache_version")
         val STAR_CARD_OVERLAY_ALPHA = floatPreferencesKey("star_card_overlay_alpha")
         val STAR_CARD_OVERLAY_COLOR = longPreferencesKey("star_card_overlay_color")
+        val GITHUB_UPDATE_REPO = stringPreferencesKey("github_update_repo")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -132,7 +134,8 @@ class UserPreferencesRepository(private val context: Context) {
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
             posterCacheVersion = prefs[Keys.POSTER_CACHE_VERSION] ?: 0,
             starCardOverlayAlpha = (prefs[Keys.STAR_CARD_OVERLAY_ALPHA] ?: 0.30f).coerceIn(0f, 1f),
-            starCardOverlayColorArgb = prefs[Keys.STAR_CARD_OVERLAY_COLOR] ?: StarOverlayPresets.DEFAULT_COLOR_ARGB
+            starCardOverlayColorArgb = prefs[Keys.STAR_CARD_OVERLAY_COLOR] ?: StarOverlayPresets.DEFAULT_COLOR_ARGB,
+            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO] ?: ""
         )
     }
 
@@ -244,6 +247,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setStarCardOverlayColor(colorArgb: Long) {
         context.dataStore.edit { prefs ->
             prefs[Keys.STAR_CARD_OVERLAY_COLOR] = colorArgb
+        }
+    }
+
+    suspend fun setGithubUpdateRepo(repo: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GITHUB_UPDATE_REPO] = repo.trim()
         }
     }
 

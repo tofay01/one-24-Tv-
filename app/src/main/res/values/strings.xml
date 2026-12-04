@@ -170,4 +170,23 @@
     <string name="save">حفظ</string>
     <string name="lock_category">قفل الفئة</string>
     <string name="unlock_category">إلغاء قفل الفئة</string>
+
+    <!-- App Updates (GitHub OTA) -->
+    <string name="setting_updates_title">تحديثات التطبيق (GitHub)</string>
+    <string name="setting_updates_current_version">الإصدار الحالي: %1$s (بناء %2$d)</string>
+    <string name="setting_updates_repo_label">مستودع GitHub للتحديثات</string>
+    <string name="setting_updates_repo_hint">tofay01/اسم-المستودع</string>
+    <string name="setting_updates_check_button">البحث عن التحديثات</string>
+    <string name="setting_updates_checking">جاري البحث عن التحديثات على GitHub...</string>
+    <string name="setting_updates_up_to_date">أنت تستخدم أحدث إصدار حالياً</string>
+    <string name="setting_updates_available_title">يتوفر تحديث جديد</string>
+    <string name="setting_updates_available_msg">تتوفر نسخة جديدة (%1$s) من التطبيق. هل تريد تحميلها وتثبيتها مباشرة على التلفاز؟</string>
+    <string name="setting_updates_install_now">تحديث وتثبيت الآن</string>
+    <string name="setting_updates_later">لاحقاً</string>
+    <string name="setting_updates_downloading">جاري تحميل التحديث... %1$d%%</string>
+    <string name="setting_updates_permission_needed">اسمح للتطبيق بتثبيت التطبيقات من إعدادات التلفاز ثم اضغط تثبيت الآن</string>
+    <string name="setting_updates_retry_install">تثبيت التحديث الآن</string>
+    <string name="setting_updates_error_repo">يرجى إكمال اسم المستودع بعد tofay01/ (أو لصق رابط المستودع)</string>
+    <string name="setting_updates_error_network">تعذر جلب التحديثات. تأكد من اسم المستودع وأنه Public ومن اتصال الإنترنت</string>
+    <string name="setting_updates_error_install">تعذر فتح مثبّت التطبيق على الجهاز</string>
 </resources>
