@@ -259,6 +259,7 @@ class AppUpdateManager(
     }
 
     companion object {
+        const val DEFAULT_GITHUB_REPO = "tofay01/one-24-Tv-"
         private val REPO_SEGMENT_REGEX = Regex("""^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$""")
         private val BUILD_NUMBER_REGEX = Regex("""(?:Build\s*#|v|versionCode\D+)(\d+)""", RegexOption.IGNORE_CASE)
 

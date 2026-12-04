@@ -424,14 +424,13 @@ class MainViewModel(
         viewModelScope.launch { repository.setStarCardOverlayColor(colorArgb) }
     }
 
-    fun saveAndCheckForAppUpdate(repoInput: String) {
+    fun saveAndCheckForAppUpdate(repoInput: String = "") {
         val currentState = _updateUiState.value
         if (currentState is AppUpdateUiState.Checking || currentState is AppUpdateUiState.Downloading) return
-        val normalized = AppUpdateManager.normalizeGithubRepo(repoInput)
-        if (normalized.isBlank()) {
-            _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.REPO_MISSING)
-            return
-        }
+        val candidate = repoInput.ifBlank { settings.value.githubUpdateRepo }
+            .ifBlank { AppUpdateManager.DEFAULT_GITHUB_REPO }
+        val normalized = AppUpdateManager.normalizeGithubRepo(candidate)
+            .ifBlank { AppUpdateManager.DEFAULT_GITHUB_REPO }
         viewModelScope.launch {
             repository.setGithubUpdateRepo(normalized)
             _updateUiState.value = AppUpdateUiState.Checking
@@ -452,7 +451,8 @@ class MainViewModel(
 
     fun autoCheckAppUpdateIfConfigured() {
         if (autoUpdateCheckedOnce) return
-        val configured = AppUpdateManager.normalizeGithubRepo(settings.value.githubUpdateRepo)
+        val candidate = settings.value.githubUpdateRepo.ifBlank { AppUpdateManager.DEFAULT_GITHUB_REPO }
+        val configured = AppUpdateManager.normalizeGithubRepo(candidate)
         if (configured.isBlank()) return
         autoUpdateCheckedOnce = true
         viewModelScope.launch {

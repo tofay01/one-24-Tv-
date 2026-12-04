@@ -172,12 +172,12 @@
     <string name="unlock_category">Déverrouiller</string>
 
     <!-- App Updates (GitHub OTA) -->
-    <string name="setting_updates_title">Mises à jour (GitHub)</string>
+    <string name="setting_updates_title">Mises à jour</string>
     <string name="setting_updates_current_version">Version actuelle : %1$s (build %2$d)</string>
-    <string name="setting_updates_repo_label">Dépôt GitHub des mises à jour</string>
-    <string name="setting_updates_repo_hint">tofay01/nom-du-depot</string>
+    <string name="setting_updates_repo_label">Dépôt des mises à jour</string>
+    <string name="setting_updates_repo_hint">tofay01/one-24-Tv-</string>
     <string name="setting_updates_check_button">Rechercher des mises à jour</string>
-    <string name="setting_updates_checking">Vérification sur GitHub...</string>
+    <string name="setting_updates_checking">Recherche de mises à jour...</string>
     <string name="setting_updates_up_to_date">Vous utilisez déjà la dernière version</string>
     <string name="setting_updates_available_title">Mise à jour disponible</string>
     <string name="setting_updates_available_msg">Une nouvelle version (%1$s) est disponible. Télécharger et installer directement sur la TV ?</string>

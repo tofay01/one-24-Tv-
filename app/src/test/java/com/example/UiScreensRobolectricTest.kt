@@ -1496,16 +1496,13 @@ class UiScreensRobolectricTest {
     }
 
     @Test
-    fun settingsScreen_updateCard_displaysRepoInputAndTriggersCheck() {
+    fun settingsScreen_updateCard_checksDefaultRepoAutomaticallyWithoutUserInput() {
         var checkedRepo = ""
         composeRule.setContent {
             One24TvTheme {
                 com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
                     com.example.ui.screens.SettingsScreen(
-                        settings = UserSettings(
-                            appLanguage = "ar",
-                            githubUpdateRepo = "tofay01/one24-gold"
-                        ),
+                        settings = UserSettings(appLanguage = "ar"),
                         liveCategories = emptyList(),
                         isRefreshing = false,
                         onBack = {},
@@ -1525,8 +1522,8 @@ class UiScreensRobolectricTest {
         }
 
         composeRule.onNodeWithTag("settings_updates_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_update_repo_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_update_repo_input").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_check_update_button").performScrollTo().performClick()
-        org.junit.Assert.assertEquals("tofay01/one24-gold", checkedRepo)
+        org.junit.Assert.assertEquals("tofay01/one-24-Tv-", checkedRepo)
     }
 }

@@ -98,6 +98,7 @@ import com.example.data.local.UserSettings
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.DeviceBinding
 import com.example.ui.components.LuxuryGeometricShardBackground
+import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateUiState
 import com.example.update.RemoteAppUpdateInfo
 import com.example.update.UpdateErrorReason
@@ -687,9 +688,7 @@ private fun AppUpdateSettingsCard(
     onDownloadUpdate: (RemoteAppUpdateInfo) -> Unit,
     onRetryInstallUpdate: () -> Unit
 ) {
-    var repoText by remember(savedRepo) {
-        mutableStateOf(savedRepo.ifBlank { "tofay01/" })
-    }
+    val targetRepo = savedRepo.ifBlank { AppUpdateManager.DEFAULT_GITHUB_REPO }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -741,26 +740,6 @@ private fun AppUpdateSettingsCard(
                         color = TextSecondary
                     )
                 }
-            }
-
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                OutlinedTextField(
-                    value = repoText,
-                    onValueChange = { repoText = it },
-                    label = { Text(stringResource(R.string.setting_updates_repo_label)) },
-                    placeholder = { Text(stringResource(R.string.setting_updates_repo_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { onCheckForUpdate(repoText) }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_update_repo_input")
-                )
             }
 
             when (updateState) {
@@ -890,7 +869,7 @@ private fun AppUpdateSettingsCard(
             }
 
             OutlinedButton(
-                onClick = { onCheckForUpdate(repoText) },
+                onClick = { onCheckForUpdate(targetRepo) },
                 enabled = updateState !is AppUpdateUiState.Checking &&
                     updateState !is AppUpdateUiState.Downloading,
                 modifier = Modifier

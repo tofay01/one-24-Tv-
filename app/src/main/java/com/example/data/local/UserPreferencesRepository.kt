@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.remote.NetworkModule
 import com.example.domain.model.AccountDetails
 import com.example.domain.model.ServerCredentials
+import com.example.update.AppUpdateManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,7 +36,7 @@ data class UserSettings(
     val posterCacheVersion: Int = 0,
     val starCardOverlayAlpha: Float = 0.30f,
     val starCardOverlayColorArgb: Long = DEFAULT_STAR_OVERLAY_COLOR_ARGB,
-    val githubUpdateRepo: String = ""
+    val githubUpdateRepo: String = AppUpdateManager.DEFAULT_GITHUB_REPO
 )
 
 object StarOverlayPresets {
@@ -135,7 +136,7 @@ class UserPreferencesRepository(private val context: Context) {
             posterCacheVersion = prefs[Keys.POSTER_CACHE_VERSION] ?: 0,
             starCardOverlayAlpha = (prefs[Keys.STAR_CARD_OVERLAY_ALPHA] ?: 0.30f).coerceIn(0f, 1f),
             starCardOverlayColorArgb = prefs[Keys.STAR_CARD_OVERLAY_COLOR] ?: StarOverlayPresets.DEFAULT_COLOR_ARGB,
-            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO] ?: ""
+            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO]?.takeIf { it.isNotBlank() } ?: AppUpdateManager.DEFAULT_GITHUB_REPO
         )
     }
 

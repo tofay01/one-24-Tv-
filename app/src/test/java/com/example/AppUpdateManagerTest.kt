@@ -31,6 +31,11 @@ class AppUpdateManagerTest {
             AppUpdateManager.normalizeGithubRepo("https://github.com/tofay01/one24-tv/releases/latest")
         )
         assertEquals("tofay01/one24-tv", AppUpdateManager.normalizeGithubRepo("https://github.com/tofay01/one24-tv.git"))
+        assertEquals(
+            "tofay01/one-24-Tv-",
+            AppUpdateManager.normalizeGithubRepo("https://github.com/tofay01/one-24-Tv-/releases")
+        )
+        assertEquals("tofay01/one-24-Tv-", AppUpdateManager.DEFAULT_GITHUB_REPO)
         assertEquals("", AppUpdateManager.normalizeGithubRepo("tofay01/"))
         assertEquals("", AppUpdateManager.normalizeGithubRepo(""))
     }
