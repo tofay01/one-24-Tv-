@@ -114,4 +114,51 @@ class AppUpdateManagerTest {
         assertTrue(file.exists())
         assertEquals(fakeApkBytes.size.toLong(), file.length())
     }
+
+    @Test
+    fun downloadApk_rejectsTruncatedDownloadWhenContentLengthMismatches() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val partialZipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00)
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val mismatchedBody = object : okhttp3.ResponseBody() {
+                        override fun contentType() = "application/vnd.android.package-archive".toMediaType()
+                        override fun contentLength() = 1024L
+                        override fun source() = okio.Buffer().write(partialZipBytes)
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(mismatchedBody)
+                        .build()
+                }
+            )
+            .build()
+
+        val manager = AppUpdateManager(client = mockClient)
+        val result = manager.downloadApk(context, "https://example.com/ONE24TV-debug.apk") {}
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Incomplete APK download") == true)
+    }
+
+    @Test
+    fun verifyApkCompatibility_rejectsInvalidOrCorruptApkFile() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val updatesDir = java.io.File(context.cacheDir, "updates").apply { mkdirs() }
+        val corruptApk = java.io.File(updatesDir, "corrupt-test.apk")
+        corruptApk.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x00, 0x01, 0x02))
+
+        val outcome = AppUpdateManager.verifyApkCompatibility(context, corruptApk)
+        assertEquals(com.example.update.InstallLaunchResult.INVALID_APK, outcome)
+
+        val nonZipFile = java.io.File(updatesDir, "html-error.apk")
+        nonZipFile.writeText("<html>Not Found</html>")
+        assertEquals(
+            com.example.update.InstallLaunchResult.INVALID_APK,
+            AppUpdateManager.verifyApkCompatibility(context, nonZipFile)
+        )
+    }
 }

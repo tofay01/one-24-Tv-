@@ -189,4 +189,6 @@
     <string name="setting_updates_error_repo">Entrez le nom complet du dépôt (ex : tofay01/nom-du-depot)</string>
     <string name="setting_updates_error_network">Impossible de vérifier les mises à jour (dépôt Public ou réseau)</string>
     <string name="setting_updates_error_install">Impossible d\'ouvrir l\'installateur Android</string>
+    <string name="setting_updates_error_signature">Conflit de signature avec la version installée (probablement installée hors GitHub). Désinstallez une fois et installez l\'APK GitHub ; les futures mises à jour s\'installeront automatiquement</string>
+    <string name="setting_updates_error_downgrade">La version téléchargée est plus ancienne que celle déjà installée</string>
 </resources>

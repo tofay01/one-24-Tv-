@@ -2,10 +2,14 @@ package com.example.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
+import java.security.MessageDigest
 import com.example.BuildConfig
 import com.example.data.remote.NetworkModule
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +58,8 @@ enum class UpdateErrorReason {
     REPO_MISSING,
     NETWORK_ERROR,
     INVALID_APK,
+    SIGNATURE_MISMATCH,
+    VERSION_DOWNGRADE,
     INSTALL_FAILED
 }
 
@@ -81,6 +87,9 @@ sealed interface UpdateCheckOutcome {
 enum class InstallLaunchResult {
     LAUNCHED,
     NEEDS_PERMISSION,
+    SIGNATURE_MISMATCH,
+    VERSION_DOWNGRADE,
+    INVALID_APK,
     FAILED
 }
 
@@ -211,15 +220,18 @@ class AppUpdateManager(
             val req = Request.Builder()
                 .url(downloadUrl)
                 .header("User-Agent", "ONE24TvGOLD-Updater")
+                .header("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
                 .build()
+
+            var expectedBytes = -1L
+            var downloadedBytes = 0L
 
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("Download HTTP ${resp.code}")
                 }
                 val body = resp.body ?: throw IllegalStateException("Empty APK response")
-                val totalBytes = body.contentLength()
-                var downloadedBytes = 0L
+                expectedBytes = body.contentLength()
                 var lastReportedPercent = -1
 
                 body.byteStream().use { input ->
@@ -227,11 +239,12 @@ class AppUpdateManager(
                         val buffer = ByteArray(16 * 1024)
                         while (true) {
                             val read = input.read(buffer)
-                            if (read <= 0) break
+                            if (read < 0) break
+                            if (read == 0) continue
                             output.write(buffer, 0, read)
                             downloadedBytes += read
-                            if (totalBytes > 0L) {
-                                val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                            if (expectedBytes > 0L) {
+                                val pct = ((downloadedBytes * 100L) / expectedBytes).toInt().coerceIn(0, 100)
                                 if (pct != lastReportedPercent && (pct - lastReportedPercent >= 2 || pct == 100)) {
                                     lastReportedPercent = pct
                                     onProgress(pct)
@@ -241,6 +254,11 @@ class AppUpdateManager(
                         output.flush()
                     }
                 }
+            }
+
+            if (expectedBytes > 0L && downloadedBytes != expectedBytes) {
+                tempFile.delete()
+                throw IllegalStateException("Incomplete APK download ($downloadedBytes / $expectedBytes bytes)")
             }
 
             if (!isValidApkZipHeader(tempFile)) {
@@ -325,8 +343,70 @@ class AppUpdateManager(
             }.getOrDefault(false)
         }
 
+        @Suppress("DEPRECATION")
+        private fun extractCertDigests(info: PackageInfo): Set<String> {
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = info.signingInfo
+                if (signingInfo != null) {
+                    if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+                    else signingInfo.signingCertificateHistory
+                } else {
+                    info.signatures
+                }
+            } else {
+                info.signatures
+            }.orEmpty()
+
+            if (signatures.isEmpty()) return emptySet()
+            val md = MessageDigest.getInstance("SHA-256")
+            return signatures.mapTo(HashSet()) { sig ->
+                md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        fun verifyApkCompatibility(context: Context, apkFile: File): InstallLaunchResult? {
+            if (!apkFile.exists() || !isValidApkZipHeader(apkFile)) {
+                return InstallLaunchResult.INVALID_APK
+            }
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val archiveInfo = runCatching {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            }.getOrNull() ?: return InstallLaunchResult.INVALID_APK
+
+            if (!archiveInfo.packageName.isNullOrBlank() && archiveInfo.packageName != context.packageName) {
+                return InstallLaunchResult.SIGNATURE_MISMATCH
+            }
+
+            val installedInfo = runCatching {
+                pm.getPackageInfo(context.packageName, flags)
+            }.getOrNull()
+
+            if (installedInfo != null) {
+                val installedCode = PackageInfoCompat.getLongVersionCode(installedInfo)
+                val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+                if (archiveCode in 1 until installedCode) {
+                    return InstallLaunchResult.VERSION_DOWNGRADE
+                }
+                val installedCerts = extractCertDigests(installedInfo)
+                val archiveCerts = extractCertDigests(archiveInfo)
+                if (installedCerts.isNotEmpty() && archiveCerts.isNotEmpty() &&
+                    installedCerts.intersect(archiveCerts).isEmpty()
+                ) {
+                    return InstallLaunchResult.SIGNATURE_MISMATCH
+                }
+            }
+            return null
+        }
+
         fun launchApkInstaller(context: Context, apkFile: File): InstallLaunchResult {
-            if (!apkFile.exists()) return InstallLaunchResult.FAILED
+            val compatibilityIssue = verifyApkCompatibility(context, apkFile)
+            if (compatibilityIssue != null) return compatibilityIssue
             if (!canInstallPackages(context)) return InstallLaunchResult.NEEDS_PERMISSION
             return runCatching {
                 val uri = FileProvider.getUriForFile(
@@ -338,6 +418,7 @@ class AppUpdateManager(
                     setDataAndType(uri, "application/vnd.android.package-archive")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
                 context.startActivity(intent)
                 InstallLaunchResult.LAUNCHED

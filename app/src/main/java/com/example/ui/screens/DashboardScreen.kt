@@ -95,6 +95,7 @@ import com.example.domain.model.MediaContentType
 import com.example.ui.components.rememberDashboardFocusAudioFeedback
 import com.example.update.AppUpdateUiState
 import com.example.update.RemoteAppUpdateInfo
+import com.example.update.UpdateErrorReason
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.OutfitFontFamily
@@ -271,6 +272,36 @@ fun DashboardScreen(
                     }
                 }
             )
+        }
+        is AppUpdateUiState.Error -> {
+            if (updateState.reason == UpdateErrorReason.SIGNATURE_MISMATCH ||
+                updateState.reason == UpdateErrorReason.VERSION_DOWNGRADE ||
+                updateState.reason == UpdateErrorReason.INVALID_APK ||
+                updateState.reason == UpdateErrorReason.INSTALL_FAILED
+            ) {
+                val messageRes = when (updateState.reason) {
+                    UpdateErrorReason.SIGNATURE_MISMATCH -> R.string.setting_updates_error_signature
+                    UpdateErrorReason.VERSION_DOWNGRADE -> R.string.setting_updates_error_downgrade
+                    UpdateErrorReason.INVALID_APK -> R.string.setting_updates_error_network
+                    UpdateErrorReason.INSTALL_FAILED,
+                    UpdateErrorReason.REPO_MISSING,
+                    UpdateErrorReason.NETWORK_ERROR -> R.string.setting_updates_error_install
+                }
+                AlertDialog(
+                    onDismissRequest = onDismissUpdatePrompt,
+                    title = { Text(stringResource(R.string.setting_updates_title)) },
+                    text = { Text(stringResource(messageRes)) },
+                    confirmButton = {
+                        Button(
+                            onClick = onDismissUpdatePrompt,
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = LuxuryBgDeep),
+                            modifier = Modifier.testTag("dashboard_update_error_dismiss_button")
+                        ) {
+                            Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                )
+            }
         }
         else -> Unit
     }

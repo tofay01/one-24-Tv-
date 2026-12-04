@@ -504,6 +504,15 @@ class MainViewModel(
                         needsPermission = true
                     )
                 }
+                InstallLaunchResult.SIGNATURE_MISMATCH -> {
+                    _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.SIGNATURE_MISMATCH)
+                }
+                InstallLaunchResult.VERSION_DOWNGRADE -> {
+                    _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.VERSION_DOWNGRADE)
+                }
+                InstallLaunchResult.INVALID_APK -> {
+                    _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.INVALID_APK)
+                }
                 InstallLaunchResult.FAILED -> {
                     _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.INSTALL_FAILED)
                 }
@@ -522,6 +531,15 @@ class MainViewModel(
             InstallLaunchResult.NEEDS_PERMISSION -> {
                 AppUpdateManager.openUnknownSourcesSettings(appCtx)
                 _updateUiState.value = state.copy(needsPermission = true)
+            }
+            InstallLaunchResult.SIGNATURE_MISMATCH -> {
+                _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.SIGNATURE_MISMATCH)
+            }
+            InstallLaunchResult.VERSION_DOWNGRADE -> {
+                _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.VERSION_DOWNGRADE)
+            }
+            InstallLaunchResult.INVALID_APK -> {
+                _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.INVALID_APK)
             }
             InstallLaunchResult.FAILED -> {
                 _updateUiState.value = AppUpdateUiState.Error(UpdateErrorReason.INSTALL_FAILED)

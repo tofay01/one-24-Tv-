@@ -189,4 +189,6 @@
     <string name="setting_updates_error_repo">يرجى إكمال اسم المستودع بعد tofay01/ (أو لصق رابط المستودع)</string>
     <string name="setting_updates_error_network">تعذر جلب التحديثات. تأكد من اسم المستودع وأنه Public ومن اتصال الإنترنت</string>
     <string name="setting_updates_error_install">تعذر فتح مثبّت التطبيق على الجهاز</string>
+    <string name="setting_updates_error_signature">تعذر التحديث فوق النسخة الحالية لاختلاف التوقيع (يبدو أن النسخة الحالية ثُبّتت من خارج GitHub). احذف التطبيق مرة واحدة وثبّت نسخة GitHub، وبعدها ستعمل التحديثات التلقائية بدون حذف</string>
+    <string name="setting_updates_error_downgrade">النسخة المتوفرة أقدم أو مطابقة للإصدار المثبت حالياً</string>
 </resources>

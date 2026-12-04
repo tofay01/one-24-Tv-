@@ -853,10 +853,16 @@ private fun AppUpdateSettingsCard(
                         UpdateErrorReason.REPO_MISSING -> stringResource(R.string.setting_updates_error_repo)
                         UpdateErrorReason.NETWORK_ERROR,
                         UpdateErrorReason.INVALID_APK -> stringResource(R.string.setting_updates_error_network)
+                        UpdateErrorReason.SIGNATURE_MISMATCH -> stringResource(R.string.setting_updates_error_signature)
+                        UpdateErrorReason.VERSION_DOWNGRADE -> stringResource(R.string.setting_updates_error_downgrade)
                         UpdateErrorReason.INSTALL_FAILED -> stringResource(R.string.setting_updates_error_install)
                     }
                     Text(
-                        text = if (updateState.detail.isNotBlank() && updateState.reason != UpdateErrorReason.REPO_MISSING) {
+                        text = if (updateState.detail.isNotBlank() &&
+                            updateState.reason != UpdateErrorReason.REPO_MISSING &&
+                            updateState.reason != UpdateErrorReason.SIGNATURE_MISMATCH &&
+                            updateState.reason != UpdateErrorReason.VERSION_DOWNGRADE
+                        ) {
                             "$errText (${updateState.detail})"
                         } else {
                             errText

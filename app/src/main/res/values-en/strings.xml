@@ -189,4 +189,6 @@
     <string name="setting_updates_error_repo">Please enter the full repository (e.g. tofay01/repo-name)</string>
     <string name="setting_updates_error_network">Could not fetch updates. Check the repo name, Public visibility, and network</string>
     <string name="setting_updates_error_install">Unable to launch the Android package installer</string>
+    <string name="setting_updates_error_signature">Signature conflict with the installed app (likely installed outside GitHub). Uninstall once and install the GitHub APK; future updates will install automatically</string>
+    <string name="setting_updates_error_downgrade">The downloaded build is older than the currently installed version</string>
 </resources>
