@@ -1366,7 +1366,10 @@ class UiScreensRobolectricTest {
 
     @Test
     fun settingsScreen_starOverlayControls_adjustAlphaAndColor() {
-        var alpha by mutableStateOf(0.30f)
+        val defaults = UserSettings()
+        org.junit.Assert.assertEquals(0.50f, defaults.starCardOverlayAlpha, 0.001f)
+        org.junit.Assert.assertEquals(0xFF000000L, defaults.starCardOverlayColorArgb)
+        var alpha by mutableStateOf(defaults.starCardOverlayAlpha)
         var colorArgb by mutableStateOf(com.example.data.local.StarOverlayPresets.DEFAULT_COLOR_ARGB)
 
         composeRule.setContent {
@@ -1397,17 +1400,17 @@ class UiScreensRobolectricTest {
         }
 
         composeRule.onNodeWithTag("star_overlay_alpha_text").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("30%").assertIsDisplayed()
+        composeRule.onNodeWithText("50%").assertIsDisplayed()
 
         composeRule.onNodeWithTag("star_overlay_increase_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("40%").assertIsDisplayed()
-        org.junit.Assert.assertEquals(0.40f, alpha, 0.001f)
+        composeRule.onNodeWithText("60%").assertIsDisplayed()
+        org.junit.Assert.assertEquals(0.60f, alpha, 0.001f)
 
         composeRule.onNodeWithTag("star_overlay_decrease_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("30%").assertIsDisplayed()
-        org.junit.Assert.assertEquals(0.30f, alpha, 0.001f)
+        composeRule.onNodeWithText("50%").assertIsDisplayed()
+        org.junit.Assert.assertEquals(0.50f, alpha, 0.001f)
 
         composeRule.onNodeWithTag("star_overlay_color_row").performScrollTo()
         composeRule.onNodeWithTag("star_overlay_color_1").performScrollTo().performClick()

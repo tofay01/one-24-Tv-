@@ -949,8 +949,8 @@ private fun LuxuryPortraitTile(
     onClick: () -> Unit,
     tileWidth: Dp,
     tileHeight: Dp,
-    overlayColor: Color = Color(0xFF0A0501L),
-    overlayAlpha: Float = 0.30f
+    overlayColor: Color = Color(0xFF000000L),
+    overlayAlpha: Float = 0.50f
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
