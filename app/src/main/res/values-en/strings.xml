@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">ONE 24 TV</string>
+    <string name="app_name">ONE 24 Tv GOLD</string>
 
     <!-- Brand & Login -->
     <string name="brand_subtitle">Live TV, Movies &amp; Series</string>
     <string name="login_title">Sign In</string>
-    <string name="login_desc">Enter your username and password to access ONE 24 TV</string>
+    <string name="login_desc">Enter your username and password to access ONE 24 Tv GOLD</string>
     <string name="profile_name_label">Profile Name (optional)</string>
     <string name="profile_name_hint">Example: My Main Account</string>
     <string name="host_url_label">Server URL</string>
@@ -66,7 +66,7 @@
     <string name="dashboard_logout">Sign Out</string>
     <string name="dashboard_exit_app">Exit App</string>
     <string name="exit_app_confirm_title">Exit App</string>
-    <string name="exit_app_confirm_msg">Close ONE 24 TV completely and free device memory?</string>
+    <string name="exit_app_confirm_msg">Close ONE 24 Tv GOLD completely and free device memory?</string>
     <string name="expire_prefix">Expire:</string>
 
     <!-- Browsing & Filtering -->

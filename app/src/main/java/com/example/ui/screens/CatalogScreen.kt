@@ -211,11 +211,11 @@ fun CatalogScreen(
                                 .testTag("catalog_brand_badge")
                         ) {
                             Text(
-                                text = "ONE 24",
+                                text = "ONE 24 GOLD",
                                 fontFamily = CinzelFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                letterSpacing = 1.4.sp,
+                                fontSize = 13.sp,
+                                letterSpacing = 1.sp,
                                 color = CatalogNeonCyan,
                                 maxLines = 1
                             )

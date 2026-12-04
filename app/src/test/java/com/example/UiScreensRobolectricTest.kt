@@ -76,7 +76,7 @@ class UiScreensRobolectricTest {
         }
 
         composeRule.onNodeWithTag("dashboard_brand_title").assertIsDisplayed()
-        composeRule.onNodeWithText("ONE 24 TV").assertIsDisplayed()
+        composeRule.onNodeWithText("ONE 24 Tv GOLD").assertIsDisplayed()
         composeRule.onNodeWithText("demoUser").assertDoesNotExist()
         composeRule.onNodeWithTag("card_favorites").assertDoesNotExist()
         composeRule.onNodeWithTag("dashboard_logout_button").assertDoesNotExist()
@@ -693,7 +693,7 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithText("Connexion").assertIsDisplayed()
         composeRule.onNodeWithTag("login_lang_en").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Enter your username and password to access ONE 24 TV").assertIsDisplayed()
+        composeRule.onNodeWithText("Enter your username and password to access ONE 24 Tv GOLD").assertIsDisplayed()
     }
 
     @Test

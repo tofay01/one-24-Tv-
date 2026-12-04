@@ -269,7 +269,7 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // 1. Luxury Top Bar: centered uppercase ONE 24 TV + 3 golden/amber circles right
+                    // 1. Luxury Top Bar: ONE 24 Tv GOLD + 3 golden/amber circles right
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
@@ -277,7 +277,7 @@ fun DashboardScreen(
                                 .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "ONE 24 TV",
+                                text = "ONE 24 Tv GOLD",
                                 style = TextStyle(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(
@@ -289,8 +289,8 @@ fun DashboardScreen(
                                     ),
                                     fontFamily = CinzelFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = if (isWide) 31.sp else 22.sp,
-                                    letterSpacing = if (isWide) 3.sp else 1.8.sp,
+                                    fontSize = if (isWide) 30.sp else 19.sp,
+                                    letterSpacing = if (isWide) 2.4.sp else 1.sp,
                                     shadow = Shadow(
                                         color = Color(0xD9120601),
                                         offset = Offset(0f, 3f),
@@ -299,7 +299,8 @@ fun DashboardScreen(
                                 ),
                                 maxLines = 1,
                                 modifier = Modifier
-                                    .align(Alignment.Center)
+                                    .align(if (isWide) Alignment.Center else Alignment.CenterStart)
+                                    .padding(end = if (isWide) 0.dp else 114.dp)
                                     .testTag("dashboard_brand_title")
                             )
 
@@ -658,7 +659,7 @@ fun DashboardScreen(
 
                             Image(
                                 painter = painterResource(id = R.drawable.bg_copyright_cartouche),
-                                contentDescription = "Copyright © 2027. ONE 24 TV . All rights reserved.",
+                                contentDescription = "Copyright © 2027. ONE 24 Tv GOLD . All rights reserved.",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()

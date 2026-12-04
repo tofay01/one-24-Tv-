@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ONE 24 TV"
+rootProject.name = "ONE 24 Tv GOLD"
 
 include(":app")

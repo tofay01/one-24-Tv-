@@ -136,7 +136,7 @@ fun One24BrandMark(
                 color = CrimsonPrimary
             )
             Text(
-                text = " TV",
+                text = " Tv GOLD",
                 fontFamily = OutfitFontFamily,
                 fontWeight = FontWeight.Black,
                 style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,

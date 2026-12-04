@@ -338,26 +338,35 @@ fun GoldenBrandColumn(
                     text = "ONE",
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Black,
-                    fontSize = if (compact) 20.sp else 28.sp,
+                    fontSize = if (compact) 18.sp else 26.sp,
                     color = Color.White,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.4.sp
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = "24",
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (compact) 20.sp else 28.sp,
+                    fontSize = if (compact) 18.sp else 26.sp,
                     color = LoginGoldPrimary
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = "TV",
+                    text = "Tv",
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (compact) 18.sp else 26.sp,
+                    color = Color.White,
+                    letterSpacing = 0.4.sp
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "GOLD",
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Black,
-                    fontSize = if (compact) 20.sp else 28.sp,
-                    color = Color.White,
-                    letterSpacing = 0.5.sp
+                    fontSize = if (compact) 18.sp else 26.sp,
+                    color = LoginGoldHighlight,
+                    letterSpacing = 0.6.sp
                 )
             }
         }
