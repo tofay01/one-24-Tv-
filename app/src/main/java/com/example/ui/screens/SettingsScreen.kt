@@ -98,6 +98,8 @@ import com.example.data.local.UserSettings
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.DeviceBinding
 import com.example.ui.components.LuxuryGeometricShardBackground
+import com.example.ui.components.TvConfirmButton
+import com.example.ui.components.TvDialogDismissButton
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateUiState
 import com.example.update.RemoteAppUpdateInfo
@@ -212,20 +214,19 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.logout_confirm_title)) },
             text = { Text(stringResource(R.string.logout_confirm_msg)) },
             confirmButton = {
-                Button(
+                TvConfirmButton(
                     onClick = {
                         showLogoutDialog = false
                         onLogoutConfirm()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                     modifier = Modifier.testTag("confirm_logout_button")
                 ) {
-                    Text(stringResource(R.string.confirm))
+                    Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                TvDialogDismissButton(onClick = { showLogoutDialog = false }) {
+                    Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -269,8 +270,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCategoryLocksDialog = false }) {
-                    Text(stringResource(R.string.confirm))
+                TvDialogDismissButton(onClick = { showCategoryLocksDialog = false }) {
+                    Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -658,12 +659,8 @@ fun SettingsScreen(
                         Text(stringResource(R.string.setting_clear_cache))
                     }
 
-                    Button(
+                    TvConfirmButton(
                         onClick = { showLogoutDialog = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CrimsonPrimary,
-                            contentColor = Color.White
-                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -671,7 +668,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.setting_edit_server))
+                        Text(stringResource(R.string.setting_edit_server), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -787,12 +784,12 @@ private fun AppUpdateSettingsCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = AmberGold
                     )
-                    Button(
+                    TvConfirmButton(
                         onClick = { onDownloadUpdate(updateState.update) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AmberGold,
-                            contentColor = Color(0xFF1A0D04)
-                        ),
+                        containerColor = AmberGold,
+                        focusedContainerColor = Color(0xFFFFE082),
+                        contentColor = Color(0xFF1A0D04),
+                        focusedContentColor = Color(0xFF1A0D04),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -831,12 +828,12 @@ private fun AppUpdateSettingsCard(
                             color = AmberGold
                         )
                     }
-                    Button(
+                    TvConfirmButton(
                         onClick = onRetryInstallUpdate,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AmberGold,
-                            contentColor = Color(0xFF1A0D04)
-                        ),
+                        containerColor = AmberGold,
+                        focusedContainerColor = Color(0xFFFFE082),
+                        contentColor = Color(0xFF1A0D04),
+                        focusedContentColor = Color(0xFF1A0D04),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -1213,17 +1210,16 @@ private fun BouquetsPasscodeDialog(
             }
         },
         confirmButton = {
-            Button(
+            TvConfirmButton(
                 onClick = { submitCode() },
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                 modifier = Modifier.testTag("bouquets_pin_confirm_button")
             ) {
-                Text(stringResource(R.string.confirm))
+                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+            TvDialogDismissButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -1278,7 +1274,7 @@ private fun ChangePinDialog(
             }
         },
         confirmButton = {
-            Button(
+            TvConfirmButton(
                 onClick = {
                     if (oldPin == currentPin && newPin.length >= 4) {
                         onSave(newPin)
@@ -1287,12 +1283,12 @@ private fun ChangePinDialog(
                     }
                 }
             ) {
-                Text(stringResource(R.string.save))
+                Text(stringResource(R.string.save), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+            TvDialogDismissButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -1330,7 +1326,7 @@ private fun AdminDeviceLocksDialog(
                             .weight(1f)
                             .testTag("admin_unbind_username_input")
                     )
-                    Button(
+                    TvConfirmButton(
                         onClick = {
                             val target = usernameInput.trim()
                             if (target.isNotEmpty()) {
@@ -1339,10 +1335,9 @@ private fun AdminDeviceLocksDialog(
                             }
                         },
                         enabled = usernameInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                         modifier = Modifier.testTag("admin_unbind_username_button")
                     ) {
-                        Text(stringResource(R.string.admin_unbind_button))
+                        Text(stringResource(R.string.admin_unbind_button), fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -1413,8 +1408,8 @@ private fun AdminDeviceLocksDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ok_label))
+            TvDialogDismissButton(onClick = onDismiss) {
+                Text(stringResource(R.string.ok_label), fontWeight = FontWeight.Bold)
             }
         }
     )

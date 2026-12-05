@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -52,6 +53,8 @@ import com.example.domain.model.EpgProgram
 import com.example.ui.components.FormatUtils
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
+import com.example.ui.components.TvConfirmButton
+import com.example.ui.components.TvDialogDismissButton
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextSecondary
@@ -74,20 +77,19 @@ fun ResumePlaybackDialog(
             )
         },
         confirmButton = {
-            Button(
+            TvConfirmButton(
                 onClick = onResume,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                 modifier = Modifier.testTag("player_resume_yes_button")
             ) {
-                Text(stringResource(R.string.player_resume_yes))
+                Text(stringResource(R.string.player_resume_yes), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(
+            TvDialogDismissButton(
                 onClick = onRestart,
                 modifier = Modifier.testTag("player_resume_restart_button")
             ) {
-                Text(stringResource(R.string.player_restart))
+                Text(stringResource(R.string.player_restart), fontWeight = FontWeight.SemiBold)
             }
         }
     )

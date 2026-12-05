@@ -1,12 +1,18 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -94,6 +104,86 @@ fun Modifier.onDpadConfirmKeyDown(
             else -> false
         }
     }
+}
+
+@Composable
+fun TvConfirmButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color = CrimsonPrimary,
+    focusedContainerColor: Color = Color(0xFFFF3D00),
+    contentColor: Color = Color.White,
+    focusedContentColor: Color = Color.White,
+    shape: Shape = RoundedCornerShape(14.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.07f else 1f,
+        label = "tv_confirm_btn_scale"
+    )
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = shape,
+        border = BorderStroke(
+            width = if (isFocused) 3.dp else 1.dp,
+            color = if (isFocused) Color(0xFFFFF59D) else Color.White.copy(alpha = 0.25f)
+        ),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isFocused) focusedContainerColor else containerColor,
+            contentColor = if (isFocused) focusedContentColor else contentColor,
+            disabledContainerColor = containerColor.copy(alpha = 0.42f),
+            disabledContentColor = contentColor.copy(alpha = 0.55f)
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+        modifier = modifier
+            .scale(scale)
+            .then(
+                if (isFocused) {
+                    Modifier.shadow(
+                        elevation = 16.dp,
+                        shape = shape,
+                        ambientColor = Color(0xFFFFE57F),
+                        spotColor = Color(0xFFFFE57F)
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        content = content
+    )
+}
+
+@Composable
+fun TvDialogDismissButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(14.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.05f else 1f,
+        label = "tv_dismiss_btn_scale"
+    )
+    TextButton(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = shape,
+        border = if (isFocused) BorderStroke(2.5.dp, Color(0xFFFFF59D)) else null,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (isFocused) Color(0xFF4B2809) else Color.Transparent,
+            contentColor = if (isFocused) Color.White else Color(0xFFE7DAC6)
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.scale(scale),
+        content = content
+    )
 }
 
 @Composable
@@ -242,7 +332,7 @@ fun ParentalPinDialog(
             }
         },
         confirmButton = {
-            Button(
+            TvConfirmButton(
                 onClick = {
                     if (!onConfirm(pin)) {
                         isError = true
@@ -250,15 +340,15 @@ fun ParentalPinDialog(
                 },
                 modifier = Modifier.testTag("parental_pin_confirm_button")
             ) {
-                Text(stringResource(R.string.confirm))
+                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(
+            TvDialogDismissButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("parental_pin_cancel_button")
             ) {
-                Text(stringResource(R.string.cancel))
+                Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
             }
         }
     )

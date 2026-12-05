@@ -93,6 +93,8 @@ import com.example.R
 import com.example.data.local.UserSettings
 import com.example.domain.model.MediaContentType
 import com.example.ui.components.Luxury3DGoldText
+import com.example.ui.components.TvConfirmButton
+import com.example.ui.components.TvDialogDismissButton
 import com.example.ui.components.rememberDashboardFocusAudioFeedback
 import com.example.update.AppUpdateUiState
 import com.example.update.RemoteAppUpdateInfo
@@ -181,20 +183,19 @@ fun DashboardScreen(
             title = { Text(stringResource(R.string.exit_app_confirm_title)) },
             text = { Text(stringResource(R.string.exit_app_confirm_msg)) },
             confirmButton = {
-                Button(
+                TvConfirmButton(
                     onClick = {
                         showExitDialog = false
                         onExitApp()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                     modifier = Modifier.testTag("dashboard_confirm_exit_button")
                 ) {
-                    Text(stringResource(R.string.confirm))
+                    Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                TvDialogDismissButton(onClick = { showExitDialog = false }) {
+                    Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -214,17 +215,20 @@ fun DashboardScreen(
                     )
                 },
                 confirmButton = {
-                    Button(
+                    TvConfirmButton(
                         onClick = { onDownloadUpdate(updateState.update) },
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = LuxuryBgDeep),
+                        containerColor = GoldPrimary,
+                        focusedContainerColor = Color(0xFFFFE082),
+                        contentColor = LuxuryBgDeep,
+                        focusedContentColor = LuxuryBgDeep,
                         modifier = Modifier.testTag("dashboard_update_install_button")
                     ) {
                         Text(stringResource(R.string.setting_updates_install_now), fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismissUpdatePrompt) {
-                        Text(stringResource(R.string.setting_updates_later))
+                    TvDialogDismissButton(onClick = onDismissUpdatePrompt) {
+                        Text(stringResource(R.string.setting_updates_later), fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -260,16 +264,19 @@ fun DashboardScreen(
                     )
                 },
                 confirmButton = {
-                    Button(
+                    TvConfirmButton(
                         onClick = onRetryInstallUpdate,
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = LuxuryBgDeep)
+                        containerColor = GoldPrimary,
+                        focusedContainerColor = Color(0xFFFFE082),
+                        contentColor = LuxuryBgDeep,
+                        focusedContentColor = LuxuryBgDeep
                     ) {
                         Text(stringResource(R.string.setting_updates_retry_install), fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismissUpdatePrompt) {
-                        Text(stringResource(R.string.setting_updates_later))
+                    TvDialogDismissButton(onClick = onDismissUpdatePrompt) {
+                        Text(stringResource(R.string.setting_updates_later), fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -293,9 +300,12 @@ fun DashboardScreen(
                     title = { Text(stringResource(R.string.setting_updates_title)) },
                     text = { Text(stringResource(messageRes)) },
                     confirmButton = {
-                        Button(
+                        TvConfirmButton(
                             onClick = onDismissUpdatePrompt,
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = LuxuryBgDeep),
+                            containerColor = GoldPrimary,
+                            focusedContainerColor = Color(0xFFFFE082),
+                            contentColor = LuxuryBgDeep,
+                            focusedContentColor = LuxuryBgDeep,
                             modifier = Modifier.testTag("dashboard_update_error_dismiss_button")
                         ) {
                             Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
