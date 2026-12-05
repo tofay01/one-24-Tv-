@@ -997,7 +997,7 @@ private fun LuxuryPortraitTile(
                     .background(overlayColor.copy(alpha = overlayAlpha))
                     .border(
                         width = 1.dp,
-                        color = overlayColor.copy(alpha = (overlayAlpha * 0.85f).coerceIn(0.15f, 0.70f)),
+                        color = Color.White.copy(alpha = (0.16f + overlayAlpha * 0.28f).coerceIn(0.16f, 0.44f)),
                         shape = tileBoxShape
                     )
                     .testTag("${testTag}_overlay")

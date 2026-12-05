@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -118,8 +119,10 @@ class AppUpdateManager(
         val manifestResult = runCatching {
             val req = Request.Builder()
                 .url(manifestUrl)
+                .cacheControl(CacheControl.FORCE_NETWORK)
                 .header("Accept", "application/json")
-                .header("Cache-Control", "no-cache")
+                .header("Cache-Control", "no-cache, no-store, max-age=0")
+                .header("Pragma", "no-cache")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
@@ -131,36 +134,36 @@ class AppUpdateManager(
             }
         }.getOrNull()
 
-        if (manifestResult != null && manifestResult.downloadUrl.startsWith("http", ignoreCase = true)) {
+        if (manifestResult != null &&
+            manifestResult.downloadUrl.startsWith("http", ignoreCase = true) &&
+            manifestResult.versionCode > currentVersionCode
+        ) {
             val remoteCode = manifestResult.versionCode
-            return@withContext if (remoteCode > currentVersionCode) {
-                UpdateCheckOutcome.UpdateAvailable(
-                    RemoteAppUpdateInfo(
-                        versionCode = remoteCode,
-                        versionName = manifestResult.versionName.ifBlank { "1.0.$remoteCode" },
-                        downloadUrl = manifestResult.downloadUrl,
-                        releaseNotes = manifestResult.releaseNotes,
-                        apkName = manifestResult.apkName.ifBlank { "ONE24TV-debug.apk" }
-                    )
+            return@withContext UpdateCheckOutcome.UpdateAvailable(
+                RemoteAppUpdateInfo(
+                    versionCode = remoteCode,
+                    versionName = manifestResult.versionName.ifBlank { "1.0.$remoteCode" },
+                    downloadUrl = manifestResult.downloadUrl,
+                    releaseNotes = manifestResult.releaseNotes,
+                    apkName = manifestResult.apkName.ifBlank { "ONE24TV-debug.apk" }
                 )
-            } else {
-                UpdateCheckOutcome.UpToDate(currentVersionCode, currentVersionName)
-            }
+            )
         }
 
-        // 2. Fallback to GitHub Releases API (supports releases created before version.json existed)
+        // 2. Fallback to GitHub Releases API (supports fresh releases while CDN caches version.json)
         var lastError = ""
         val apiEndpoints = listOf(
-            "${apiBaseUrl.trimEnd('/')}/repos/$repo/releases/latest",
-            "${apiBaseUrl.trimEnd('/')}/repos/$repo/releases/tags/latest"
+            "${apiBaseUrl.trimEnd('/')}/repos/$repo/releases/tags/latest",
+            "${apiBaseUrl.trimEnd('/')}/repos/$repo/releases/latest"
         )
         for (endpoint in apiEndpoints) {
             val attempt = runCatching {
                 val req = Request.Builder()
                     .url(endpoint)
+                    .cacheControl(CacheControl.FORCE_NETWORK)
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "ONE24TvGOLD-Updater")
-                    .header("Cache-Control", "no-cache")
+                    .header("Cache-Control", "no-cache, no-store, max-age=0")
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -201,6 +204,10 @@ class AppUpdateManager(
             } else {
                 UpdateCheckOutcome.UpToDate(currentVersionCode, currentVersionName)
             }
+        }
+
+        if (manifestResult != null && manifestResult.downloadUrl.startsWith("http", ignoreCase = true)) {
+            return@withContext UpdateCheckOutcome.UpToDate(currentVersionCode, currentVersionName)
         }
 
         UpdateCheckOutcome.Failure(lastError.ifBlank { "Release not found for $repo" })

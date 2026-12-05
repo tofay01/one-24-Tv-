@@ -133,6 +133,7 @@ jobs:
           EOF
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest ONE24TV-debug.apk version.json --clobber
+            gh release edit latest --title "ONE 24 Tv GOLD APK (Build #${{ github.run_number }})" --notes "ONE 24 Tv GOLD - Build #${{ github.run_number }}"
           else
-            gh release create latest ONE24TV-debug.apk version.json --title "ONE 24 Tv GOLD APK" --notes "Build #${{ github.run_number }}"
+            gh release create latest ONE24TV-debug.apk version.json --title "ONE 24 Tv GOLD APK (Build #${{ github.run_number }})" --notes "ONE 24 Tv GOLD - Build #${{ github.run_number }}"
           fi
