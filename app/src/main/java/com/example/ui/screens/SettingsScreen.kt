@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -245,17 +246,33 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     liveCategories.forEach { cat ->
+                        val rowInteraction = remember { MutableInteractionSource() }
+                        val rowFocused by rowInteraction.collectIsFocusedAsState()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onToggleCategoryLock(cat) }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                                .clip(RoundedCornerShape(10.dp))
+                                .then(
+                                    if (rowFocused) {
+                                        Modifier
+                                            .background(Color(0xFFFF6D00).copy(alpha = 0.24f))
+                                            .border(1.5.dp, Color(0xFFFFE57F), RoundedCornerShape(10.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = LocalIndication.current
+                                ) { onToggleCategoryLock(cat) }
+                                .padding(vertical = 8.dp, horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 text = cat.categoryName,
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
@@ -600,7 +617,7 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedButton(
+                            TvOutlinedSettingsButton(
                                 onClick = { showPinDialog = true },
                                 modifier = Modifier
                                     .weight(1f)
@@ -611,7 +628,7 @@ fun SettingsScreen(
                                 Text(stringResource(R.string.setting_change_pin))
                             }
                             if (liveCategories.isNotEmpty()) {
-                                OutlinedButton(
+                                TvOutlinedSettingsButton(
                                     onClick = { showCategoryLocksDialog = true },
                                     modifier = Modifier
                                         .weight(1f)
@@ -646,7 +663,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedButton(
+                    TvOutlinedSettingsButton(
                         onClick = onClearCacheRefresh,
                         enabled = !isRefreshing,
                         modifier = Modifier
@@ -871,7 +888,7 @@ private fun AppUpdateSettingsCard(
                 is AppUpdateUiState.Idle -> Unit
             }
 
-            OutlinedButton(
+            TvOutlinedSettingsButton(
                 onClick = { onCheckForUpdate(targetRepo) },
                 enabled = updateState !is AppUpdateUiState.Checking &&
                     updateState !is AppUpdateUiState.Downloading,
@@ -889,6 +906,32 @@ private fun AppUpdateSettingsCard(
             }
         }
     }
+}
+
+@Composable
+private fun TvOutlinedSettingsButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        border = BorderStroke(
+            width = if (focused) 2.2.dp else 1.dp,
+            color = if (focused) Color(0xFFFFE57F) else ObsidianBorder
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (focused) Color(0xFFFF6D00).copy(alpha = 0.25f) else Color.Transparent,
+            contentColor = Color.White
+        ),
+        modifier = modifier,
+        content = content
+    )
 }
 
 @Composable
@@ -1389,10 +1432,23 @@ private fun AdminDeviceLocksDialog(
                                         )
                                     }
                                 }
+                                val deleteInteraction = remember { MutableInteractionSource() }
+                                val deleteFocused by deleteInteraction.collectIsFocusedAsState()
                                 IconButton(
                                     onClick = { onUnbindById(binding.id) },
+                                    interactionSource = deleteInteraction,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (deleteFocused) {
+                                                Modifier
+                                                    .background(CrimsonPrimary.copy(alpha = 0.28f))
+                                                    .border(2.dp, Color(0xFFFFE57F), CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .testTag("admin_unbind_item_${binding.id}")
                                 ) {
                                     Icon(

@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,15 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,8 +151,8 @@ fun EpgScheduleDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.confirm))
+            TvDialogDismissButton(onClick = onDismiss) {
+                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -191,12 +192,28 @@ fun ChannelSwitcherDialog(
                 ) {
                     items(filtered, key = { it.id }) { ch ->
                         val isCurrent = ch.id == currentStreamId
+                        val rowInteraction = remember { MutableInteractionSource() }
+                        val rowFocused by rowInteraction.collectIsFocusedAsState()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isCurrent) CrimsonPrimary.copy(alpha = 0.25f) else ObsidianSurfaceElevated)
-                                .clickable {
+                                .background(
+                                    when {
+                                        rowFocused -> Color(0xFFFF6D00).copy(alpha = 0.28f)
+                                        isCurrent -> CrimsonPrimary.copy(alpha = 0.25f)
+                                        else -> ObsidianSurfaceElevated
+                                    }
+                                )
+                                .border(
+                                    width = if (rowFocused) 2.dp else 1.dp,
+                                    color = if (rowFocused) Color(0xFFFFE57F) else Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = LocalIndication.current
+                                ) {
                                     onSelectChannel(ch)
                                     onDismiss()
                                 }
@@ -240,8 +257,8 @@ fun ChannelSwitcherDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+            TvDialogDismissButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -338,8 +355,8 @@ fun TrackSelectorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.confirm))
+            TvDialogDismissButton(onClick = onDismiss) {
+                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -385,12 +402,27 @@ private fun TrackOptionRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (selected) CrimsonPrimary.copy(alpha = 0.25f) else ObsidianSurfaceElevated,
+        color = when {
+            focused -> Color(0xFFFF6D00).copy(alpha = 0.28f)
+            selected -> CrimsonPrimary.copy(alpha = 0.25f)
+            else -> ObsidianSurfaceElevated
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) Color(0xFFFFE57F) else Color.Transparent,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

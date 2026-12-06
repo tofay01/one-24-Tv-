@@ -388,7 +388,10 @@ object NetworkModule {
             .addInterceptor { chain ->
                 val original = chain.request()
                 val existingUa = original.header("User-Agent")
-                if (existingUa.isNullOrBlank() || existingUa == IPTV_USER_AGENT) {
+                val shouldApplyActiveUa = existingUa.isNullOrBlank() ||
+                    existingUa == IPTV_USER_AGENT ||
+                    existingUa in FALLBACK_USER_AGENTS
+                if (shouldApplyActiveUa && existingUa != activeUserAgent) {
                     chain.proceed(
                         original.newBuilder()
                             .header("User-Agent", activeUserAgent)

@@ -145,7 +145,6 @@ class AppContainer(context: Context) {
                     setHandleAudioBecomingNoisy(true)
                     setWakeMode(C.WAKE_MODE_NETWORK)
                     setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-                    playWhenReady = true
                 }
             sharedLivePlayer = created
             sharedLiveLooper = currentLooper
@@ -163,10 +162,12 @@ class AppContainer(context: Context) {
     }
 
     fun prewarmLivePlayerIfIdle(context: Context) {
-        val currentLooper = Looper.myLooper() ?: Looper.getMainLooper()
-        if (Looper.myLooper() != currentLooper) return
-        val existing = sharedLivePlayer
-        if (existing == null || existing.playerError != null) {
+        if (Looper.myLooper() != Looper.getMainLooper()) return
+        val needsPrewarm = synchronized(this) {
+            val existing = sharedLivePlayer
+            existing == null || existing.playerError != null
+        }
+        if (needsPrewarm) {
             val player = acquireLivePlayer(context)
             parkLivePlayer(player)
         }

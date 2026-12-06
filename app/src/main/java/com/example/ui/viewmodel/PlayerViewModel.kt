@@ -266,6 +266,16 @@ class PlayerViewModel(
         prepareJob?.cancel()
         epgAndSaveJob?.cancel()
 
+        if (item.contentType == MediaContentType.LIVE) {
+            if (_activeMedia.value.streamId != item.streamId) {
+                _epgPrograms.value = emptyList()
+            }
+            _resumePromptPositionMs.value = null
+        } else {
+            _epgPrograms.value = emptyList()
+            _resumePromptPositionMs.value = null
+        }
+
         val cached = settings.value
         if (cached.isLoggedIn && cached.credentials.hostUrl.isNotBlank()) {
             builtWithHostUrl = cached.credentials.hostUrl
@@ -420,12 +430,17 @@ class PlayerViewModel(
 
     fun recoverSessionAndReload(onDone: (() -> Unit)? = null) {
         if (recoverJob?.isActive == true) return
+        val targetStreamId = _activeMedia.value.streamId
+        val previousHost = builtWithHostUrl
         recoverJob = viewModelScope.launch {
             try {
                 repository.recoverPlaybackSession(forceRefresh = true)
                 val s = repository.settingsFlow.first()
+                val cur = _activeMedia.value
+                val hostChanged = s.isLoggedIn &&
+                    s.credentials.hostUrl.isNotBlank() &&
+                    s.credentials.hostUrl != previousHost
                 if (s.isLoggedIn && s.credentials.hostUrl.isNotBlank()) {
-                    val cur = _activeMedia.value
                     val urls = repository.buildPlaybackUrls(
                         credentials = s.credentials,
                         streamFormat = s.streamFormat,
@@ -440,7 +455,9 @@ class PlayerViewModel(
                         fallbackUrl = urls.fallbackUrl
                     )
                 }
-                _playbackReloadNonce.value = _playbackReloadNonce.value + 1
+                if (cur.streamId == targetStreamId || hostChanged) {
+                    _playbackReloadNonce.value = _playbackReloadNonce.value + 1
+                }
             } finally {
                 onDone?.invoke()
             }

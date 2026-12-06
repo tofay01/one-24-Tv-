@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +89,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -367,12 +370,14 @@ fun PlayerScreen(
     var showTracksDialog by remember { mutableStateOf(false) }
     var showEpgDialog by remember { mutableStateOf(false) }
     var channelsFocusActive by remember(isLive, liveOverlayMode) { mutableStateOf(false) }
+    var rightDockOrMenuFocusActive by remember(isLive, liveOverlayMode) { mutableStateOf(false) }
     var channelStepFocusNonce by remember { mutableIntStateOf(0) }
     var channelStepTargetIdx by remember { mutableIntStateOf(0) }
 
     val rootFocusRequester = remember { FocusRequester() }
     val rightDockFocusRequester = remember { FocusRequester() }
     val vodPlayPauseFocusRequester = remember { FocusRequester() }
+    val errorRetryFocusRequester = remember { FocusRequester() }
 
     BackHandler(enabled = isLive && liveOverlayMode != LiveOverlayMode.HIDDEN) {
         liveOverlayMode = when (liveOverlayMode) {
@@ -386,8 +391,11 @@ fun PlayerScreen(
         controlsVisible = false
     }
 
-    LaunchedEffect(isLive, liveOverlayMode, controlsVisible) {
-        if (isLive && liveOverlayMode == LiveOverlayMode.HIDDEN) {
+    LaunchedEffect(isLive, liveOverlayMode, controlsVisible, playbackError) {
+        if (playbackError != null) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { errorRetryFocusRequester.requestFocus() }
+        } else if (isLive && liveOverlayMode == LiveOverlayMode.HIDDEN) {
             runCatching { rootFocusRequester.requestFocus() }
         } else if (!isLive && !controlsVisible) {
             runCatching { rootFocusRequester.requestFocus() }
@@ -432,7 +440,6 @@ fun PlayerScreen(
         if (isBuffering && playbackError == null && !exoPlayer.isPlaying && exoPlayer.playbackState != Player.STATE_READY) {
             if (!recoveryTriggeredForMedia) {
                 recoveryTriggeredForMedia = true
-                NetworkModule.resetConnectionsAndCookies()
                 currentOnRecoverSession()
             } else {
                 val fb = currentActiveMedia.fallbackUrl
@@ -484,7 +491,6 @@ fun PlayerScreen(
                     recoveryTriggeredForMedia = true
                     isBuffering = true
                     playbackError = null
-                    NetworkModule.resetConnectionsAndCookies()
                     currentOnRecoverSession()
                     return
                 }
@@ -523,6 +529,8 @@ fun PlayerScreen(
                         stoppedByLifecycle = false
                         NetworkModule.evictIdleAndStaleConnections()
                         if (isLive && currentUrl.isNotBlank()) {
+                            playbackError = null
+                            isBuffering = true
                             exoPlayer.setMediaItem(buildPlaybackMediaItem(currentUrl, true), true)
                             exoPlayer.prepare()
                             exoPlayer.playWhenReady = true
@@ -618,6 +626,19 @@ fun PlayerScreen(
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
                 if (!isLive) {
+                    if (keyEvent.key == Key.MediaPlayPause) {
+                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        return@onPreviewKeyEvent true
+                    } else if (keyEvent.key == Key.MediaPlay) {
+                        exoPlayer.play()
+                        return@onPreviewKeyEvent true
+                    } else if (keyEvent.key == Key.MediaPause) {
+                        exoPlayer.pause()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (playbackError != null) {
+                        return@onPreviewKeyEvent false
+                    }
                     if (!controlsVisible) {
                         val reveals = isConfirmKey ||
                             keyEvent.key == Key.DirectionUp ||
@@ -650,10 +671,14 @@ fun PlayerScreen(
                     when (liveOverlayMode) {
                         LiveOverlayMode.HIDDEN -> when (keyEvent.key) {
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                                suppressNextConfirmKeyUp = true
-                                zapBannerVisible = false
-                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
-                                true
+                                if (playbackError != null) {
+                                    false
+                                } else {
+                                    suppressNextConfirmKeyUp = true
+                                    zapBannerVisible = false
+                                    liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                    true
+                                }
                             }
                             Key.DirectionDown, Key.ChannelDown, Key.PageDown -> {
                                 if (liveChannels.isNotEmpty()) {
@@ -684,14 +709,22 @@ fun PlayerScreen(
                                 true
                             }
                             Key.DirectionLeft -> {
-                                zapBannerVisible = false
-                                liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
-                                true
+                                if (playbackError != null) {
+                                    false
+                                } else {
+                                    zapBannerVisible = false
+                                    liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                                    true
+                                }
                             }
                             Key.DirectionRight -> {
-                                zapBannerVisible = false
-                                liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
-                                true
+                                if (playbackError != null) {
+                                    false
+                                } else {
+                                    zapBannerVisible = false
+                                    liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                    true
+                                }
                             }
                             else -> false
                         }
@@ -705,11 +738,15 @@ fun PlayerScreen(
                             }
                             when (keyEvent.key) {
                                 Key.DirectionLeft -> {
-                                    liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
-                                    true
+                                    if (rightDockOrMenuFocusActive) {
+                                        false
+                                    } else {
+                                        liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS
+                                        true
+                                    }
                                 }
                                 Key.DirectionDown -> {
-                                    if (!channelsFocusActive && liveChannels.isNotEmpty()) {
+                                    if (!channelsFocusActive && !rightDockOrMenuFocusActive && liveChannels.isNotEmpty()) {
                                         val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                             .coerceAtLeast(0)
                                         channelStepTargetIdx = (curIdx + 1).coerceAtMost(liveChannels.lastIndex)
@@ -720,7 +757,7 @@ fun PlayerScreen(
                                     }
                                 }
                                 Key.DirectionUp -> {
-                                    if (!channelsFocusActive && liveChannels.isNotEmpty()) {
+                                    if (!channelsFocusActive && !rightDockOrMenuFocusActive && liveChannels.isNotEmpty()) {
                                         val curIdx = liveChannels.indexOfFirst { it.id == activeMedia.streamId }
                                             .coerceAtLeast(0)
                                         channelStepTargetIdx = (curIdx - 1).coerceAtLeast(0)
@@ -731,8 +768,12 @@ fun PlayerScreen(
                                     }
                                 }
                                 Key.Escape -> {
-                                    liveOverlayMode = LiveOverlayMode.HIDDEN
-                                    true
+                                    if (rightDockOrMenuFocusActive) {
+                                        false
+                                    } else {
+                                        liveOverlayMode = LiveOverlayMode.HIDDEN
+                                        true
+                                    }
                                 }
                                 else -> false
                             }
@@ -747,8 +788,12 @@ fun PlayerScreen(
                             }
                             when (keyEvent.key) {
                                 Key.Escape -> {
-                                    liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
-                                    true
+                                    if (rightDockOrMenuFocusActive) {
+                                        false
+                                    } else {
+                                        liveOverlayMode = LiveOverlayMode.CHANNELS_ONLY
+                                        true
+                                    }
                                 }
                                 else -> false
                             }
@@ -758,7 +803,7 @@ fun PlayerScreen(
             }
             .focusRequester(rootFocusRequester)
             .focusProperties {
-                canFocus = if (isLive) {
+                canFocus = playbackError == null && if (isLive) {
                     liveOverlayMode == LiveOverlayMode.HIDDEN
                 } else {
                     !controlsVisible
@@ -837,32 +882,47 @@ fun PlayerScreen(
                         color = Color.White
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
+                        com.example.ui.components.TvConfirmButton(
                             onClick = {
                                 playbackError = null
                                 isBuffering = true
                                 triedFallback = false
                                 recoveryTriggeredForMedia = true
-                                NetworkModule.resetConnectionsAndCookies()
                                 currentOnRecoverSession()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = LiveOrangeHighlight),
-                            modifier = Modifier.testTag("player_retry_button")
+                            containerColor = LiveOrangeHighlight,
+                            focusedContainerColor = Color(0xFFFFB74D),
+                            contentColor = Color(0xFF1A0F04),
+                            focusedContentColor = Color(0xFF1A0F04),
+                            modifier = Modifier
+                                .focusRequester(errorRetryFocusRequester)
+                                .testTag("player_retry_button")
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.player_retry))
+                            Text(stringResource(R.string.player_retry), fontWeight = FontWeight.Bold)
                         }
 
                         if (activeMedia.fallbackUrl.isNotBlank() && activeMedia.fallbackUrl != currentUrl) {
+                            val switchInteraction = remember { MutableInteractionSource() }
+                            val switchFocused by switchInteraction.collectIsFocusedAsState()
                             OutlinedButton(
                                 onClick = {
                                     playbackError = null
                                     currentUrl = activeMedia.fallbackUrl
                                 },
+                                interactionSource = switchInteraction,
+                                border = BorderStroke(
+                                    width = if (switchFocused) 2.2.dp else 1.2.dp,
+                                    color = if (switchFocused) Color.White else LiveOrangeHighlight.copy(alpha = 0.7f)
+                                ),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (switchFocused) LiveOrangeHighlight.copy(alpha = 0.28f) else Color.Transparent,
+                                    contentColor = Color.White
+                                ),
                                 modifier = Modifier.testTag("player_switch_format_button")
                             ) {
-                                Text(stringResource(R.string.player_switch_format))
+                                Text(stringResource(R.string.player_switch_format), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -902,6 +962,7 @@ fun PlayerScreen(
                 rightDockFocusRequester = rightDockFocusRequester,
                 channelsFocusActive = channelsFocusActive,
                 onChannelsFocusChanged = { channelsFocusActive = it },
+                onRightDockOrMenuFocusChanged = { rightDockOrMenuFocusActive = it },
                 channelStepFocusNonce = channelStepFocusNonce,
                 channelStepTargetIdx = channelStepTargetIdx,
                 onExpandPackages = { liveOverlayMode = LiveOverlayMode.PACKAGES_AND_CHANNELS },
@@ -1023,15 +1084,27 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(24.dp)
                     ) {
+                        val rewindInteraction = remember { MutableInteractionSource() }
+                        val rewindFocused by rewindInteraction.collectIsFocusedAsState()
+                        val rewindScale by animateFloatAsState(if (rewindFocused) 1.12f else 1f, label = "vod_rewind_scale")
                         IconButton(
                             onClick = {
                                 val target = (exoPlayer.currentPosition - 30_000L).coerceAtLeast(0L)
                                 exoPlayer.seekTo(target)
                             },
+                            interactionSource = rewindInteraction,
                             modifier = Modifier
                                 .size(56.dp)
+                                .scale(rewindScale)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.55f))
+                                .background(
+                                    if (rewindFocused) LiveOrangeHighlight.copy(alpha = 0.65f)
+                                    else Color.Black.copy(alpha = 0.55f)
+                                )
+                                .then(
+                                    if (rewindFocused) Modifier.border(2.2.dp, LiveFocusRim, CircleShape)
+                                    else Modifier
+                                )
                                 .testTag("player_rewind_button")
                         ) {
                             Icon(
@@ -1042,15 +1115,25 @@ fun PlayerScreen(
                             )
                         }
 
+                        val playPauseInteraction = remember { MutableInteractionSource() }
+                        val playPauseFocused by playPauseInteraction.collectIsFocusedAsState()
+                        val playPauseScale by animateFloatAsState(if (playPauseFocused) 1.10f else 1f, label = "vod_play_scale")
                         IconButton(
                             onClick = {
                                 if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             },
+                            interactionSource = playPauseInteraction,
                             modifier = Modifier
                                 .size(68.dp)
+                                .scale(playPauseScale)
                                 .focusRequester(vodPlayPauseFocusRequester)
                                 .clip(CircleShape)
-                                .background(CrimsonPrimary)
+                                .background(if (playPauseFocused) Color(0xFFFF3D3D) else CrimsonPrimary)
+                                .border(
+                                    width = if (playPauseFocused) 2.5.dp else 1.dp,
+                                    color = if (playPauseFocused) Color.White else Color.White.copy(alpha = 0.25f),
+                                    shape = CircleShape
+                                )
                                 .testTag("player_play_pause_button")
                         ) {
                             Icon(
@@ -1061,6 +1144,9 @@ fun PlayerScreen(
                             )
                         }
 
+                        val forwardInteraction = remember { MutableInteractionSource() }
+                        val forwardFocused by forwardInteraction.collectIsFocusedAsState()
+                        val forwardScale by animateFloatAsState(if (forwardFocused) 1.12f else 1f, label = "vod_forward_scale")
                         IconButton(
                             onClick = {
                                 val dur = exoPlayer.duration
@@ -1071,10 +1157,19 @@ fun PlayerScreen(
                                 }
                                 exoPlayer.seekTo(target)
                             },
+                            interactionSource = forwardInteraction,
                             modifier = Modifier
                                 .size(56.dp)
+                                .scale(forwardScale)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.55f))
+                                .background(
+                                    if (forwardFocused) LiveOrangeHighlight.copy(alpha = 0.65f)
+                                    else Color.Black.copy(alpha = 0.55f)
+                                )
+                                .then(
+                                    if (forwardFocused) Modifier.border(2.2.dp, LiveFocusRim, CircleShape)
+                                    else Modifier
+                                )
                                 .testTag("player_forward_button")
                         ) {
                             Icon(
@@ -1096,13 +1191,16 @@ fun PlayerScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                Button(
+                                com.example.ui.components.TvConfirmButton(
                                     onClick = onPlayNextEpisode,
-                                    colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = Color.Black),
+                                    containerColor = AmberGold,
+                                    focusedContainerColor = Color(0xFFFFE082),
+                                    contentColor = Color.Black,
+                                    focusedContentColor = Color.Black,
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier.testTag("player_next_episode_button")
                                 ) {
-                                    Text(stringResource(R.string.player_next_episode))
+                                    Text(stringResource(R.string.player_next_episode), fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(Icons.Filled.SkipNext, contentDescription = null)
                                 }
@@ -1206,6 +1304,7 @@ private fun LiveTvPlayerOverlay(
     rightDockFocusRequester: FocusRequester,
     channelsFocusActive: Boolean,
     onChannelsFocusChanged: (Boolean) -> Unit,
+    onRightDockOrMenuFocusChanged: (Boolean) -> Unit,
     channelStepFocusNonce: Int,
     channelStepTargetIdx: Int,
     onExpandPackages: () -> Unit,
@@ -1371,13 +1470,34 @@ private fun LiveTvPlayerOverlay(
     }
 
     var showDockMenu by remember(mode) { mutableStateOf(false) }
+    var dockHasFocus by remember(mode) { mutableStateOf(false) }
     val dockMenuFocusRequester = remember { FocusRequester() }
+    val searchFocusRequester = remember { FocusRequester() }
+    var searchHasFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(dockHasFocus, showDockMenu, searchHasFocus) {
+        onRightDockOrMenuFocusChanged(dockHasFocus || showDockMenu || searchHasFocus)
+    }
+
+    LaunchedEffect(showSearchBar) {
+        if (showSearchBar) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { searchFocusRequester.requestFocus() }
+        } else {
+            searchHasFocus = false
+        }
+    }
 
     LaunchedEffect(showDockMenu) {
         if (showDockMenu) {
             androidx.compose.runtime.withFrameNanos { }
             runCatching { dockMenuFocusRequester.requestFocus() }
         }
+    }
+
+    BackHandler(enabled = showAny && showDockMenu) {
+        showDockMenu = false
+        runCatching { rightDockFocusRequester.requestFocus() }
     }
 
     if (!showAny) return
@@ -1568,6 +1688,7 @@ private fun LiveTvPlayerOverlay(
                         }
                         .onPreviewKeyEvent { ev ->
                             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            if (searchHasFocus) return@onPreviewKeyEvent false
                             when (ev.key) {
                                 Key.DirectionLeft -> {
                                     if (!showPackages) {
@@ -1583,7 +1704,20 @@ private fun LiveTvPlayerOverlay(
                                         true
                                     }.getOrDefault(false)
                                 }
-                                Key.DirectionUp -> focusedChannelIndex <= 0
+                                Key.DirectionUp -> {
+                                    if (focusedChannelIndex <= 0) {
+                                        if (showSearchBar && !searchHasFocus) {
+                                            runCatching {
+                                                searchFocusRequester.requestFocus()
+                                                true
+                                            }.getOrDefault(true)
+                                        } else {
+                                            true
+                                        }
+                                    } else {
+                                        false
+                                    }
+                                }
                                 Key.DirectionDown -> focusedChannelIndex >= channels.lastIndex
                                 else -> false
                             }
@@ -1602,8 +1736,12 @@ private fun LiveTvPlayerOverlay(
                                     bottom = 4.dp
                                 )
                                 .clip(RoundedCornerShape(50))
-                                .background(Color(0xAA2F2314))
-                                .border(1.dp, LiveOrangeHighlight.copy(alpha = 0.7f), RoundedCornerShape(50))
+                                .background(if (searchHasFocus) Color(0xCC3C2B16) else Color(0xAA2F2314))
+                                .border(
+                                    width = if (searchHasFocus) 1.8.dp else 1.dp,
+                                    color = if (searchHasFocus) LiveFocusRim else LiveOrangeHighlight.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(50)
+                                )
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1622,6 +1760,31 @@ private fun LiveTvPlayerOverlay(
                                 cursorBrush = SolidColor(LiveGoldIconTint),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .focusRequester(searchFocusRequester)
+                                    .onFocusChanged { searchHasFocus = it.hasFocus }
+                                    .onPreviewKeyEvent { ev ->
+                                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (ev.key) {
+                                            Key.DirectionDown -> {
+                                                if (channels.isNotEmpty()) {
+                                                    focusedChannelIndex = 0
+                                                    focusChannelsList()
+                                                } else {
+                                                    false
+                                                }
+                                            }
+                                            Key.DirectionRight -> runCatching {
+                                                rightDockFocusRequester.requestFocus()
+                                                true
+                                            }.getOrDefault(false)
+                                            Key.Escape -> {
+                                                onToggleSearch()
+                                                focusChannelsList()
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    }
                                     .testTag("player_live_search_input")
                             )
                             if (searchQuery.isNotEmpty()) {
@@ -1755,6 +1918,7 @@ private fun LiveTvPlayerOverlay(
                     .border(1.1.dp, LiveGoldBorderBrush, dockShape)
                     .padding(horizontal = 4.dp, vertical = 10.dp)
                     .focusGroup()
+                    .onFocusChanged { dockHasFocus = it.hasFocus }
                     .pointerInput(Unit) {
                         detectTapGestures { /* absorb taps inside right action dock */ }
                     }

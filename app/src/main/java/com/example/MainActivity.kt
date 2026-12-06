@@ -224,9 +224,8 @@ private fun One24TvApp(container: AppContainer) {
                 title = { Text(stringResource(R.string.subscription_expired_title)) },
                 text = { Text(stringResource(R.string.subscription_expired_logout_msg)) },
                 confirmButton = {
-                    Button(
+                    com.example.ui.components.TvConfirmButton(
                         onClick = { mainViewModel.consumeSubscriptionExpiredNotice() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                         modifier = Modifier.testTag("subscription_expired_ok_button")
                     ) {
                         Text(stringResource(R.string.ok_label))
@@ -242,9 +241,8 @@ private fun One24TvApp(container: AppContainer) {
                 title = { Text(stringResource(R.string.device_mismatch_title)) },
                 text = { Text(stringResource(R.string.device_mismatch_logout_msg)) },
                 confirmButton = {
-                    Button(
+                    com.example.ui.components.TvConfirmButton(
                         onClick = { mainViewModel.consumeDeviceMismatchNotice() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                         modifier = Modifier.testTag("device_mismatch_ok_button")
                     ) {
                         Text(stringResource(R.string.ok_label))
@@ -261,9 +259,8 @@ private fun One24TvApp(container: AppContainer) {
                 title = { Text(stringResource(R.string.google_sign_in_button)) },
                 text = { Text(activeGoogleErr) },
                 confirmButton = {
-                    Button(
-                        onClick = { googleSignInError = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                    com.example.ui.components.TvConfirmButton(
+                        onClick = { googleSignInError = null }
                     ) {
                         Text(stringResource(R.string.ok_label))
                     }
@@ -272,6 +269,13 @@ private fun One24TvApp(container: AppContainer) {
         }
 
         val sessionUidKey = currentGoogleUser?.uid ?: "guest"
+        val safePopBackStack: () -> Unit = {
+            if (navController.previousBackStackEntry != null &&
+                navController.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+            ) {
+                navController.popBackStack()
+            }
+        }
 
         NavHost(
             navController = navController,
@@ -384,8 +388,9 @@ private fun One24TvApp(container: AppContainer) {
                 mainViewModel.autoCheckAppUpdateIfConfigured()
             }
 
-            LaunchedEffect(settings.autoPlayLastChannel, settings.lastChannelId) {
+            LaunchedEffect(settings.isLoggedIn, settings.autoPlayLastChannel, settings.lastChannelId) {
                 if (!autoPlayedOnce &&
+                    settings.isLoggedIn &&
                     settings.autoPlayLastChannel &&
                     settings.lastChannelId.isNotBlank() &&
                     settings.lastChannelName.isNotBlank()
@@ -506,7 +511,7 @@ private fun One24TvApp(container: AppContainer) {
             CatalogScreen(
                 contentType = route.contentType,
                 uiState = uiState,
-                onBack = { navController.popBackStack() },
+                onBack = safePopBackStack,
                 onSelectCategory = { id, obj -> catalogVm.selectCategory(id, obj) },
                 onVerifyPin = { pin -> catalogVm.verifyPinAndUnlock(pin) },
                 onDismissPinDialog = { catalogVm.dismissPinDialog() },
@@ -586,7 +591,7 @@ private fun One24TvApp(container: AppContainer) {
                 isLoading = isLoading,
                 isFavorite = isFavorite,
                 savedPositionMs = savedPositionMs,
-                onBack = { navController.popBackStack() },
+                onBack = safePopBackStack,
                 onToggleFavorite = { vm.toggleFavorite() },
                 onPlay = {
                     navController.navigate(
@@ -628,7 +633,7 @@ private fun One24TvApp(container: AppContainer) {
                 selectedSeason = selectedSeason,
                 isFavorite = isFavorite,
                 episodeProgressMap = episodeProgress,
-                onBack = { navController.popBackStack() },
+                onBack = safePopBackStack,
                 onSelectSeason = { vm.selectSeason(it) },
                 onToggleFavorite = { vm.toggleFavorite() },
                 onPlayEpisode = { ep ->
@@ -654,7 +659,7 @@ private fun One24TvApp(container: AppContainer) {
             FavoritesScreen(
                 favorites = favorites,
                 watchHistory = watchHistory,
-                onBack = { navController.popBackStack() },
+                onBack = safePopBackStack,
                 onFavoriteClick = { item ->
                     when (item.type) {
                         MediaContentType.LIVE -> navController.navigate(
@@ -664,6 +669,7 @@ private fun One24TvApp(container: AppContainer) {
                                 title = item.name,
                                 icon = item.icon,
                                 categoryId = item.categoryId,
+                                containerExtension = item.containerExtension,
                                 directSource = item.directSource
                             )
                         )
@@ -715,7 +721,7 @@ private fun One24TvApp(container: AppContainer) {
                     settings = settings,
                     virtualMac = localVirtualMac,
                     googleUserEmail = currentGoogleUser?.email,
-                    onBack = { navController.popBackStack() }
+                    onBack = safePopBackStack
                 )
             }
         }
@@ -734,7 +740,7 @@ private fun One24TvApp(container: AppContainer) {
                     onAdminUnbindById = { bindingId, onResult ->
                         mainViewModel.releaseDeviceBindingById(bindingId, onResult)
                     },
-                    onBack = { navController.popBackStack() },
+                    onBack = safePopBackStack,
                     onLanguageChange = { mainViewModel.setAppLanguage(it) },
                     onStreamFormatChange = { mainViewModel.setStreamFormat(it) },
                     onTimeFormat24hChange = { mainViewModel.setTimeFormat24h(it) },

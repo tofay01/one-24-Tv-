@@ -43,6 +43,12 @@ class UiScreensRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.After
+    fun tearDown() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.example.di.AppContainer.get(ctx).releaseLivePlayer()
+    }
+
     @Test
     fun dashboardScreen_displaysAllThreeCompactTilesAndBars() {
         val settings = UserSettings(
@@ -1528,5 +1534,120 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("settings_update_repo_input").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_check_update_button").performScrollTo().performClick()
         org.junit.Assert.assertEquals("tofay01/one-24-Tv-", checkedRepo)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_searchBarAutoFocuses_andUpDownMovesBetweenSearchAndChannels() {
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.LIVE,
+            streamId = "101",
+            title = "Channel One",
+            icon = "",
+            categoryId = "cat_1",
+            containerExtension = "",
+            directSource = ""
+        )
+        val categories = listOf(
+            CategoryItem(categoryId = "cat_1", categoryName = "Sports", type = MediaContentType.LIVE)
+        )
+        val channels = listOf(
+            ChannelItem(id = "101", name = "Channel One", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 1),
+            ChannelItem(id = "102", name = "Channel Two", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 2)
+        )
+        var searchQuery by mutableStateOf("")
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = categories,
+                    initialShowChannels = true,
+                    liveSearchQuery = searchQuery,
+                    onLiveSearchChange = { searchQuery = it },
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_dock_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_live_search_input").assertIsDisplayed().assertIsFocused()
+
+        composeRule.onNodeWithTag("player_live_search_input").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channel_row_101").assertIsFocused()
+
+        composeRule.onNodeWithTag("player_channel_row_101").performKeyInput {
+            pressKey(Key.DirectionUp)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_live_search_input").assertIsFocused()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_leftFromRightDockFocusesChannelsWithoutOpeningPackages() {
+        val activeMedia = ActiveMediaItem(
+            contentType = MediaContentType.LIVE,
+            streamId = "101",
+            title = "Channel One",
+            icon = "",
+            categoryId = "cat_1",
+            containerExtension = "",
+            directSource = ""
+        )
+        val categories = listOf(
+            CategoryItem(categoryId = "cat_1", categoryName = "Sports", type = MediaContentType.LIVE)
+        )
+        val channels = listOf(
+            ChannelItem(id = "101", name = "Channel One", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 1)
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = activeMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = categories,
+                    initialShowChannels = true,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channel_row_101").assertIsFocused()
+
+        composeRule.onNodeWithTag("player_channel_row_101").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_dock_search").assertIsFocused()
+
+        composeRule.onNodeWithTag("player_dock_search").performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channel_row_101").assertIsFocused()
+        composeRule.onNodeWithTag("player_packages_overlay").assertDoesNotExist()
     }
 }

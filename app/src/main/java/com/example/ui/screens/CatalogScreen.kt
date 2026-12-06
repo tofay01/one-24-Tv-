@@ -325,10 +325,18 @@ fun CatalogScreen(
                     }
                 }
 
+                val searchFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(searchExpanded) {
+                    if (searchExpanded) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        runCatching { searchFocusRequester.requestFocus() }
+                    }
+                }
                 AnimatedVisibility(visible = searchExpanded || uiState.searchQuery.isNotEmpty()) {
                     SearchInputBar(
                         query = uiState.searchQuery,
-                        onQueryChange = onSearchChange
+                        onQueryChange = onSearchChange,
+                        focusRequester = searchFocusRequester
                     )
                 }
 
@@ -466,7 +474,8 @@ private fun CatalogHeaderIconButton(
 @Composable
 private fun SearchInputBar(
     query: String,
-    onQueryChange: (String) -> Unit
+    onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
     OutlinedTextField(
         value = query,
@@ -501,6 +510,7 @@ private fun SearchInputBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .focusRequester(focusRequester)
             .testTag("catalog_search_input")
     )
 }
