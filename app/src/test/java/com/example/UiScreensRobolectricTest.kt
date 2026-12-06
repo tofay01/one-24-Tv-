@@ -1650,4 +1650,81 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("player_channel_row_101").assertIsFocused()
         composeRule.onNodeWithTag("player_packages_overlay").assertDoesNotExist()
     }
+
+    @Config(qualifiers = "w960dp-h540dp-land")
+    @Test
+    fun movieDetailScreen_tvLayout_displaysFullSynopsisActionsAndCastWithoutCutoff() {
+        val longPlot = "Une adolescente se lie d'amitié avec un extraterrestre échoué et tente de le protéger contre des forces gouvernementales secrètes tout au long d'un voyage périlleux."
+        val detail = com.example.domain.model.VodInfoDetail(
+            vodId = "901",
+            name = "XENO",
+            cover = "",
+            backdrop = "",
+            plot = longPlot,
+            cast = "Lulu Wilson, Wrenn Schmidt, Trae Romano, Omari Hardwick",
+            director = "Matthew Loren Oates",
+            genre = "Aventure, Drame, Science-Fiction",
+            releaseDate = "2025-09-19",
+            duration = "103 Min",
+            rating = "6.8",
+            youtubeTrailer = "dQw4w9WgXcQ",
+            containerExtension = "mp4",
+            directSource = "",
+            certification = "PG-13+"
+        )
+        var playClicked = false
+        var favoriteClicked = false
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "fr") {
+                    com.example.ui.screens.MovieDetailScreen(
+                        detail = detail,
+                        isLoading = false,
+                        isFavorite = false,
+                        savedPositionMs = 0L,
+                        castPhotos = emptyMap(),
+                        onBack = {},
+                        onToggleFavorite = { favoriteClicked = true },
+                        onPlay = { playClicked = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("movie_title_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("movie_play_button").assertIsDisplayed().performClick()
+        org.junit.Assert.assertTrue(playClicked)
+
+        composeRule.onNodeWithTag("movie_trailer_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("movie_favorite_button").assertIsDisplayed().performClick()
+        org.junit.Assert.assertTrue(favoriteClicked)
+
+        // Full synopsis must be visible right on screen without bottom cutoff
+        composeRule.onNodeWithTag("movie_description_section").assertIsDisplayed()
+        composeRule.onNodeWithText(longPlot, substring = true).assertIsDisplayed()
+
+        // Credits and cast strip must be visible
+        composeRule.onNodeWithText("Matthew Loren Oates", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("movie_cast_strip").assertIsDisplayed()
+        composeRule.onNodeWithText("Lulu Wilson").assertIsDisplayed()
+    }
+
+    @Test
+    fun titlePosterResolver_parseImdbActorPhotoJson_picksMatchingPersonHeadshot() {
+        val sampleJson = """
+            {
+              "d": [
+                {"id": "tt123456", "l": "Lulu Wilson Movie", "i": {"imageUrl": "https://m.media-amazon.com/images/M/movie.jpg"}},
+                {"id": "nm5634211", "l": "Lulu Wilson", "i": {"imageUrl": "https://m.media-amazon.com/images/M/lulu._V1_.jpg"}}
+              ]
+            }
+        """.trimIndent()
+        val photo = com.example.data.remote.TitlePosterResolver.parseImdbActorPhotoJson(sampleJson, "Lulu Wilson")
+        org.junit.Assert.assertEquals(
+            "https://m.media-amazon.com/images/M/lulu._V1_QL80_UX450_.jpg",
+            photo
+        )
+    }
 }

@@ -98,6 +98,9 @@
     <string name="cast_label">Cast</string>
     <string name="genre_label">Genre</string>
     <string name="release_label">Release Year</string>
+    <string name="description_label">DESCRIPTION</string>
+    <string name="watch_trailer">TRAILER</string>
+    <string name="country_label">Country</string>
     <string name="no_description">No description available.</string>
 
     <!-- Player -->

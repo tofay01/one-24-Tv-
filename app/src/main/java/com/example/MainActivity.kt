@@ -585,12 +585,14 @@ private fun One24TvApp(container: AppContainer) {
             val isLoading by vm.isLoading.collectAsStateWithLifecycle()
             val isFavorite by vm.isFavorite.collectAsStateWithLifecycle()
             val savedPositionMs by vm.savedPositionMs.collectAsStateWithLifecycle()
+            val castPhotos by vm.castPhotos.collectAsStateWithLifecycle()
 
             MovieDetailScreen(
                 detail = detail,
                 isLoading = isLoading,
                 isFavorite = isFavorite,
                 savedPositionMs = savedPositionMs,
+                castPhotos = castPhotos,
                 onBack = safePopBackStack,
                 onToggleFavorite = { vm.toggleFavorite() },
                 onPlay = {

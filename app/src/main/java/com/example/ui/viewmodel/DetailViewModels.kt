@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSettings
+import com.example.data.remote.TitlePosterResolver
 import com.example.data.repository.IptvRepository
 import com.example.domain.model.MediaContentType
 import com.example.domain.model.SeriesInfoDetail
 import com.example.domain.model.VodInfoDetail
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +61,9 @@ class MovieDetailViewModel(
     private val _savedPositionMs = MutableStateFlow(0L)
     val savedPositionMs: StateFlow<Long> = _savedPositionMs.asStateFlow()
 
+    private val _castPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
+    val castPhotos: StateFlow<Map<String, String>> = _castPhotos.asStateFlow()
+
     private val settings: StateFlow<UserSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
 
@@ -83,6 +90,24 @@ class MovieDetailViewModel(
             val sKey = repository.serverKeyFor(settings.value.credentials)
             _savedPositionMs.value = repository.getSavedPositionMs(sKey, MediaContentType.VOD, vodId)
             _isLoading.value = false
+            val actorNames = info.cast
+                .split(',', '،', ';')
+                .map { it.trim() }
+                .filter { it.length >= 2 }
+                .distinct()
+                .take(10)
+            if (actorNames.isNotEmpty()) {
+                val resolved = coroutineScope {
+                    actorNames.map { actor ->
+                        async {
+                            actor to runCatching { TitlePosterResolver.resolveActorPhoto(actor) }.getOrDefault("")
+                        }
+                    }.awaitAll()
+                }.filter { it.second.isNotBlank() }.toMap()
+                if (resolved.isNotEmpty()) {
+                    _castPhotos.value = resolved
+                }
+            }
         }
     }
 

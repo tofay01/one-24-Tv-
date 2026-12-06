@@ -90,7 +90,9 @@ data class VodInfoDetail(
     val rating: String,
     val youtubeTrailer: String,
     val containerExtension: String,
-    val directSource: String
+    val directSource: String,
+    val certification: String = "",
+    val country: String = ""
 )
 
 data class EpisodeItem(

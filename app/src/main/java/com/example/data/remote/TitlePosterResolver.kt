@@ -37,6 +37,7 @@ object TitlePosterResolver {
 
     private val lookupSemaphore = Semaphore(3)
     private val resolvedCache = ConcurrentHashMap<String, List<String>>()
+    private val actorPhotoCache = ConcurrentHashMap<String, String>()
 
     private val LEADING_CHANNEL_PREFIX_REGEX = Regex(
         """^\s*(?:[\[(]?(?:FR|EN|US|UK|AR|ES|DE|IT|PT|TR|NL|BE|CH|CA|VOD|VIP|TOP|NEW|4K|UHD|FHD|HD|SD|MULTI|VF|VFF|VOSTFR|SUB)[\])]?\s*[:|\-–—/]+\s*)+""",
@@ -200,8 +201,64 @@ object TitlePosterResolver {
         candidates.toList()
     }
 
+    suspend fun resolveActorPhoto(
+        actorName: String,
+        fetcher: (suspend (String) -> String?)? = null
+    ): String = withContext(Dispatchers.IO) {
+        val cleanName = actorName.trim().replace(Regex("""\s+"""), " ")
+        if (cleanName.length < 2) return@withContext ""
+        val cacheKey = normalizeForMatch(cleanName)
+        if (cacheKey.isBlank()) return@withContext ""
+        if (fetcher == null) {
+            actorPhotoCache[cacheKey]?.let { return@withContext it }
+        }
+        val effectiveFetch: suspend (String) -> String? = fetcher ?: { url -> fetchJsonDefault(url) }
+        val encoded = urlEncodePathSegment(cleanName.lowercase(Locale.ROOT))
+        val url = "https://v3.sg.media-imdb.com/suggestion/x/$encoded.json"
+
+        val resolved = if (fetcher != null) {
+            effectiveFetch(url)?.let { parseImdbActorPhotoJson(it, cleanName) }.orEmpty()
+        } else {
+            lookupSemaphore.withPermit {
+                actorPhotoCache[cacheKey]?.let { return@withPermit it }
+                val photo = effectiveFetch(url)?.let { parseImdbActorPhotoJson(it, cleanName) }.orEmpty()
+                actorPhotoCache[cacheKey] = photo
+                photo
+            }
+        }
+        resolved
+    }
+
+    internal fun parseImdbActorPhotoJson(rawJson: String, actorName: String): String {
+        return runCatching {
+            val root = JSONObject(XtreamParser.cleanJsonStart(rawJson))
+            val arr = root.optJSONArray("d") ?: return ""
+            val normTarget = normalizeForMatch(actorName)
+            var bestScore = 0
+            var bestUrl = ""
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                if (!id.startsWith("nm")) continue
+                val rawImg = obj.optJSONObject("i")?.optString("imageUrl", "")?.trim().orEmpty()
+                if (rawImg.isBlank()) continue
+                val candidateName = obj.optString("l", "").trim()
+                val score = scoreTitleMatch(normTarget, normalizeForMatch(candidateName))
+                if (score > bestScore) {
+                    val resized = resizeImdbImageUrl(rawImg)
+                    if (resized.isNotBlank()) {
+                        bestScore = score
+                        bestUrl = resized
+                    }
+                }
+            }
+            bestUrl
+        }.getOrDefault("")
+    }
+
     fun clearCache() {
         resolvedCache.clear()
+        actorPhotoCache.clear()
     }
 
     private fun buildQueryList(parsed: CleanedMediaTitle, alternateNames: List<String>): List<String> {

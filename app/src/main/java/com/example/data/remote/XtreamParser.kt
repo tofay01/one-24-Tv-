@@ -535,7 +535,13 @@ object XtreamParser {
             rating = info.optStringSafe("rating"),
             youtubeTrailer = info.optStringSafe("youtube_trailer"),
             containerExtension = movieData.optStringSafe("container_extension", "mp4"),
-            directSource = movieData.optStringSafe("direct_source")
+            directSource = movieData.optStringSafe("direct_source"),
+            certification = firstNonBlank(
+                info.optStringSafe("age"),
+                info.optStringSafe("mpaa_rating"),
+                info.optStringSafe("certification")
+            ),
+            country = info.optStringSafe("country")
         )
     }
 

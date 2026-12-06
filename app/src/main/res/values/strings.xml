@@ -98,6 +98,9 @@
     <string name="cast_label">طاقم التمثيل</string>
     <string name="genre_label">التصنيف</string>
     <string name="release_label">سنة الإصدار</string>
+    <string name="description_label">الوصف</string>
+    <string name="watch_trailer">إعلان الفيلم</string>
+    <string name="country_label">البلد</string>
     <string name="no_description">لا يتوفر وصف لهذا العمل.</string>
 
     <!-- Player -->
