@@ -1727,4 +1727,60 @@ class UiScreensRobolectricTest {
             photo
         )
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Config(qualifiers = "w960dp-h540dp-land")
+    @Test
+    fun movieDetailScreen_initialRemoteFocus_landsDirectlyOnPlayButtonAndConfirmPlays() {
+        val detail = com.example.domain.model.VodInfoDetail(
+            vodId = "902",
+            name = "Atlas",
+            cover = "",
+            backdrop = "",
+            plot = "Full movie overview.",
+            cast = "Actor One",
+            director = "Director One",
+            genre = "Action",
+            releaseDate = "2024-05-24",
+            duration = "120 Min",
+            rating = "7.5",
+            youtubeTrailer = "dQw4w9WgXcQ",
+            containerExtension = "mp4",
+            directSource = "",
+            certification = "PG-13"
+        )
+        var playCalls = 0
+
+        composeRule.setContent {
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "ar") {
+                    com.example.ui.screens.MovieDetailScreen(
+                        detail = detail,
+                        isLoading = false,
+                        isFavorite = false,
+                        savedPositionMs = 0L,
+                        castPhotos = emptyMap(),
+                        onBack = {},
+                        onToggleFavorite = {},
+                        onPlay = { playCalls++ }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("movie_play_button").assertIsFocused()
+
+        composeRule.onNodeWithTag("movie_play_button").performKeyInput {
+            keyDown(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, playCalls)
+
+        composeRule.onNodeWithTag("movie_play_button").performKeyInput {
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, playCalls)
+    }
 }

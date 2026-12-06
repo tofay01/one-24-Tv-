@@ -523,6 +523,9 @@ private fun One24TvApp(container: AppContainer) {
                 onRequestPosterFallbackWithUrl = { item, failedUrl ->
                     catalogVm.requestPosterFallback(item, failedUrl)
                 },
+                onRequestPosterFallbackSuspend = { item, failedUrl ->
+                    catalogVm.enrichMissingPosterSuspend(item, failedUrl)
+                },
                 onItemClick = { item ->
                     when (item.type) {
                         MediaContentType.LIVE -> {

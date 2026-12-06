@@ -239,6 +239,11 @@ class CatalogViewModel(
         }
     }
 
+    suspend fun enrichMissingPosterSuspend(item: ChannelItem, failedUrl: String = "") {
+        if (item.type == MediaContentType.LIVE) return
+        repository.enrichMissingPoster(item, failedUrl)
+    }
+
     private data class QuerySpec(
         val settings: UserSettings,
         val categoryId: String,

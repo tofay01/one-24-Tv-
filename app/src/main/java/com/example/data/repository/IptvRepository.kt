@@ -47,7 +47,7 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 
 private const val SESSION_IDLE_REVERIFY_MS = 90_000L
-private const val CURRENT_POSTER_CACHE_VERSION = 4
+private const val CURRENT_POSTER_CACHE_VERSION = 5
 
 class SubscriptionExpiredException : IllegalStateException("Subscription expired")
 class DeviceBoundElsewhereException : IllegalStateException("Account bound to another device")
@@ -94,7 +94,7 @@ class IptvRepository(
 
     private val sessionRefreshMutex = Mutex()
     private val posterMigrationMutex = Mutex()
-    private val posterEnrichSemaphore = Semaphore(6)
+    private val posterEnrichSemaphore = Semaphore(10)
     private val attemptedFallbackSignatureKeys = ConcurrentHashMap.newKeySet<String>()
     private val inFlightPosterEnrichKeys = ConcurrentHashMap.newKeySet<String>()
     private val titleLookupAttemptedKeys = ConcurrentHashMap.newKeySet<String>()
@@ -707,7 +707,8 @@ class IptvRepository(
                     val effectiveIcon = when {
                         resolvedServerIcon.isBlank() && previousIcon.isNotBlank() -> previousIcon
                         serverIconPreviouslyFailed && previousIcon.isNotBlank() -> previousIcon
-                        previousIsResolvedLookup && !isResolvedFallbackPosterUrl(resolvedServerIcon) -> previousIcon
+                        resolvedServerIcon.isNotBlank() && !serverIconPreviouslyFailed -> resolvedServerIcon
+                        previousIsResolvedLookup -> previousIcon
                         else -> resolvedServerIcon
                     }
                     CachedChannelEntity(
@@ -1556,7 +1557,7 @@ class IptvRepository(
                 if (resolvedBackdrop.isBlank()) {
                     resolvedBackdrop = resolvedCover
                 }
-                if (resolvedFallbackIcon.isBlank() && resolvedCover.isNotBlank() && settings.isLoggedIn) {
+                if (resolvedCover.isNotBlank() && resolvedCover != resolvedFallbackIcon && settings.isLoggedIn) {
                     runCatching { dao.updateChannelIcon(compKey, resolvedCover) }
                 }
                 parsed.copy(
@@ -1651,7 +1652,7 @@ class IptvRepository(
                 if (resolvedBackdrop.isBlank()) {
                     resolvedBackdrop = resolvedCover
                 }
-                if (resolvedFallbackIcon.isBlank() && resolvedCover.isNotBlank() && settings.isLoggedIn) {
+                if (resolvedCover.isNotBlank() && resolvedCover != resolvedFallbackIcon && settings.isLoggedIn) {
                     runCatching { dao.updateChannelIcon(compKey, resolvedCover) }
                 }
                 parsed.copy(

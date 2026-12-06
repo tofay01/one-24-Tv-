@@ -146,7 +146,8 @@ fun CatalogScreen(
     onItemClick: (ChannelItem) -> Unit,
     onLoadMore: () -> Unit = {},
     onRequestPosterFallback: (ChannelItem) -> Unit = {},
-    onRequestPosterFallbackWithUrl: ((ChannelItem, String) -> Unit)? = null
+    onRequestPosterFallbackWithUrl: ((ChannelItem, String) -> Unit)? = null,
+    onRequestPosterFallbackSuspend: (suspend (ChannelItem, String) -> Unit)? = null
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -426,6 +427,7 @@ fun CatalogScreen(
                             onRequestPosterFallback(item)
                         }
                     },
+                    onRequestPosterFallbackSuspend = onRequestPosterFallbackSuspend,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -701,6 +703,7 @@ private fun CatalogContentArea(
     onToggleFavorite: (ChannelItem) -> Unit,
     onItemClick: (ChannelItem) -> Unit,
     onRequestPosterFallback: (ChannelItem, String) -> Unit,
+    onRequestPosterFallbackSuspend: (suspend (ChannelItem, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (isLoading && items.isEmpty()) {
@@ -796,7 +799,8 @@ private fun CatalogContentArea(
                     compact = compact,
                     onClick = { onItemClick(item) },
                     onToggleFavorite = { onToggleFavorite(item) },
-                    onRequestPosterFallback = onRequestPosterFallback
+                    onRequestPosterFallback = onRequestPosterFallback,
+                    onRequestPosterFallbackSuspend = onRequestPosterFallbackSuspend
                 )
             }
         }
@@ -945,7 +949,8 @@ private fun MediaPosterCard(
     compact: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onRequestPosterFallback: (ChannelItem, String) -> Unit
+    onRequestPosterFallback: (ChannelItem, String) -> Unit,
+    onRequestPosterFallbackSuspend: (suspend (ChannelItem, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -958,13 +963,26 @@ private fun MediaPosterCard(
     var imageFailed by remember(resolvedPosterUrl) { mutableStateOf(false) }
     var retryNonce by remember(resolvedPosterUrl) { mutableIntStateOf(0) }
 
-    LaunchedEffect(item.id, resolvedPosterUrl, imageFailed) {
-        if (item.type != MediaContentType.LIVE && (resolvedPosterUrl.isBlank() || imageFailed)) {
-            onRequestPosterFallback(item, resolvedPosterUrl)
-            if (imageFailed && resolvedPosterUrl.isNotBlank() && retryNonce == 0) {
-                delay(2500L)
+    LaunchedEffect(item.id, resolvedPosterUrl, imageFailed, retryNonce) {
+        if (item.type == MediaContentType.LIVE) return@LaunchedEffect
+        if (resolvedPosterUrl.isBlank()) {
+            if (onRequestPosterFallbackSuspend != null) {
+                onRequestPosterFallbackSuspend(item, "")
+            } else {
+                onRequestPosterFallback(item, "")
+            }
+        } else if (imageFailed) {
+            if (retryNonce == 0) {
+                // Retry once before declaring the server poster dead so transient concurrency hiccups recover cleanly.
+                delay(700L)
                 retryNonce = 1
                 imageFailed = false
+            } else {
+                if (onRequestPosterFallbackSuspend != null) {
+                    onRequestPosterFallbackSuspend(item, resolvedPosterUrl)
+                } else {
+                    onRequestPosterFallback(item, resolvedPosterUrl)
+                }
             }
         }
     }

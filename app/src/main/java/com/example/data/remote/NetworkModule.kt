@@ -12,9 +12,12 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
+import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -167,10 +170,32 @@ object NetworkModule {
         val contentType = response.header("Content-Type").orEmpty().lowercase()
         val contentLength = response.header("Content-Length")?.trim()?.toLongOrNull()
         if (contentLength == 0L) return true
-        return contentType.startsWith("text/") ||
+        if (contentType.startsWith("text/") ||
             contentType.contains("application/json") ||
             contentType.contains("application/xml") ||
-            contentType.contains("xhtml")
+            contentType.contains("xhtml") ||
+            contentType.contains("svg")
+        ) {
+            return true
+        }
+        val peeked = runCatching { response.peekBody(128).string() }.getOrNull()
+        if (peeked != null) {
+            val trimmed = peeked.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            if (trimmed.isEmpty() && contentLength == null) return true
+            if (!contentType.startsWith("image/") && (
+                    trimmed.startsWith("<!", ignoreCase = true) ||
+                        trimmed.startsWith("<html", ignoreCase = true) ||
+                        trimmed.startsWith("<head", ignoreCase = true) ||
+                        trimmed.startsWith("<xml", ignoreCase = true) ||
+                        trimmed.startsWith("<svg", ignoreCase = true) ||
+                        trimmed.startsWith("{") ||
+                        trimmed.startsWith("[")
+                    )
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun buildFallbackImageRequests(
@@ -269,10 +294,17 @@ object NetworkModule {
             addCandidate(ua = BROWSER_IMAGE_USER_AGENT, referer = rootReferer)
 
             val toggledScheme = if (reqUrl.scheme.equals("http", ignoreCase = true)) "https" else "http"
-            val defaultPortForToggled = if (toggledScheme == "https") 443 else 80
+            val toggledPort = when {
+                toggledScheme == "https" && reqUrl.port == 8080 -> 8443
+                toggledScheme == "https" && reqUrl.port == 2095 -> 2096
+                toggledScheme == "http" && reqUrl.port == 8443 -> 8080
+                toggledScheme == "http" && reqUrl.port == 2096 -> 2095
+                toggledScheme == "https" -> 443
+                else -> 80
+            }
             val schemeToggledUrl = reqUrl.newBuilder()
                 .scheme(toggledScheme)
-                .port(defaultPortForToggled)
+                .port(toggledPort)
                 .build()
             addCandidate(url = schemeToggledUrl, ua = DESKTOP_IMAGE_USER_AGENT, referer = null)
         }
@@ -287,18 +319,18 @@ object NetworkModule {
      */
     val imageOkHttpClient: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 48
-            maxRequestsPerHost = 16
+            maxRequests = 64
+            maxRequestsPerHost = 24
         }
         OkHttpClient.Builder()
             .dns(ipv4FirstDns)
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(12, 60, TimeUnit.SECONDS))
+            .connectionPool(ConnectionPool(16, 60, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(22, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(14, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
@@ -310,7 +342,8 @@ object NetworkModule {
                     reqUrl.host.equals(activeHttpUrl.host, ignoreCase = true)
 
                 val ua = if (isSameIptvHost) activeUserAgent else DESKTOP_IMAGE_USER_AGENT
-                val acceptHeader = "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5"
+                // Omit image/avif so Cloudflare/CDNs do not serve AVIF to Android TV < 12 boxes lacking AVIF BitmapFactory support.
+                val acceptHeader = "image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5"
                 val prepared = original.newBuilder()
                     .header("User-Agent", ua)
                     .header("Accept", acceptHeader)
@@ -329,6 +362,12 @@ object NetworkModule {
                     return@addInterceptor response
                 }
 
+                val initialTransportFailure = response == null && (
+                    lastThrowable is SocketTimeoutException ||
+                        lastThrowable is ConnectException ||
+                        lastThrowable is UnknownHostException
+                    )
+
                 val fallbacks = buildFallbackImageRequests(
                     baseReq = prepared,
                     reqUrl = reqUrl,
@@ -338,6 +377,13 @@ object NetworkModule {
                 )
 
                 for (fallbackReq in fallbacks) {
+                    val sameEndpointAsInitial =
+                        fallbackReq.url.scheme == reqUrl.scheme &&
+                            fallbackReq.url.host.equals(reqUrl.host, ignoreCase = true) &&
+                            fallbackReq.url.port == reqUrl.port
+                    if (initialTransportFailure && sameEndpointAsInitial) {
+                        continue
+                    }
                     response?.close()
                     response = null
                     val attemptResp = try {
@@ -444,12 +490,14 @@ object NetworkModule {
     private val TMDB_HASH_PATH_REGEX =
         Regex("""^/?[A-Za-z0-9_-]{20,}\.(jpg|jpeg|png|webp)(\?.*)?$""", RegexOption.IGNORE_CASE)
     private val TMDB_SIZE_PREFIX_REGEX =
-        Regex("""^(w\d+|original)/[A-Za-z0-9_/-]+\.(jpg|jpeg|png|webp)(\?.*)?$""", RegexOption.IGNORE_CASE)
+        Regex("""^/?(w\d+(?:_and_h\d+_[a-z0-9_]+)?|original)/[A-Za-z0-9_/-]+\.(jpg|jpeg|png|webp)(\?.*)?$""", RegexOption.IGNORE_CASE)
     private val BARE_DOMAIN_URL_REGEX =
         Regex("""^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(:\d+)?/.*""")
+    private val IMAGE_FILENAME_HASH_REGEX =
+        Regex("""#(?=.*\.(?:jpg|jpeg|png|webp)(?:$|\?))""", RegexOption.IGNORE_CASE)
 
     fun sanitizeImageUrl(raw: String): String {
-        var cleaned = raw.trim()
+        var cleaned = raw.trim().replace("\\\"", "\"")
         if (cleaned.startsWith("[") && cleaned.endsWith("]")) {
             cleaned = cleaned.substring(1, cleaned.length - 1).trim()
             if (cleaned.contains(",")) {
@@ -457,6 +505,9 @@ object NetworkModule {
             }
         }
         cleaned = cleaned.trim('"', '\'', ' ')
+        if (cleaned.startsWith("data:image/", ignoreCase = true)) {
+            return cleaned
+        }
         if (cleaned.contains(",http", ignoreCase = true)) {
             cleaned = cleaned.substringBefore(",http").trim('"', '\'', ' ')
         }
@@ -483,6 +534,9 @@ object NetworkModule {
             .replace("}", "%7D")
             .replace("|", "%7C")
             .replace("^", "%5E")
+        if (IMAGE_FILENAME_HASH_REGEX.containsMatchIn(cleaned)) {
+            cleaned = cleaned.replace(IMAGE_FILENAME_HASH_REGEX, "%23")
+        }
         // Fix double-scheme typos from panel databases (e.g., "http://https://..." or "http:/...")
         when {
             cleaned.startsWith("http://https://", ignoreCase = true) ->
@@ -520,6 +574,9 @@ object NetworkModule {
     fun resolvePosterUrl(rawUrl: String, hostUrl: String = activeHostUrl): String {
         val sanitized = sanitizeImageUrl(rawUrl)
         if (sanitized.isBlank()) return ""
+        if (sanitized.startsWith("data:image/", ignoreCase = true)) {
+            return sanitized
+        }
         if (sanitized.startsWith("http://image.tmdb.org/", ignoreCase = true)) {
             return "https://" + sanitized.substring("http://".length)
         }
@@ -536,7 +593,7 @@ object NetworkModule {
             return "https://image.tmdb.org/${sanitized.trimStart('/')}"
         }
         if (TMDB_SIZE_PREFIX_REGEX.matches(sanitized)) {
-            return "https://image.tmdb.org/t/p/$sanitized"
+            return "https://image.tmdb.org/t/p/${sanitized.trimStart('/')}"
         }
         if (TMDB_HASH_PATH_REGEX.matches(sanitized)) {
             return "https://image.tmdb.org/t/p/w500/${sanitized.trimStart('/')}"
@@ -559,6 +616,18 @@ object NetworkModule {
         if (activeHttp != null && reqHttp != null) {
             val activeHost = activeHttp.host
             val reqHost = reqHttp.host
+            val isLoopbackOrLegacyHost = reqHost.equals("localhost", ignoreCase = true) ||
+                reqHost == "127.0.0.1" ||
+                reqHost == "0.0.0.0" ||
+                (reqHost.equals(LEGACY_DEFAULT_HOST, ignoreCase = true) && !activeHost.equals(LEGACY_DEFAULT_HOST, ignoreCase = true))
+            if (isLoopbackOrLegacyHost) {
+                return reqHttp.newBuilder()
+                    .scheme(activeHttp.scheme)
+                    .host(activeHost)
+                    .port(activeHttp.port)
+                    .build()
+                    .toString()
+            }
             if (reqHost.equals(activeHost, ignoreCase = true)) {
                 val activePort = activeHttp.port
                 val reqPort = reqHttp.port

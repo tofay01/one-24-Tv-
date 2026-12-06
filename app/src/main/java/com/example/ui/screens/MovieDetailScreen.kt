@@ -61,17 +61,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -87,7 +91,9 @@ import com.example.R
 import com.example.data.remote.NetworkModule
 import com.example.domain.model.VodInfoDetail
 import com.example.ui.components.FormatUtils
+import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.AmberGold
+import kotlinx.coroutines.delay
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
@@ -103,6 +109,7 @@ private val CinemaPillBorder = Color(0xCCA4ADFF)
 private val CinemaFocusFill = Color(0xFFFF6D00)
 private val CinemaFocusRim = Color(0xFFFFE57F)
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MovieDetailScreen(
     detail: VodInfoDetail,
@@ -132,11 +139,27 @@ fun MovieDetailScreen(
             .distinct()
             .take(12)
     }
+    val inputModeManager = LocalInputModeManager.current
     val playFocusRequester = remember { FocusRequester() }
+    var playHasFocus by remember(detail.vodId) { mutableStateOf(false) }
+    var initialPlayFocusGranted by remember(detail.vodId) { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { playFocusRequester.requestFocus() }
+    LaunchedEffect(detail.vodId) {
+        if (initialPlayFocusGranted) return@LaunchedEffect
+        repeat(16) { attempt ->
+            withFrameNanos { }
+            if (playHasFocus) {
+                initialPlayFocusGranted = true
+                return@LaunchedEffect
+            }
+            runCatching {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+                playFocusRequester.requestFocus()
+            }
+            if (attempt >= 2) {
+                delay(24L)
+            }
+        }
     }
 
     val openTrailer: () -> Unit = {
@@ -258,6 +281,10 @@ fun MovieDetailScreen(
                             castMembers = castMembers,
                             castPhotos = castPhotos,
                             playFocusRequester = playFocusRequester,
+                            onPlayFocusChanged = { hasFocus ->
+                                playHasFocus = hasFocus
+                                if (hasFocus) initialPlayFocusGranted = true
+                            },
                             onPlay = onPlay,
                             onWatchTrailer = openTrailer,
                             onToggleFavorite = onToggleFavorite
@@ -312,6 +339,10 @@ fun MovieDetailScreen(
                         savedPositionMs = savedPositionMs,
                         trailerAvailable = trailerUri != null,
                         playFocusRequester = playFocusRequester,
+                        onPlayFocusChanged = { hasFocus ->
+                            playHasFocus = hasFocus
+                            if (hasFocus) initialPlayFocusGranted = true
+                        },
                         onPlay = onPlay,
                         onWatchTrailer = openTrailer,
                         onToggleFavorite = onToggleFavorite
@@ -338,6 +369,7 @@ private fun MovieDetailsRightContent(
     castMembers: List<String>,
     castPhotos: Map<String, String>,
     playFocusRequester: FocusRequester,
+    onPlayFocusChanged: (Boolean) -> Unit,
     onPlay: () -> Unit,
     onWatchTrailer: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -349,6 +381,7 @@ private fun MovieDetailsRightContent(
         savedPositionMs = savedPositionMs,
         trailerAvailable = trailerAvailable,
         playFocusRequester = playFocusRequester,
+        onPlayFocusChanged = onPlayFocusChanged,
         onPlay = onPlay,
         onWatchTrailer = onWatchTrailer,
         onToggleFavorite = onToggleFavorite
@@ -458,6 +491,7 @@ private fun MovieActionButtonsRow(
     savedPositionMs: Long,
     trailerAvailable: Boolean,
     playFocusRequester: FocusRequester,
+    onPlayFocusChanged: (Boolean) -> Unit,
     onPlay: () -> Unit,
     onWatchTrailer: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -482,6 +516,7 @@ private fun MovieActionButtonsRow(
             modifier = Modifier
                 .weight(1.15f)
                 .focusRequester(playFocusRequester)
+                .onFocusChanged { onPlayFocusChanged(it.hasFocus) }
                 .testTag("movie_play_button")
         )
 
@@ -539,6 +574,7 @@ private fun MoviePillActionButton(
         modifier = modifier
             .scale(scale)
             .height(48.dp)
+            .onDpadConfirmKeyDown(enabled = focused, onConfirm = onClick)
     ) {
         Icon(
             imageVector = icon,

@@ -978,4 +978,184 @@ class XtreamParserTest {
                 db.close()
             }
         }
+
+    @Test
+    fun resolvePosterUrl_fixesLocalhostLegacyHostHashFilenamesDataUriAndTmdbPresets() {
+        val host = "http://line.r221126.biz:8080"
+        assertEquals(
+            "http://line.r221126.biz:8080/images/posters/film.jpg",
+            NetworkModule.resolvePosterUrl("http://127.0.0.1:8080/images/posters/film.jpg", host)
+        )
+        assertEquals(
+            "http://line.r221126.biz:8080/posters/series.png",
+            NetworkModule.resolvePosterUrl("http://localhost/posters/series.png", host)
+        )
+        assertEquals(
+            "http://line.r221126.biz:8080/images/legacy.jpg",
+            NetworkModule.resolvePosterUrl("http://20272028.com:2095/images/legacy.jpg", host)
+        )
+        assertEquals(
+            "http://line.r221126.biz:8080/posters/Movie%20%231.jpg",
+            NetworkModule.resolvePosterUrl("/posters/Movie #1.jpg", host)
+        )
+        assertEquals(
+            "https://image.tmdb.org/t/p/w600_and_h900_bestv2/abc123.jpg",
+            NetworkModule.resolvePosterUrl("/w600_and_h900_bestv2/abc123.jpg", host)
+        )
+        val dataUri = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+        assertEquals(
+            dataUri,
+            NetworkModule.resolvePosterUrl(dataUri, host)
+        )
+    }
+
+    @Test
+    fun parseVodStreams_handlesCaseInsensitiveKeysAndDataUri() {
+        val vodJson = """
+            [
+              {
+                "stream_id": 7001,
+                "name": "Case Key Film",
+                "StreamIcon": "",
+                "Poster_Big": "/posters/case_film.jpg",
+                "category_id": "10"
+              },
+              {
+                "stream_id": 7002,
+                "name": "TMDB Cover Film",
+                "cover_tmdb": "/w500/tmdbCover42.jpg",
+                "category_id": "10"
+              },
+              {
+                "stream_id": 7003,
+                "name": "Embedded Data Film",
+                "movie_cover": "data:image/png;base64,iVBORw0KGgo=",
+                "category_id": "10"
+              }
+            ]
+        """.trimIndent()
+        val parsed = XtreamParser.parseVodStreams(vodJson)
+        assertEquals(3, parsed.size)
+        assertEquals("/posters/case_film.jpg", parsed[0].icon)
+        assertEquals("https://image.tmdb.org/t/p/w500/tmdbCover42.jpg", parsed[1].icon)
+        assertEquals("data:image/png;base64,iVBORw0KGgo=", parsed[2].icon)
+    }
+
+    @Test
+    fun refreshSessionAndContent_prefersValidServerIconOverOldLookup_andDropsAvifAccept() =
+        kotlinx.coroutines.runBlocking {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val db = androidx.room.Room.inMemoryDatabaseBuilder(
+                ctx,
+                com.example.data.local.AppDatabase::class.java
+            ).allowMainThreadQueries().build()
+            val prefs = com.example.data.local.UserPreferencesRepository(ctx)
+
+            val oldLookupPoster = "https://m.media-amazon.com/images/M/oldLookup._V1_.jpg"
+            val serverPoster = "http://line.r221126.biz:8080/posters/server_poster.jpg"
+
+            val refreshApi = object : com.example.data.remote.XtreamApiService {
+                override suspend fun callApi(
+                    url: String,
+                    params: Map<String, String>,
+                    userAgent: String
+                ): retrofit2.Response<okhttp3.ResponseBody> {
+                    val action = params["action"].orEmpty()
+                    val json = when (action) {
+                        "" -> """{"user_info":{"username":"u1","auth":1,"status":"Active"},"server_info":{"url":"line.r221126.biz","port":"8080","server_protocol":"http"}}"""
+                        "get_live_categories" -> """[{"category_id":"1","category_name":"Live"}]"""
+                        "get_live_streams" -> """[{"stream_id":10,"name":"Ch 1","category_id":"1","num":1}]"""
+                        "get_vod_categories" -> """[{"category_id":"20","category_name":"Movies"}]"""
+                        "get_vod_streams" -> """[{"stream_id":9101,"name":"Server Embedded Movie","stream_icon":"/posters/server_poster.jpg","category_id":"20","num":1}]"""
+                        "get_series_categories" -> """[]"""
+                        "get_series" -> """[]"""
+                        else -> """[]"""
+                    }
+                    return retrofit2.Response.success(okhttp3.ResponseBody.create(null, json))
+                }
+            }
+
+            try {
+                val creds = com.example.domain.model.ServerCredentials(
+                    profileName = "ONE 24 TV",
+                    hostUrl = "http://line.r221126.biz:8080",
+                    username = "u1",
+                    password = "p1"
+                )
+                prefs.saveSession(
+                    creds,
+                    com.example.domain.model.AccountDetails(username = "u1", status = "Active", auth = 1)
+                )
+                val sKey = NetworkModule.buildServerKey(creds.hostUrl, creds.username)
+                val compKey = "${sKey}_VOD_9101"
+                db.iptvDao().replaceContent(
+                    serverKey = sKey,
+                    type = com.example.domain.model.MediaContentType.VOD.name,
+                    categories = listOf(
+                        com.example.data.local.CachedCategoryEntity(
+                            compositeKey = "${sKey}_VOD_20",
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            categoryId = "20",
+                            categoryName = "Movies",
+                            sortOrder = 0
+                        )
+                    ),
+                    channels = listOf(
+                        com.example.data.local.CachedChannelEntity(
+                            compositeKey = compKey,
+                            serverKey = sKey,
+                            contentType = com.example.domain.model.MediaContentType.VOD.name,
+                            itemId = "9101",
+                            name = "Server Embedded Movie",
+                            icon = oldLookupPoster,
+                            categoryId = "20",
+                            streamNumber = 1,
+                            directSource = "",
+                            containerExtension = "mp4",
+                            rating = "",
+                            epgChannelId = "",
+                            hasArchive = false,
+                            addedTimestamp = 0L
+                        )
+                    )
+                )
+
+                val repo = com.example.data.repository.IptvRepository(refreshApi, db.iptvDao(), prefs)
+                val refreshRes = repo.refreshSessionAndContent()
+                assertTrue(refreshRes.isSuccess)
+
+                val vodAfterRefresh = db.iptvDao()
+                    .observeChannels(sKey, com.example.domain.model.MediaContentType.VOD.name)
+                    .first()
+                assertEquals(
+                    serverPoster,
+                    vodAfterRefresh.firstOrNull { it.compositeKey == compKey }?.icon
+                )
+
+                val capturedAccept = mutableListOf<String>()
+                val inspectingClient = NetworkModule.imageOkHttpClient.newBuilder()
+                    .addInterceptor { chain ->
+                        capturedAccept += chain.request().header("Accept").orEmpty()
+                        okhttp3.Response.Builder()
+                            .request(chain.request())
+                            .protocol(okhttp3.Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .header("Content-Type", "image/jpeg")
+                            .body(okhttp3.ResponseBody.create(null, byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
+                            .build()
+                    }
+                    .build()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    inspectingClient.newCall(
+                        okhttp3.Request.Builder().url("http://line.r221126.biz:8080/posters/test.jpg").build()
+                    ).execute().close()
+                }
+                assertTrue(capturedAccept.isNotEmpty())
+                assertTrue(capturedAccept.all { it.isNotBlank() && !it.contains("avif", ignoreCase = true) })
+            } finally {
+                db.close()
+            }
+        }
 }
