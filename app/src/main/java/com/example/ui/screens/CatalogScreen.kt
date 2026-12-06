@@ -108,6 +108,7 @@ import com.example.domain.model.SortOrder
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ParentalPinDialog
 import com.example.ui.components.onDpadConfirmKeyDown
+import com.example.ui.components.onDpadConfirmKeyUp
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
@@ -1021,7 +1022,7 @@ private fun MediaPosterCard(
                 color = if (isFocused) CatalogFocusBorder else Color(0xFF3B2412),
                 shape = cardShape
             )
-            .onDpadConfirmKeyDown(enabled = isFocused, onConfirm = onClick)
+            .onDpadConfirmKeyUp(enabled = isFocused, onConfirm = onClick)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

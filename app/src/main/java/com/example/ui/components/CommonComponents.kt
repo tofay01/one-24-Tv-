@@ -106,6 +106,43 @@ fun Modifier.onDpadConfirmKeyDown(
     }
 }
 
+fun Modifier.onDpadConfirmKeyUp(
+    enabled: Boolean = true,
+    onConfirm: () -> Unit
+): Modifier = composed {
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnConfirm by rememberUpdatedState(onConfirm)
+    var pressedConfirmDown by remember { mutableStateOf(false) }
+
+    onPreviewKeyEvent { ev ->
+        val isConfirm = ev.key == Key.DirectionCenter ||
+            ev.key == Key.Enter ||
+            ev.key == Key.NumPadEnter
+        if (!isConfirm) return@onPreviewKeyEvent false
+        when (ev.type) {
+            KeyEventType.KeyDown -> {
+                if (!currentEnabled) return@onPreviewKeyEvent false
+                if (ev.nativeKeyEvent.repeatCount == 0) {
+                    pressedConfirmDown = true
+                }
+                true
+            }
+            KeyEventType.KeyUp -> {
+                if (pressedConfirmDown) {
+                    pressedConfirmDown = false
+                    if (currentEnabled) {
+                        currentOnConfirm()
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+}
+
 @Composable
 fun TvConfirmButton(
     onClick: () -> Unit,

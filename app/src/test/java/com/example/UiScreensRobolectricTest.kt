@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -1845,5 +1846,139 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("player_loading_indicator").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun catalogScreen_vodCard_waitsForKeyUpBeforeSelecting() {
+        val state = CatalogUiState(
+            categories = listOf(
+                CategoryItem(
+                    categoryId = "vod_action",
+                    categoryName = "Action Movies",
+                    type = MediaContentType.VOD
+                )
+            ),
+            items = listOf(
+                ChannelItem(
+                    id = "202",
+                    name = "Desert Horizon",
+                    icon = "",
+                    type = MediaContentType.VOD,
+                    categoryId = "vod_action",
+                    rating = "8.5"
+                )
+            )
+        )
+        var selectedClicks = 0
+
+        composeRule.setContent {
+            One24TvTheme {
+                CatalogScreen(
+                    contentType = MediaContentType.VOD,
+                    uiState = state,
+                    onBack = {},
+                    onSelectCategory = { _, _ -> },
+                    onVerifyPin = { true },
+                    onDismissPinDialog = {},
+                    onSearchChange = {},
+                    onSortChange = {},
+                    onToggleFavorite = {},
+                    onItemClick = { selectedClicks++ }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("poster_card_202")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("poster_card_202").assertIsFocused()
+
+        composeRule.onNodeWithTag("poster_card_202").performKeyInput {
+            keyDown(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, selectedClicks)
+
+        composeRule.onNodeWithTag("poster_card_202").performKeyInput {
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, selectedClicks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Config(qualifiers = "w960dp-h540dp-land")
+    @Test
+    fun movieDetailScreen_ignoresOrphanConfirmKeyUp_untilFreshConfirmPress() {
+        val detail = com.example.domain.model.VodInfoDetail(
+            vodId = "903",
+            name = "Solaris",
+            cover = "",
+            backdrop = "",
+            plot = "Overview.",
+            cast = "Actor One",
+            director = "Director One",
+            genre = "Sci-Fi",
+            releaseDate = "2025-01-01",
+            duration = "110 Min",
+            rating = "8.0",
+            youtubeTrailer = "",
+            containerExtension = "mp4",
+            directSource = "",
+            certification = "PG-13"
+        )
+        var playCalls = 0
+        lateinit var hostView: android.view.View
+
+        composeRule.setContent {
+            hostView = androidx.compose.ui.platform.LocalView.current
+            One24TvTheme {
+                com.example.ui.components.ProvideAppLocale(languageCode = "fr") {
+                    com.example.ui.screens.MovieDetailScreen(
+                        detail = detail,
+                        isLoading = false,
+                        isFavorite = false,
+                        savedPositionMs = 0L,
+                        castPhotos = emptyMap(),
+                        onBack = {},
+                        onToggleFavorite = {},
+                        onPlay = { playCalls++ }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("movie_play_button").assertIsFocused()
+
+        // Orphan KeyUp & repeat KeyDown carried over from selecting the movie in catalog must NOT auto-play
+        composeRule.runOnUiThread {
+            hostView.dispatchKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            )
+            hostView.dispatchKeyEvent(
+                android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER)
+            )
+            hostView.dispatchKeyEvent(
+                android.view.KeyEvent(0L, 0L, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER, 1)
+            )
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(0, playCalls)
+
+        // Fresh KeyDown + KeyUp inside MovieDetailScreen plays exactly once
+        composeRule.onNodeWithTag("movie_play_button").performKeyInput {
+            keyDown(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, playCalls)
+
+        composeRule.onNodeWithTag("movie_play_button").performKeyInput {
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, playCalls)
     }
 }

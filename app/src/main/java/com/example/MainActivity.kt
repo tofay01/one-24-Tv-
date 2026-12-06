@@ -527,6 +527,9 @@ private fun One24TvApp(container: AppContainer) {
                     catalogVm.enrichMissingPosterSuspend(item, failedUrl)
                 },
                 onItemClick = { item ->
+                    val canNavigate = navController.currentBackStackEntry
+                        ?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+                    if (!canNavigate) return@CatalogScreen
                     when (item.type) {
                         MediaContentType.LIVE -> {
                             navController.navigate(
@@ -539,7 +542,9 @@ private fun One24TvApp(container: AppContainer) {
                                     containerExtension = item.containerExtension,
                                     directSource = item.directSource
                                 )
-                            )
+                            ) {
+                                launchSingleTop = true
+                            }
                         }
                         MediaContentType.VOD -> {
                             navController.navigate(
@@ -552,7 +557,9 @@ private fun One24TvApp(container: AppContainer) {
                                     directSource = item.directSource,
                                     rating = item.rating
                                 )
-                            )
+                            ) {
+                                launchSingleTop = true
+                            }
                         }
                         MediaContentType.SERIES -> {
                             navController.navigate(
@@ -563,7 +570,9 @@ private fun One24TvApp(container: AppContainer) {
                                     categoryId = item.categoryId,
                                     rating = item.rating
                                 )
-                            )
+                            ) {
+                                launchSingleTop = true
+                            }
                         }
                     }
                 }
@@ -666,6 +675,9 @@ private fun One24TvApp(container: AppContainer) {
                 watchHistory = watchHistory,
                 onBack = safePopBackStack,
                 onFavoriteClick = { item ->
+                    val canNavigate = navController.currentBackStackEntry
+                        ?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+                    if (!canNavigate) return@FavoritesScreen
                     when (item.type) {
                         MediaContentType.LIVE -> navController.navigate(
                             PlayerRoute(
@@ -677,7 +689,9 @@ private fun One24TvApp(container: AppContainer) {
                                 containerExtension = item.containerExtension,
                                 directSource = item.directSource
                             )
-                        )
+                        ) {
+                            launchSingleTop = true
+                        }
                         MediaContentType.VOD -> navController.navigate(
                             MovieDetailRoute(
                                 vodId = item.id,
@@ -688,7 +702,9 @@ private fun One24TvApp(container: AppContainer) {
                                 directSource = item.directSource,
                                 rating = item.rating
                             )
-                        )
+                        ) {
+                            launchSingleTop = true
+                        }
                         MediaContentType.SERIES -> navController.navigate(
                             SeriesDetailRoute(
                                 seriesId = item.id,
@@ -697,7 +713,9 @@ private fun One24TvApp(container: AppContainer) {
                                 categoryId = item.categoryId,
                                 rating = item.rating
                             )
-                        )
+                        ) {
+                            launchSingleTop = true
+                        }
                     }
                 },
                 onToggleFavorite = { mainViewModel.toggleFavorite(it) },

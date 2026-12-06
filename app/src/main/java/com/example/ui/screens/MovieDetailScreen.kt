@@ -73,6 +73,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -143,13 +148,19 @@ fun MovieDetailScreen(
     val playFocusRequester = remember { FocusRequester() }
     var playHasFocus by remember(detail.vodId) { mutableStateOf(false) }
     var initialPlayFocusGranted by remember(detail.vodId) { mutableStateOf(false) }
+    var canAcceptConfirmKey by remember(detail.vodId) { mutableStateOf(false) }
+    var sawConfirmDownInsideDetail by remember(detail.vodId) { mutableStateOf(false) }
 
     LaunchedEffect(detail.vodId) {
-        if (initialPlayFocusGranted) return@LaunchedEffect
+        if (initialPlayFocusGranted) {
+            canAcceptConfirmKey = true
+            return@LaunchedEffect
+        }
         repeat(16) { attempt ->
             withFrameNanos { }
             if (playHasFocus) {
                 initialPlayFocusGranted = true
+                canAcceptConfirmKey = true
                 return@LaunchedEffect
             }
             runCatching {
@@ -160,6 +171,7 @@ fun MovieDetailScreen(
                 delay(24L)
             }
         }
+        canAcceptConfirmKey = true
     }
 
     val openTrailer: () -> Unit = {
@@ -177,6 +189,32 @@ fun MovieDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF040B20))
+            .onPreviewKeyEvent { ev ->
+                val isConfirm = ev.key == Key.DirectionCenter ||
+                    ev.key == Key.Enter ||
+                    ev.key == Key.NumPadEnter
+                if (!isConfirm) return@onPreviewKeyEvent false
+                when (ev.type) {
+                    KeyEventType.KeyDown -> {
+                        if (!canAcceptConfirmKey || ev.nativeKeyEvent.repeatCount > 0) {
+                            true
+                        } else {
+                            sawConfirmDownInsideDetail = true
+                            false
+                        }
+                    }
+                    KeyEventType.KeyUp -> {
+                        if (!sawConfirmDownInsideDetail) {
+                            // Absorb orphan KeyUp carried over from CatalogScreen/FavoritesScreen
+                            true
+                        } else {
+                            sawConfirmDownInsideDetail = false
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            }
     ) {
         // Atmospheric full-bleed cinematic backdrop
         if (resolvedBackdrop.isNotBlank()) {
