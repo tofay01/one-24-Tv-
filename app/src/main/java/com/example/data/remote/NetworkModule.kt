@@ -240,21 +240,6 @@ object NetworkModule {
             if (initialUa != IPTV_USER_AGENT) {
                 addCandidate(ua = IPTV_USER_AGENT)
             }
-            if (reqUrl.port != 80) {
-                val port80Url = reqUrl.newBuilder()
-                    .scheme("http")
-                    .port(80)
-                    .build()
-                addCandidate(url = port80Url, ua = DESKTOP_IMAGE_USER_AGENT)
-            }
-            if (!reqUrl.scheme.equals("https", ignoreCase = true) || reqUrl.port != 443) {
-                val https443Url = reqUrl.newBuilder()
-                    .scheme("https")
-                    .port(443)
-                    .build()
-                addCandidate(url = https443Url, ua = DESKTOP_IMAGE_USER_AGENT)
-            }
-            addCandidate(ua = DALVIK_USER_AGENT)
         } else {
             if (reqUrl.host.equals(LEGACY_DEFAULT_HOST, ignoreCase = true) && activeHttpUrl != null) {
                 val migratedUrl = reqUrl.newBuilder()
@@ -361,6 +346,9 @@ object NetworkModule {
                 if (response != null && !isInvalidImageResponse(response)) {
                     return@addInterceptor response
                 }
+                if (isSameIptvHost && response != null && (response.code == 404 || response.code == 410)) {
+                    return@addInterceptor response
+                }
 
                 val initialTransportFailure = response == null && (
                     lastThrowable is SocketTimeoutException ||
@@ -424,7 +412,7 @@ object NetworkModule {
             .dns(ipv4FirstDns)
             .cookieJar(inMemoryCookieJar)
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(16, 90, TimeUnit.SECONDS))
+            .connectionPool(ConnectionPool(16, 120, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)

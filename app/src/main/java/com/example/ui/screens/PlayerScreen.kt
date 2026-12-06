@@ -327,6 +327,7 @@ fun PlayerScreen(
 
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
+    var showCenterSpinner by remember(activeMedia.streamId, isLive) { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var triedFallback by remember(activeMedia.streamId, activeMedia.primaryUrl) { mutableStateOf(false) }
     var currentUrl by remember(activeMedia.streamId, activeMedia.primaryUrl) {
@@ -413,6 +414,18 @@ fun PlayerScreen(
         }
     }
 
+    // Keep Live TV zaps completely free of the annoying center spinner;
+    // only show it for VOD/Series if buffering genuinely stalls beyond 900ms.
+    LaunchedEffect(isLive, isBuffering, playbackError, activeMedia.streamId) {
+        showCenterSpinner = false
+        if (!isLive && isBuffering && playbackError == null) {
+            delay(900L)
+            if (isBuffering && playbackError == null && !exoPlayer.isPlaying) {
+                showCenterSpinner = true
+            }
+        }
+    }
+
     // Load active media URL into ExoPlayer at 0ms on initial open, single zaps & list clicks;
     // preserve decoders by calling setMediaItem directly without stop()/clearMediaItems() on zaps.
     LaunchedEffect(activeMedia.streamId, currentUrl, isLive, playbackReloadNonce, localRetryNonce) {
@@ -423,7 +436,7 @@ fun PlayerScreen(
             if (playbackReloadNonce > 0 || localRetryNonce > 0 || hadError) {
                 stopCurrentStreamImmediately()
             } else if (isLive && pendingZapDebounce) {
-                delay(65L)
+                delay(40L)
             }
             pendingZapDebounce = false
             hasLoadedFirstStream = true
@@ -433,20 +446,19 @@ fun PlayerScreen(
         }
     }
 
-    // Watchdog: fail over quickly (4.5s Live / 8s VOD) if stream stalls silently in buffering
+    // Watchdog: fail over quickly (2.5s Live / 6s VOD) if stream stalls silently in buffering,
+    // trying the alternate container format immediately before a full session re-verification.
     LaunchedEffect(activeMedia.streamId, currentUrl, isBuffering, playbackError, playbackReloadNonce, localRetryNonce, isLive) {
         if (!isBuffering || playbackError != null || currentUrl.isBlank()) return@LaunchedEffect
-        delay(if (isLive) 4_500L else 8_000L)
+        delay(if (isLive) 2_500L else 6_000L)
         if (isBuffering && playbackError == null && !exoPlayer.isPlaying && exoPlayer.playbackState != Player.STATE_READY) {
-            if (!recoveryTriggeredForMedia) {
+            val fb = currentActiveMedia.fallbackUrl
+            if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
+                triedFallback = true
+                currentUrl = fb
+            } else if (!recoveryTriggeredForMedia) {
                 recoveryTriggeredForMedia = true
                 currentOnRecoverSession()
-            } else {
-                val fb = currentActiveMedia.fallbackUrl
-                if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
-                    triedFallback = true
-                    currentUrl = fb
-                }
             }
         }
     }
@@ -487,6 +499,13 @@ fun PlayerScreen(
                     exoPlayer.playWhenReady = true
                     return
                 }
+                val fb = currentActiveMedia.fallbackUrl
+                if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
+                    pendingZapDebounce = false
+                    triedFallback = true
+                    currentUrl = fb
+                    return
+                }
                 if (!recoveryTriggeredForMedia) {
                     recoveryTriggeredForMedia = true
                     isBuffering = true
@@ -494,15 +513,8 @@ fun PlayerScreen(
                     currentOnRecoverSession()
                     return
                 }
-                val fb = currentActiveMedia.fallbackUrl
-                if (!triedFallback && fb.isNotBlank() && fb != currentUrl) {
-                    pendingZapDebounce = false
-                    triedFallback = true
-                    currentUrl = fb
-                } else {
-                    isBuffering = false
-                    playbackError = error.localizedMessage ?: "Playback failed"
-                }
+                isBuffering = false
+                playbackError = error.localizedMessage ?: "Playback failed"
             }
         }
         exoPlayer.addListener(listener)
@@ -850,10 +862,12 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (isBuffering && playbackError == null) {
+        if (showCenterSpinner && playbackError == null) {
             CircularProgressIndicator(
                 color = LiveOrangeHighlight,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .testTag("player_loading_indicator")
             )
         }
 
@@ -2391,10 +2405,10 @@ private fun buildPlaybackMediaItem(url: String, isLive: Boolean): MediaItem {
         }
         builder.setLiveConfiguration(
             MediaItem.LiveConfiguration.Builder()
-                .setTargetOffsetMs(800L)
-                .setMinOffsetMs(250L)
-                .setMaxOffsetMs(3_000L)
-                .setMaxPlaybackSpeed(1.06f)
+                .setTargetOffsetMs(2_500L)
+                .setMinOffsetMs(500L)
+                .setMaxOffsetMs(10_000L)
+                .setMaxPlaybackSpeed(1.04f)
                 .build()
         )
     }

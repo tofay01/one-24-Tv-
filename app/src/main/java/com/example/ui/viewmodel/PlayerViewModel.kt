@@ -169,10 +169,7 @@ class PlayerViewModel(
 
     init {
         val lastVerified = repository.lastVerifiedAtMs
-        val idleBeforePlayback = lastVerified == 0L || (System.currentTimeMillis() - lastVerified) > 90_000L
-        if (idleBeforePlayback) {
-            NetworkModule.evictIdleAndStaleConnections()
-        }
+        val idleBeforePlayback = lastVerified == 0L || (System.currentTimeMillis() - lastVerified) > 300_000L
 
         if (initialContentType == MediaContentType.LIVE && initialStreamId.isBlank()) {
             resolveAndPreparePreferredLiveChannel()
@@ -293,7 +290,7 @@ class PlayerViewModel(
             )
             epgAndSaveJob = viewModelScope.launch {
                 if (item.contentType == MediaContentType.LIVE) {
-                    delay(1_200L)
+                    delay(1_800L)
                     repository.saveWatchProgress(
                         serverKey = repository.serverKeyFor(cached.credentials),
                         type = MediaContentType.LIVE,
@@ -339,7 +336,7 @@ class PlayerViewModel(
             )
 
             if (item.contentType == MediaContentType.LIVE) {
-                delay(1_200L)
+                delay(1_800L)
                 repository.saveWatchProgress(
                     serverKey = repository.serverKeyFor(s.credentials),
                     type = MediaContentType.LIVE,

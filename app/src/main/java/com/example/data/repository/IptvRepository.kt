@@ -46,7 +46,7 @@ import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 
-private const val SESSION_IDLE_REVERIFY_MS = 90_000L
+private const val SESSION_IDLE_REVERIFY_MS = 300_000L
 private const val CURRENT_POSTER_CACHE_VERSION = 5
 
 class SubscriptionExpiredException : IllegalStateException("Subscription expired")
@@ -100,6 +100,7 @@ class IptvRepository(
     private val titleLookupAttemptedKeys = ConcurrentHashMap.newKeySet<String>()
     private val failedPosterUrlsByKey = ConcurrentHashMap<String, MutableSet<String>>()
     private val discoveredPosterCandidatesByKey = ConcurrentHashMap<String, List<String>>()
+    private val shortEpgCache = ConcurrentHashMap<String, Pair<Long, List<EpgProgram>>>()
 
     private val _subscriptionExpiredNotice = MutableStateFlow(false)
     val subscriptionExpiredNotice: StateFlow<Boolean> = _subscriptionExpiredNotice.asStateFlow()
@@ -443,11 +444,9 @@ class IptvRepository(
             }
 
             // On forced recovery after playback error/stall, drop half-open sockets and expired session cookies.
-            // On soft pre-idle re-verification, evict only idle/stale pooled sockets so active playback isn't cut mid-connect.
+            // On soft pre-idle re-verification, preserve warm TCP sockets so playback starts without cold handshakes.
             if (forceRefresh) {
                 NetworkModule.resetConnectionsAndCookies()
-            } else {
-                NetworkModule.evictIdleAndStaleConnections()
             }
 
             val candidates = buildCandidateHosts(
@@ -1466,6 +1465,11 @@ class IptvRepository(
     }
 
     suspend fun getShortEpg(streamId: String): List<EpgProgram> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val cached = shortEpgCache[streamId]
+        if (cached != null && (now - cached.first) < 90_000L) {
+            return@withContext cached.second
+        }
         val settings = prefs.settingsFlow.first()
         if (!settings.isLoggedIn || settings.credentials.hostUrl.isBlank()) return@withContext emptyList()
         val url = NetworkModule.buildPlayerApiUrl(settings.credentials.hostUrl)
@@ -1480,7 +1484,9 @@ class IptvRepository(
             )
         ) ?: return@withContext emptyList()
         try {
-            XtreamParser.parseShortEpg(raw, settings.timeFormat24h)
+            XtreamParser.parseShortEpg(raw, settings.timeFormat24h).also { list ->
+                shortEpgCache[streamId] = System.currentTimeMillis() to list
+            }
         } catch (_: Throwable) {
             emptyList()
         }

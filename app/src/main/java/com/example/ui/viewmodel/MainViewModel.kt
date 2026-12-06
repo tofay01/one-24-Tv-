@@ -250,7 +250,6 @@ class MainViewModel(
     }
 
     fun onAppForegrounded() {
-        NetworkModule.evictIdleAndStaleConnections()
         viewModelScope.launch {
             val current = repository.latestSettings ?: repository.settingsFlow.first()
             if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {
@@ -263,9 +262,8 @@ class MainViewModel(
 
     fun preparePlaybackAfterIdle() {
         val lastVerified = repository.lastVerifiedAtMs
-        val idleTooLong = lastVerified == 0L || (System.currentTimeMillis() - lastVerified) > 60_000L
+        val idleTooLong = lastVerified == 0L || (System.currentTimeMillis() - lastVerified) > 300_000L
         if (!idleTooLong) return
-        NetworkModule.evictIdleAndStaleConnections()
         viewModelScope.launch {
             val current = repository.latestSettings ?: repository.settingsFlow.first()
             if (current.isLoggedIn && current.credentials.hostUrl.isNotBlank() && current.credentials.username.isNotBlank()) {

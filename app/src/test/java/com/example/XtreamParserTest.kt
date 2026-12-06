@@ -1158,4 +1158,34 @@ class XtreamParserTest {
                 db.close()
             }
         }
+
+    @Test
+    fun imageOkHttpClient_doesNotRetrySameHost404() = kotlinx.coroutines.runBlocking {
+        val previousHost = NetworkModule.activeHostUrl
+        NetworkModule.activeHostUrl = "http://line.r221126.biz:8080"
+        var callCount = 0
+        try {
+            val client = NetworkModule.imageOkHttpClient.newBuilder()
+                .addInterceptor { chain ->
+                    callCount++
+                    okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(404)
+                        .message("Not Found")
+                        .body(okhttp3.ResponseBody.create(null, "Not Found"))
+                        .build()
+                }
+                .build()
+            val code = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                client.newCall(
+                    okhttp3.Request.Builder().url("http://line.r221126.biz:8080/logos/missing.png").build()
+                ).execute().use { it.code }
+            }
+            assertEquals(404, code)
+            assertEquals(1, callCount)
+        } finally {
+            NetworkModule.activeHostUrl = previousHost
+        }
+    }
 }

@@ -1783,4 +1783,67 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         org.junit.Assert.assertEquals(1, playCalls)
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun livePlayerScreen_neverShowsCenterBufferingSpinner_whenLoadingOrZapping() {
+        val channels = listOf(
+            ChannelItem(id = "101", name = "Channel One", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 1),
+            ChannelItem(id = "102", name = "Channel Two", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 2)
+        )
+        var currentMedia by mutableStateOf(
+            ActiveMediaItem(
+                contentType = MediaContentType.LIVE,
+                streamId = "101",
+                title = "Channel One",
+                icon = "",
+                categoryId = "cat_1",
+                containerExtension = "",
+                directSource = "",
+                primaryUrl = "http://line.r221126.biz:8080/live/u/p/101.ts",
+                fallbackUrl = "http://line.r221126.biz:8080/live/u/p/101.m3u8"
+            )
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = currentMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = listOf(CategoryItem("cat_1", "Sports", MediaContentType.LIVE)),
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = { ch ->
+                        currentMedia = ActiveMediaItem(
+                            contentType = MediaContentType.LIVE,
+                            streamId = ch.id,
+                            title = ch.name,
+                            icon = ch.icon,
+                            categoryId = ch.categoryId,
+                            containerExtension = "",
+                            directSource = "",
+                            primaryUrl = "http://line.r221126.biz:8080/live/u/p/${ch.id}.ts",
+                            fallbackUrl = "http://line.r221126.biz:8080/live/u/p/${ch.id}.m3u8"
+                        )
+                    },
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_loading_indicator").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("player_root").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_loading_indicator").assertDoesNotExist()
+    }
 }
