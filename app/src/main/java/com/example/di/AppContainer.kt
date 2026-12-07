@@ -14,6 +14,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import coil.ImageLoader
@@ -112,8 +114,15 @@ class AppContainer(context: Context) {
             val extractorsFactory = DefaultExtractorsFactory()
                 .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
                 .setTsExtractorTimestampSearchBytes(32 * 1024)
+            val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy(6) {
+                override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                    val delayMs = super.getRetryDelayMsFor(loadErrorInfo)
+                    return if (delayMs == C.TIME_UNSET) C.TIME_UNSET else delayMs.coerceAtMost(2_500L)
+                }
+            }
             val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-                .setLiveTargetOffsetMs(2_500L)
+                .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                .setLiveTargetOffsetMs(4_000L)
             val renderersFactory = DefaultRenderersFactory(targetApp)
                 .forceEnableMediaCodecAsynchronousQueueing()
                 .setEnableDecoderFallback(true)
@@ -127,7 +136,7 @@ class AppContainer(context: Context) {
                     .build()
             }
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(2_500, 12_000, 50, 150)
+                .setBufferDurationsMs(6_000, 25_000, 80, 750)
                 .setBackBuffer(0, false)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()

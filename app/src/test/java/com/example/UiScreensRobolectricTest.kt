@@ -1981,4 +1981,92 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         org.junit.Assert.assertEquals(1, playCalls)
     }
+
+    @Test
+    fun networkModule_evictStaleStreamingConnections_preservesActiveCookies() {
+        val url = okhttp3.HttpUrl.Builder()
+            .scheme("http")
+            .host("line.r221126.biz")
+            .port(8080)
+            .addPathSegment("live")
+            .build()
+        val cookie = okhttp3.Cookie.Builder()
+            .domain("line.r221126.biz")
+            .path("/")
+            .name("edge_session")
+            .value("token_123")
+            .build()
+
+        val jar = com.example.data.remote.NetworkModule.streamingOkHttpClient.cookieJar
+        jar.saveFromResponse(url, listOf(cookie))
+        org.junit.Assert.assertEquals(1, jar.loadForRequest(url).size)
+
+        com.example.data.remote.NetworkModule.evictStaleStreamingConnections()
+        com.example.data.remote.NetworkModule.clearDnsCache()
+        org.junit.Assert.assertEquals(1, jar.loadForRequest(url).size)
+
+        com.example.data.remote.NetworkModule.resetConnectionsAndCookies()
+        org.junit.Assert.assertTrue(jar.loadForRequest(url).isEmpty())
+    }
+
+    @Test
+    fun livePlayerScreen_appliesSustainedLiveWindowConfig_forTsAndHls() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val channels = listOf(
+            ChannelItem(id = "101", name = "Sports TS", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 1),
+            ChannelItem(id = "102", name = "News HLS", icon = "", type = MediaContentType.LIVE, categoryId = "cat_1", streamNumber = 2)
+        )
+        var currentMedia by mutableStateOf(
+            ActiveMediaItem(
+                contentType = MediaContentType.LIVE,
+                streamId = "101",
+                title = "Sports TS",
+                icon = "",
+                categoryId = "cat_1",
+                containerExtension = "",
+                directSource = "",
+                primaryUrl = "http://line.r221126.biz:8080/live/u/p/101.ts",
+                fallbackUrl = "http://line.r221126.biz:8080/live/u/p/101.m3u8"
+            )
+        )
+
+        composeRule.setContent {
+            One24TvTheme {
+                PlayerScreen(
+                    activeMedia = currentMedia,
+                    epgPrograms = emptyList(),
+                    liveChannels = channels,
+                    liveCategories = listOf(CategoryItem("cat_1", "General", MediaContentType.LIVE)),
+                    initialShowChannels = false,
+                    resumePromptPositionMs = null,
+                    nextEpisode = null,
+                    onBack = {},
+                    onSwitchChannel = {},
+                    onPlayNextEpisode = {},
+                    onDismissResumePrompt = {},
+                    onSaveProgress = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val player = com.example.di.AppContainer.get(ctx).acquireLivePlayer(ctx)
+        val tsLiveCfg = player.currentMediaItem?.liveConfiguration
+        org.junit.Assert.assertNotNull(tsLiveCfg)
+        org.junit.Assert.assertEquals(3_500L, tsLiveCfg!!.targetOffsetMs)
+        org.junit.Assert.assertEquals(20_000L, tsLiveCfg.maxOffsetMs)
+
+        currentMedia = currentMedia.copy(
+            streamId = "102",
+            title = "News HLS",
+            primaryUrl = "http://line.r221126.biz:8080/live/u/p/102.m3u8",
+            fallbackUrl = "http://line.r221126.biz:8080/live/u/p/102.ts"
+        )
+        composeRule.waitForIdle()
+        val hlsLiveCfg = player.currentMediaItem?.liveConfiguration
+        org.junit.Assert.assertNotNull(hlsLiveCfg)
+        org.junit.Assert.assertEquals(6_000L, hlsLiveCfg!!.targetOffsetMs)
+        org.junit.Assert.assertEquals(30_000L, hlsLiveCfg.maxOffsetMs)
+        org.junit.Assert.assertEquals(androidx.media3.common.MimeTypes.APPLICATION_M3U8, player.currentMediaItem?.localConfiguration?.mimeType)
+    }
 }

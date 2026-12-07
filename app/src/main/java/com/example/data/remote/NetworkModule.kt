@@ -444,12 +444,21 @@ object NetworkModule {
         runCatching { streamingOkHttpClient.connectionPool.evictAll() }
     }
 
+    fun evictStaleStreamingConnections() {
+        runCatching { streamingOkHttpClient.connectionPool.evictAll() }
+    }
+
+    fun clearDnsCache() {
+        dnsCache.clear()
+    }
+
     fun clearSessionCookies() {
         cookieStore.clear()
     }
 
     fun resetConnectionsAndCookies() {
         clearSessionCookies()
+        clearDnsCache()
         evictIdleAndStaleConnections()
     }
 
