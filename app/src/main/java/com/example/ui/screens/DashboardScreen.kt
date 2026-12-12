@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -563,7 +562,7 @@ fun DashboardScreen(
                             ) {
                                 LuxuryPortraitTile(
                                     title = liveTitle,
-                                    drawableRes = R.drawable.img_dz_star_live,
+                                    drawableRes = R.drawable.img_card_live_tv,
                                     isCompact = !isWide,
                                     focusRequester = tileFocusRequesters[0],
                                     onFocused = { announceTileFocus(0, playAudio = initialFocusGranted) },
@@ -577,7 +576,7 @@ fun DashboardScreen(
                                 )
                                 LuxuryPortraitTile(
                                     title = moviesTitle,
-                                    drawableRes = R.drawable.img_dz_star_movies,
+                                    drawableRes = R.drawable.img_card_movies,
                                     isCompact = !isWide,
                                     focusRequester = tileFocusRequesters[1],
                                     onFocused = { announceTileFocus(1, playAudio = initialFocusGranted) },
@@ -591,7 +590,7 @@ fun DashboardScreen(
                                 )
                                 LuxuryPortraitTile(
                                     title = seriesTitle,
-                                    drawableRes = R.drawable.img_dz_star_series,
+                                    drawableRes = R.drawable.img_card_series,
                                     isCompact = !isWide,
                                     focusRequester = tileFocusRequesters[2],
                                     onFocused = { announceTileFocus(2, playAudio = initialFocusGranted) },
@@ -1019,70 +1018,64 @@ private fun LuxuryPortraitTile(
             )
         }
 
-        // Inner gold-bordered rectangle bounds measured from bg_card_mandala_frame:
-        // Left ~13.6%, Right ~14.1%, Top ~13.8%, Bottom ~13.8%, plus clean breathing inset
+        // Inner gold-bordered rectangle bounds measured from bg_card_mandala_frame (736x1030):
+        // Left x=100 (13.6%), Right x=632 (85.9%), Top y=142 (13.8%), Bottom y=888 (86.2%)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = tileWidth * 0.146f,
-                    end = tileWidth * 0.150f,
-                    top = tileHeight * 0.148f,
-                    bottom = tileHeight * 0.148f
-                ),
+                    start = tileWidth * 0.139f,
+                    end = tileWidth * 0.144f,
+                    top = tileHeight * 0.140f,
+                    bottom = tileHeight * 0.140f
+                )
+                .testTag("${testTag}_artwork"),
             contentAlignment = Alignment.Center
         ) {
-            // Star medallion centered proportionally inside the inner gold rectangle
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .aspectRatio(580f / 540f),
-                contentAlignment = Alignment.Center
-            ) {
-                val emblemWidth = maxWidth
-                val emblemHeight = maxHeight
-                val labelFontSp = remember(emblemWidth, isCompact) {
-                    val raw = emblemWidth.value * (if (isCompact) 0.095f else 0.082f)
-                    raw.coerceIn(6.5f, 13.5f).sp
-                }
+            Image(
+                painter = painterResource(id = drawableRes),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
-                Image(
-                    painter = painterResource(id = drawableRes),
-                    contentDescription = title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+        // Card title placed in the bottom-right dark-blue channel between inner frame (y=888) and gold dot line (y=964)
+        val labelFontSp = remember(tileWidth, isCompact) {
+            val raw = tileWidth.value * (if (isCompact) 0.072f else 0.062f)
+            raw.coerceIn(6.0f, 15.0f).sp
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = tileWidth * 0.36f,
+                    end = tileWidth * 0.075f,
+                    top = tileHeight * 0.864f,
+                    bottom = tileHeight * 0.063f
                 )
-
-                // Crisp localized golden title centered cleanly inside the dark emerald plaque
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = emblemHeight * 0.198f)
-                        .width(emblemWidth * 0.50f)
-                        .height(emblemHeight * 0.122f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = labelFontSp,
-                        lineHeight = labelFontSp * 1.15f,
-                        color = if (isFocused) Color.White else GoldHighlight,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = if (isCompact) (-0.1).sp else 0.3.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            shadow = Shadow(
-                                color = if (isFocused) Color(0xFF000000) else Color(0xFF020C03),
-                                offset = Offset(0f, 2f),
-                                blurRadius = if (isFocused) 7f else 4f
-                            )
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                .testTag("${testTag}_label"),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = title,
+                fontSize = labelFontSp,
+                lineHeight = labelFontSp * 1.05f,
+                color = if (isFocused) Color.White else GoldHighlight,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = if (isCompact) (-0.1).sp else 0.3.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    shadow = Shadow(
+                        color = Color(0xFF020B24),
+                        offset = Offset(0f, 2f),
+                        blurRadius = if (isFocused) 7f else 4f
                     )
-                }
-            }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

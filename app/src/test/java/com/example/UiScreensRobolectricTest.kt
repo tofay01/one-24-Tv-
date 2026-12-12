@@ -112,6 +112,19 @@ class UiScreensRobolectricTest {
             "Expected portrait card height > width for mandala frame, got $moviesBounds",
             moviesBounds.height > moviesBounds.width
         )
+        val liveArtBounds = composeRule.onNodeWithTag("card_live_tv_artwork", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val liveLabelBounds = composeRule.onNodeWithTag("card_live_tv_label", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Expected artwork ($liveArtBounds) to sit inside inner frame of Live card ($liveBounds)",
+            liveArtBounds.width > liveBounds.width * 0.65f && liveArtBounds.height > liveBounds.height * 0.65f
+        )
+        org.junit.Assert.assertTrue(
+            "Expected label ($liveLabelBounds) below artwork ($liveArtBounds) on bottom-right slot",
+            liveLabelBounds.top >= liveArtBounds.bottom - 2f &&
+                liveLabelBounds.left >= liveBounds.left + liveBounds.width * 0.30f
+        )
         composeRule.onNodeWithText("التلفزيون").assertIsDisplayed()
         composeRule.onNodeWithText("مكتبة الأفلام").assertIsDisplayed()
         composeRule.onNodeWithText("مكتبة المسلسلات").assertIsDisplayed()
