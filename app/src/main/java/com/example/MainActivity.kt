@@ -7,8 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,8 +79,6 @@ import com.example.ui.screens.PlayerScreen
 import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashIntroScreen
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.One24TvTheme
 import com.example.ui.viewmodel.CatalogViewModel
 import com.example.ui.viewmodel.MainViewModel

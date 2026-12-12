@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,9 +51,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,8 +61,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -221,56 +216,6 @@ fun TvDialogDismissButton(
         modifier = modifier.scale(scale),
         content = content
     )
-}
-
-@Composable
-fun One24BrandMark(
-    modifier: Modifier = Modifier,
-    compact: Boolean = false
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 40.dp else 54.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_one24_icon),
-                contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "ONE ",
-                fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.Black,
-                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                color = Color.White
-            )
-            Text(
-                text = "24",
-                fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                color = CrimsonPrimary
-            )
-            Text(
-                text = " Tv GOLD",
-                fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.Black,
-                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                color = Color.White
-            )
-        }
-    }
 }
 
 @Composable

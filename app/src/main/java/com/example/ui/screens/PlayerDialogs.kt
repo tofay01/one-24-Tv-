@@ -13,31 +13,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,9 +40,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
-import coil.compose.AsyncImage
 import com.example.R
-import com.example.domain.model.ChannelItem
 import com.example.domain.model.EpgProgram
 import com.example.ui.components.FormatUtils
 import com.example.ui.theme.AmberGold
@@ -153,112 +144,6 @@ fun EpgScheduleDialog(
         confirmButton = {
             TvDialogDismissButton(onClick = onDismiss) {
                 Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
-            }
-        }
-    )
-}
-
-@Composable
-fun ChannelSwitcherDialog(
-    channels: List<ChannelItem>,
-    currentStreamId: String,
-    onSelectChannel: (ChannelItem) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(channels, query) {
-        if (query.isBlank()) channels
-        else channels.filter { it.name.contains(query, ignoreCase = true) }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.player_channels)) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.search_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(filtered, key = { it.id }) { ch ->
-                        val isCurrent = ch.id == currentStreamId
-                        val rowInteraction = remember { MutableInteractionSource() }
-                        val rowFocused by rowInteraction.collectIsFocusedAsState()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    when {
-                                        rowFocused -> Color(0xFFFF6D00).copy(alpha = 0.28f)
-                                        isCurrent -> CrimsonPrimary.copy(alpha = 0.25f)
-                                        else -> ObsidianSurfaceElevated
-                                    }
-                                )
-                                .border(
-                                    width = if (rowFocused) 2.dp else 1.dp,
-                                    color = if (rowFocused) Color(0xFFFFE57F) else Color.Transparent,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable(
-                                    interactionSource = rowInteraction,
-                                    indication = LocalIndication.current
-                                ) {
-                                    onSelectChannel(ch)
-                                    onDismiss()
-                                }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (ch.icon.isNotBlank()) {
-                                AsyncImage(
-                                    model = ch.icon,
-                                    contentDescription = ch.name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.LiveTv,
-                                    contentDescription = null,
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = ch.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (isCurrent) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = CrimsonPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TvDialogDismissButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), fontWeight = FontWeight.SemiBold)
             }
         }
     )

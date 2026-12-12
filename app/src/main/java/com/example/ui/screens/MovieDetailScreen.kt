@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -99,8 +98,6 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.AmberGold
 import kotlinx.coroutines.delay
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.OutfitFontFamily

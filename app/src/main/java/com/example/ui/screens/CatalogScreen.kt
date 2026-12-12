@@ -110,7 +110,6 @@ import com.example.ui.components.ParentalPinDialog
 import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.components.onDpadConfirmKeyUp
 import com.example.ui.theme.AmberGold
-import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard

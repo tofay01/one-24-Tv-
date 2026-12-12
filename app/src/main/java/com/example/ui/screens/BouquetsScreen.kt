@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.CategoryItem
-import com.example.domain.model.MediaContentType
 import com.example.ui.components.LuxuryGeometricShardBackground
 import com.example.ui.components.onDpadConfirmKeyDown
 import com.example.ui.theme.OutfitFontFamily

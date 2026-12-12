@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSettings
-import com.example.data.remote.NetworkModule
 import com.example.data.repository.IptvRepository
 import com.example.domain.model.CategoryItem
 import com.example.domain.model.ChannelItem

@@ -5,10 +5,6 @@
     <string name="brand_subtitle">البث التلفزيوني المباشر والأفلام والمسلسلات</string>
     <string name="login_title">تسجيل الدخول</string>
     <string name="login_desc">أدخل اسم المستخدم وكلمة المرور لتسجيل الدخول في ONE 24 TV ROYAL</string>
-    <string name="profile_name_label">اسم الحساب (اختياري)</string>
-    <string name="profile_name_hint">مثال: اشتراكي الرئيسي</string>
-    <string name="host_url_label">رابط الخادم (Host URL)</string>
-    <string name="host_url_hint">http://line.r221126.biz:8080</string>
     <string name="username_label">اسم المستخدم</string>
     <string name="password_label">كلمة المرور</string>
     <string name="login_button">تسجيل الدخول</string>
@@ -37,13 +33,6 @@
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="skip_intro">تخطي</string>
-    <string name="server_options_toggle">إعدادات الخادم المتقدمة</string>
-    <string name="server_bound_badge">الخادم متصل: line.r221126.biz:8080</string>
-    <string name="change_server_host">تغيير الخادم</string>
-    <string name="server_host_dialog_title">تغيير رابط الخادم</string>
-    <string name="server_host_dialog_desc">أدخل رابط الخادم البديل إذا كان الخادم الحالي محجوباً أو لا يستجيب</string>
-    <string name="reset_default_host">الافتراضي</string>
-    <string name="setting_change_host">تغيير رابط الخادم (Host)</string>
 
     <!-- Dashboard -->
     <string name="section_live_tv">التلفزيون المباشر</string>
@@ -52,7 +41,6 @@
     <string name="tile_series">مكتبة المسلسلات</string>
     <string name="section_movies">الأفلام والسينما</string>
     <string name="section_series">المسلسلات والدراما</string>
-    <string name="section_epg">دليل البرامج</string>
     <string name="section_favorites">المفضلة</string>
     <string name="section_continue_watching">متابعة المشاهدة</string>
     <string name="section_account">معلومات الحساب</string>
@@ -60,10 +48,8 @@
     <string name="action_refresh">تحديث القنوات</string>
     <string name="refreshing_content">جاري تحديث القنوات والأفلام والمسلسلات...</string>
     <string name="refresh_success">تم تحديث المحتوى بنجاح</string>
-    <string name="continue_last_channel">استئناف آخر قناة</string>
     <string name="status_active">نشط</string>
     <string name="status_expired">منتهي</string>
-    <string name="dashboard_logout">تسجيل الخروج</string>
     <string name="dashboard_exit_app">إغلاق التطبيق</string>
     <string name="exit_app_confirm_title">إغلاق التطبيق</string>
     <string name="exit_app_confirm_msg">هل تريد إغلاق التطبيق بالكامل وتحرير ذاكرة الجهاز؟</string>
@@ -92,12 +78,8 @@
     <string name="add_favorite">إضافة للمفضلة</string>
     <string name="remove_favorite">إزالة من المفضلة</string>
     <string name="season_label">الموسم %1$d</string>
-    <string name="episode_label">الحلقة %1$d</string>
-    <string name="episodes_count">%1$d حلقة</string>
     <string name="director_label">المخرج</string>
-    <string name="cast_label">طاقم التمثيل</string>
     <string name="genre_label">التصنيف</string>
-    <string name="release_label">سنة الإصدار</string>
     <string name="description_label">الوصف</string>
     <string name="watch_trailer">إعلان الفيلم</string>
     <string name="country_label">البلد</string>
@@ -127,7 +109,6 @@
     <string name="account_expiry">تاريخ الانتهاء</string>
     <string name="account_connections">الاتصالات النشطة</string>
     <string name="account_created">تاريخ الإنشاء</string>
-    <string name="account_host">عنوان الخادم</string>
     <string name="account_timezone">المنطقة الزمنية</string>
     <string name="account_trial">حساب تجريبي</string>
     <string name="yes_label">نعم</string>
@@ -177,8 +158,6 @@
     <!-- App Updates (GitHub OTA) -->
     <string name="setting_updates_title">تحديث التطبيق (APK)</string>
     <string name="setting_updates_current_version">الإصدار الحالي: %1$s (بناء %2$d)</string>
-    <string name="setting_updates_repo_label">مستودع التحديثات</string>
-    <string name="setting_updates_repo_hint">tofay01/one-24-Tv-</string>
     <string name="setting_updates_check_button">البحث عن تحديث التطبيق</string>
     <string name="setting_updates_checking">جاري البحث عن التحديثات...</string>
     <string name="setting_updates_up_to_date">أنت تستخدم أحدث إصدار حالياً</string>

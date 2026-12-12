@@ -5,10 +5,6 @@
     <string name="brand_subtitle">TV en direct, Films et Séries</string>
     <string name="login_title">Connexion</string>
     <string name="login_desc">Entrez votre nom d\'utilisateur et mot de passe pour accéder à ONE 24 TV ROYAL</string>
-    <string name="profile_name_label">Nom du profil (optionnel)</string>
-    <string name="profile_name_hint">Ex : Abonnement principal</string>
-    <string name="host_url_label">URL du serveur</string>
-    <string name="host_url_hint">http://line.r221126.biz:8080</string>
     <string name="username_label">Nom d\'utilisateur</string>
     <string name="password_label">Mot de passe</string>
     <string name="login_button">Se connecter</string>
@@ -37,13 +33,6 @@
     <string name="show_password">Afficher le mot de passe</string>
     <string name="hide_password">Masquer le mot de passe</string>
     <string name="skip_intro">Passer</string>
-    <string name="server_options_toggle">Paramètres avancés du serveur</string>
-    <string name="server_bound_badge">Serveur connecté : line.r221126.biz:8080</string>
-    <string name="change_server_host">Changer de serveur</string>
-    <string name="server_host_dialog_title">Modifier l\'URL du serveur</string>
-    <string name="server_host_dialog_desc">Entrez une URL alternative si le serveur actuel est bloqué ou inaccessible</string>
-    <string name="reset_default_host">Par défaut</string>
-    <string name="setting_change_host">Modifier l\'URL du serveur (Host)</string>
 
     <!-- Dashboard -->
     <string name="section_live_tv">TV en direct</string>
@@ -52,7 +41,6 @@
     <string name="tile_series">Séries</string>
     <string name="section_movies">Films &amp; Cinéma</string>
     <string name="section_series">Séries &amp; Drames</string>
-    <string name="section_epg">Guide TV</string>
     <string name="section_favorites">Favoris</string>
     <string name="section_continue_watching">Continuer</string>
     <string name="section_account">Compte</string>
@@ -60,10 +48,8 @@
     <string name="action_refresh">Actualiser</string>
     <string name="refreshing_content">Mise à jour des chaînes, films et séries...</string>
     <string name="refresh_success">Contenu actualisé avec succès</string>
-    <string name="continue_last_channel">Reprendre la dernière chaîne</string>
     <string name="status_active">Actif</string>
     <string name="status_expired">Expiré</string>
-    <string name="dashboard_logout">Déconnexion</string>
     <string name="dashboard_exit_app">Quitter l\'application</string>
     <string name="exit_app_confirm_title">Quitter l\'application</string>
     <string name="exit_app_confirm_msg">Fermer complètement ONE 24 Tv GOLD et libérer la mémoire ?</string>
@@ -92,12 +78,8 @@
     <string name="add_favorite">Ajouter aux favoris</string>
     <string name="remove_favorite">Retirer des favoris</string>
     <string name="season_label">Saison %1$d</string>
-    <string name="episode_label">Épisode %1$d</string>
-    <string name="episodes_count">%1$d épisodes</string>
     <string name="director_label">Réalisateur</string>
-    <string name="cast_label">Distribution</string>
     <string name="genre_label">Genre</string>
-    <string name="release_label">Année</string>
     <string name="description_label">DESCRIPTION</string>
     <string name="watch_trailer">BANDE-ANNONCE</string>
     <string name="country_label">Pays</string>
@@ -127,7 +109,6 @@
     <string name="account_expiry">Date d\'expiration</string>
     <string name="account_connections">Connexions actives</string>
     <string name="account_created">Date de création</string>
-    <string name="account_host">Hôte du serveur</string>
     <string name="account_timezone">Fuseau horaire</string>
     <string name="account_trial">Compte d\'essai</string>
     <string name="yes_label">Oui</string>
@@ -177,8 +158,6 @@
     <!-- App Updates (GitHub OTA) -->
     <string name="setting_updates_title">Mise à jour de l\'app (APK)</string>
     <string name="setting_updates_current_version">Version actuelle : %1$s (build %2$d)</string>
-    <string name="setting_updates_repo_label">Dépôt des mises à jour</string>
-    <string name="setting_updates_repo_hint">tofay01/one-24-Tv-</string>
     <string name="setting_updates_check_button">Rechercher mise à jour de l\'app</string>
     <string name="setting_updates_checking">Recherche de mises à jour...</string>
     <string name="setting_updates_up_to_date">Vous utilisez déjà la dernière version</string>

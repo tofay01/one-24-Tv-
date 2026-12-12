@@ -40,18 +40,14 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -101,14 +97,11 @@ import com.example.ui.components.rememberDashboardFocusAudioFeedback
 import com.example.update.AppUpdateUiState
 import com.example.update.RemoteAppUpdateInfo
 import com.example.update.UpdateErrorReason
-import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.OutfitFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val EspressoDark = Color(0xFF190C03)
 private val LuxuryBgDeep = Color(0xFF0A0501)
 private val GoldHighlight = Color(0xFFFFE7A6)
 private val GoldPrimary = Color(0xFFF5B951)
