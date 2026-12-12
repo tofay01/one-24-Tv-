@@ -2053,8 +2053,10 @@ class UiScreensRobolectricTest {
         val player = com.example.di.AppContainer.get(ctx).acquireLivePlayer(ctx)
         val tsLiveCfg = player.currentMediaItem?.liveConfiguration
         org.junit.Assert.assertNotNull(tsLiveCfg)
-        org.junit.Assert.assertEquals(3_500L, tsLiveCfg!!.targetOffsetMs)
-        org.junit.Assert.assertEquals(20_000L, tsLiveCfg.maxOffsetMs)
+        org.junit.Assert.assertEquals(4_000L, tsLiveCfg!!.targetOffsetMs)
+        org.junit.Assert.assertEquals(30_000L, tsLiveCfg.maxOffsetMs)
+        org.junit.Assert.assertEquals(1.0f, tsLiveCfg.minPlaybackSpeed, 0.001f)
+        org.junit.Assert.assertEquals(1.0f, tsLiveCfg.maxPlaybackSpeed, 0.001f)
 
         currentMedia = currentMedia.copy(
             streamId = "102",
@@ -2065,8 +2067,10 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         val hlsLiveCfg = player.currentMediaItem?.liveConfiguration
         org.junit.Assert.assertNotNull(hlsLiveCfg)
-        org.junit.Assert.assertEquals(6_000L, hlsLiveCfg!!.targetOffsetMs)
-        org.junit.Assert.assertEquals(30_000L, hlsLiveCfg.maxOffsetMs)
+        org.junit.Assert.assertEquals(10_000L, hlsLiveCfg!!.targetOffsetMs)
+        org.junit.Assert.assertEquals(45_000L, hlsLiveCfg.maxOffsetMs)
+        org.junit.Assert.assertEquals(1.0f, hlsLiveCfg.minPlaybackSpeed, 0.001f)
+        org.junit.Assert.assertEquals(1.0f, hlsLiveCfg.maxPlaybackSpeed, 0.001f)
         org.junit.Assert.assertEquals(androidx.media3.common.MimeTypes.APPLICATION_M3U8, player.currentMediaItem?.localConfiguration?.mimeType)
     }
 }

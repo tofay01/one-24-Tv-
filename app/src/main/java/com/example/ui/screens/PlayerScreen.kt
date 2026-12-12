@@ -141,10 +141,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.LoadEventInfo
-import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -344,8 +341,6 @@ fun PlayerScreen(
     var pendingReconnectDelayMs by remember(activeMedia.streamId) { mutableLongStateOf(0L) }
     var reconnectScheduled by remember(activeMedia.streamId) { mutableStateOf(false) }
     var hadPlayedSuccessfully by remember(activeMedia.streamId) { mutableStateOf(false) }
-    var lastLiveActivityAtMs by remember(activeMedia.streamId) { mutableLongStateOf(0L) }
-    var observedLiveActivity by remember(activeMedia.streamId) { mutableStateOf(false) }
     var lastLiveErrorMessage by remember(activeMedia.streamId) { mutableStateOf<String?>(null) }
     val currentActiveMedia by rememberUpdatedState(activeMedia)
     val currentOnRecoverSession by rememberUpdatedState(onRecoverSession)
@@ -459,8 +454,6 @@ fun PlayerScreen(
             playbackError = null
             isBuffering = true
             reconnectScheduled = false
-            observedLiveActivity = false
-            lastLiveActivityAtMs = 0L
             if (playbackReloadNonce > 0 || localRetryNonce > 0 || hadError) {
                 stopCurrentStreamImmediately()
             } else if (isLive && pendingZapDebounce) {
@@ -566,13 +559,14 @@ fun PlayerScreen(
         }
     }
 
-    // Watchdog: fail over quickly if stream stalls silently in buffering.
+    // Watchdog: fail over quickly on initial tune (2.5s) if channel fails to start,
+    // and give already-playing channels 8s to recover in-place from transient buffer dips without reconnecting.
     LaunchedEffect(activeMedia.streamId, currentUrl, isBuffering, playbackError, playbackReloadNonce, localRetryNonce, isLive) {
         if (!isBuffering || playbackError != null || currentUrl.isBlank()) return@LaunchedEffect
         val waitMs = when {
             !isLive -> 6_000L
             !hadPlayedSuccessfully -> 2_500L
-            else -> 4_500L
+            else -> 8_000L
         }
         delay(waitMs)
         if (isBuffering && playbackError == null && !exoPlayer.isPlaying && exoPlayer.playbackState != Player.STATE_READY) {
@@ -592,7 +586,7 @@ fun PlayerScreen(
         }
     }
 
-    // Player listener & network/render activity tracker
+    // Player listener
     DisposableEffect(exoPlayer, isLive) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
@@ -600,8 +594,6 @@ fun PlayerScreen(
                 isBuffering = false
                 playbackError = null
                 reconnectScheduled = false
-                observedLiveActivity = true
-                lastLiveActivityAtMs = SystemClock.elapsedRealtime()
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -683,56 +675,9 @@ fun PlayerScreen(
                 playbackError = error.localizedMessage ?: "Playback failed"
             }
         }
-        val analyticsListener = object : AnalyticsListener {
-            override fun onBandwidthEstimate(
-                eventTime: AnalyticsListener.EventTime,
-                totalLoadTimeMs: Int,
-                totalBytesLoaded: Long,
-                bitrateEstimate: Long
-            ) {
-                if (isLive && totalBytesLoaded > 0L) {
-                    observedLiveActivity = true
-                    lastLiveActivityAtMs = SystemClock.elapsedRealtime()
-                }
-            }
-
-            override fun onLoadCompleted(
-                eventTime: AnalyticsListener.EventTime,
-                loadEventInfo: LoadEventInfo,
-                mediaLoadData: MediaLoadData
-            ) {
-                if (isLive) {
-                    observedLiveActivity = true
-                    lastLiveActivityAtMs = SystemClock.elapsedRealtime()
-                }
-            }
-
-            override fun onAudioPositionAdvancing(
-                eventTime: AnalyticsListener.EventTime,
-                playoutStartSystemTimeMs: Long
-            ) {
-                if (isLive) {
-                    observedLiveActivity = true
-                    lastLiveActivityAtMs = SystemClock.elapsedRealtime()
-                }
-            }
-
-            override fun onRenderedFirstFrame(
-                eventTime: AnalyticsListener.EventTime,
-                output: Any,
-                renderTimeMs: Long
-            ) {
-                if (isLive) {
-                    observedLiveActivity = true
-                    lastLiveActivityAtMs = SystemClock.elapsedRealtime()
-                }
-            }
-        }
         exoPlayer.addListener(listener)
-        exoPlayer.addAnalyticsListener(analyticsListener)
         onDispose {
             exoPlayer.removeListener(listener)
-            exoPlayer.removeAnalyticsListener(analyticsListener)
         }
     }
 
@@ -754,8 +699,6 @@ fun PlayerScreen(
                         stoppedByLifecycle = false
                         liveReconnectAttempt = 0
                         reconnectScheduled = false
-                        observedLiveActivity = false
-                        lastLiveActivityAtMs = 0L
                         NetworkModule.evictIdleAndStaleConnections()
                         if (isLive && currentUrl.isNotBlank()) {
                             playbackError = null
@@ -782,33 +725,53 @@ fun PlayerScreen(
         }
     }
 
-    // Live TV continuous health monitor: resets recovery budget after 10s of steady play
-    // and rescues silent half-open TCP stalls where no bytes/audio/frames flow for 15s.
+    // Live TV continuous health monitor: uses real rendered video/audio decoder progression
+    // (never network idle time when buffers are full) so healthy playback is never interrupted,
+    // resets recovery budget after 12s of steady play, and rescues genuine 12s decoder freezes.
     LaunchedEffect(exoPlayer, activeMedia.streamId, isLive) {
         if (!isLive) return@LaunchedEffect
         var healthyMs = 0L
+        var lastRenderedVideo = 0
+        var lastRenderedAudio = 0
+        var lastLivePos = -1L
+        var stalledReadyMs = 0L
         while (true) {
-            delay(2_000L)
+            delay(3_000L)
             if (!stoppedByLifecycle && playbackError == null && exoPlayer.isPlaying && exoPlayer.playbackState == Player.STATE_READY) {
-                healthyMs += 2_000L
-                if (healthyMs >= 10_000L) {
-                    liveReconnectAttempt = 0
-                    recoveryTriggeredForMedia = false
-                    lastLiveErrorMessage = null
-                    if (currentUrl == currentActiveMedia.primaryUrl) {
-                        triedFallback = false
+                val vCount = exoPlayer.videoDecoderCounters?.renderedOutputBufferCount ?: 0
+                val aCount = exoPlayer.audioDecoderCounters?.renderedOutputBufferCount ?: 0
+                val posMs = exoPlayer.currentPosition
+                val decodersActive = vCount > 0 || aCount > 0
+                val progressed = !decodersActive ||
+                    vCount != lastRenderedVideo ||
+                    aCount != lastRenderedAudio ||
+                    (lastLivePos >= 0L && posMs != lastLivePos)
+
+                if (progressed) {
+                    lastRenderedVideo = vCount
+                    lastRenderedAudio = aCount
+                    lastLivePos = posMs
+                    stalledReadyMs = 0L
+                    healthyMs += 3_000L
+                    if (healthyMs >= 12_000L) {
+                        liveReconnectAttempt = 0
+                        recoveryTriggeredForMedia = false
+                        lastLiveErrorMessage = null
+                        if (currentUrl == currentActiveMedia.primaryUrl) {
+                            triedFallback = false
+                        }
                     }
-                }
-                if (observedLiveActivity && lastLiveActivityAtMs > 0L) {
-                    val idleElapsed = SystemClock.elapsedRealtime() - lastLiveActivityAtMs
-                    if (idleElapsed >= 15_000L) {
-                        observedLiveActivity = false
-                        healthyMs = 0L
+                } else {
+                    healthyMs = 0L
+                    stalledReadyMs += 3_000L
+                    if (stalledReadyMs >= 12_000L) {
+                        stalledReadyMs = 0L
                         scheduleLiveReconnect(200L)
                     }
                 }
             } else {
                 healthyMs = 0L
+                stalledReadyMs = 0L
             }
         }
     }
@@ -2659,10 +2622,11 @@ private fun buildPlaybackMediaItem(url: String, isLive: Boolean): MediaItem {
         }
         builder.setLiveConfiguration(
             MediaItem.LiveConfiguration.Builder()
-                .setTargetOffsetMs(if (isHls) 6_000L else 3_500L)
-                .setMinOffsetMs(if (isHls) 2_000L else 1_000L)
-                .setMaxOffsetMs(if (isHls) 30_000L else 20_000L)
-                .setMaxPlaybackSpeed(if (isHls) 1.02f else 1.03f)
+                .setTargetOffsetMs(if (isHls) 10_000L else 4_000L)
+                .setMinOffsetMs(if (isHls) 3_000L else 1_500L)
+                .setMaxOffsetMs(if (isHls) 45_000L else 30_000L)
+                .setMinPlaybackSpeed(1.0f)
+                .setMaxPlaybackSpeed(1.0f)
                 .build()
         )
     }

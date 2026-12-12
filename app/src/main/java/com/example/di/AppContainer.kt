@@ -122,7 +122,7 @@ class AppContainer(context: Context) {
             }
             val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
                 .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
-                .setLiveTargetOffsetMs(4_000L)
+                .setLiveTargetOffsetMs(8_000L)
             val renderersFactory = DefaultRenderersFactory(targetApp)
                 .forceEnableMediaCodecAsynchronousQueueing()
                 .setEnableDecoderFallback(true)
@@ -136,7 +136,7 @@ class AppContainer(context: Context) {
                     .build()
             }
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(6_000, 25_000, 80, 750)
+                .setBufferDurationsMs(10_000, 30_000, 250, 1_500)
                 .setBackBuffer(0, false)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
