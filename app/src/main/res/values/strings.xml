@@ -4,7 +4,7 @@
     <!-- Brand & Login -->
     <string name="brand_subtitle">البث التلفزيوني المباشر والأفلام والمسلسلات</string>
     <string name="login_title">تسجيل الدخول</string>
-    <string name="login_desc">أدخل اسم المستخدم وكلمة المرور لتسجيل الدخول في ONE 24 Tv GOLD</string>
+    <string name="login_desc">أدخل اسم المستخدم وكلمة المرور لتسجيل الدخول في ONE 24 TV ROYAL</string>
     <string name="profile_name_label">اسم الحساب (اختياري)</string>
     <string name="profile_name_hint">مثال: اشتراكي الرئيسي</string>
     <string name="host_url_label">رابط الخادم (Host URL)</string>

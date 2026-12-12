@@ -343,10 +343,11 @@ fun GoldenBrandColumn(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Luxury3DGoldText(
-                    text = "ONE 24 Tv GOLD",
-                    fontSize = if (compact) 17.sp else 24.sp,
-                    letterSpacing = if (compact) 0.8.sp else 1.4.sp,
-                    depthDp = if (compact) 1.6.dp else 2.2.dp
+                    text = "ONE 24 TV ROYAL",
+                    fontSize = if (compact) 16.sp else 23.sp,
+                    letterSpacing = if (compact) 0.6.sp else 1.2.sp,
+                    depthDp = if (compact) 1.6.dp else 2.2.dp,
+                    testTag = "login_brand_title"
                 )
             }
         }

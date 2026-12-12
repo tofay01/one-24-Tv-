@@ -82,8 +82,15 @@ class UiScreensRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("dashboard_brand_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard_brand_title").assertIsDisplayed()
-        composeRule.onNodeWithText("ONE 24 Tv GOLD").assertIsDisplayed()
+        composeRule.onNodeWithText("ONE 24 TV ROYAL").assertIsDisplayed()
+        val bannerBounds = composeRule.onNodeWithTag("dashboard_brand_banner").fetchSemanticsNode().boundsInRoot
+        val historyBtnBounds = composeRule.onNodeWithTag("dashboard_history_button").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Expected top royal banner ($bannerBounds) not to overlap right action buttons ($historyBtnBounds)",
+            bannerBounds.right <= historyBtnBounds.left
+        )
         composeRule.onNodeWithText("demoUser").assertDoesNotExist()
         composeRule.onNodeWithTag("card_favorites").assertDoesNotExist()
         composeRule.onNodeWithTag("dashboard_logout_button").assertDoesNotExist()
@@ -708,12 +715,14 @@ class UiScreensRobolectricTest {
         org.junit.Assert.assertEquals("demoUser", submittedUser)
         org.junit.Assert.assertEquals("secret123", submittedPass)
 
+        composeRule.onNodeWithTag("login_brand_title").assertIsDisplayed()
+        composeRule.onNodeWithText("ONE 24 TV ROYAL").assertIsDisplayed()
         composeRule.onNodeWithTag("login_lang_fr").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Connexion").assertIsDisplayed()
         composeRule.onNodeWithTag("login_lang_en").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Enter your username and password to access ONE 24 Tv GOLD").assertIsDisplayed()
+        composeRule.onNodeWithText("Enter your username and password to access ONE 24 TV ROYAL").assertIsDisplayed()
     }
 
     @Test

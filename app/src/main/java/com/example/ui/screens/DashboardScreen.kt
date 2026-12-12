@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -367,6 +368,7 @@ fun DashboardScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
+                val containerWidth = maxWidth
                 val containerHeight = maxHeight
                 val isWide = maxWidth >= 520.dp
                 val arrowSize = if (isWide) 40.dp else 26.dp
@@ -402,22 +404,38 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // 1. Luxury Top Bar: ONE 24 Tv GOLD + 3 golden/amber circles right
+                    // 1. Luxury Top Bar: Ornate Royal Crest Plaque ("ONE 24 TV ROYAL") + 3 golden circles right
+                    val royalBannerAspect = 359f / 112f
+                    val centerTopBanner = isWide && containerWidth >= 680.dp
+                    val topBannerHeight: Dp
+                    val topBannerWidth: Dp
+                    if (centerTopBanner) {
+                        val maxCenterBannerWidth = (containerWidth - 360.dp).coerceIn(200.dp, 320.dp)
+                        val desiredBannerHeight = (containerHeight * 0.135f).coerceIn(58.dp, 86.dp)
+                        topBannerWidth = minOf(desiredBannerHeight * royalBannerAspect, maxCenterBannerWidth)
+                        topBannerHeight = topBannerWidth / royalBannerAspect
+                    } else if (isWide) {
+                        val availWidth = (containerWidth - 208.dp).coerceAtLeast(180.dp)
+                        topBannerWidth = minOf(availWidth, 236.dp)
+                        topBannerHeight = topBannerWidth / royalBannerAspect
+                    } else {
+                        val availWidth = (containerWidth - 146.dp).coerceAtLeast(148.dp)
+                        topBannerWidth = minOf(availWidth, 210.dp)
+                        topBannerHeight = topBannerWidth / royalBannerAspect
+                    }
+
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 4.dp)
+                                .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 2.dp)
                         ) {
-                            Luxury3DGoldText(
-                                text = "ONE 24 Tv GOLD",
-                                fontSize = if (isWide) 30.sp else 18.sp,
-                                letterSpacing = if (isWide) 2.2.sp else 0.9.sp,
-                                depthDp = if (isWide) 2.6.dp else 1.8.dp,
-                                testTag = "dashboard_brand_title",
-                                modifier = Modifier
-                                    .align(if (isWide) Alignment.Center else Alignment.CenterStart)
-                                    .padding(end = if (isWide) 0.dp else 114.dp)
+                            RoyalTopBrandBanner(
+                                title = "ONE 24 TV ROYAL",
+                                bannerWidth = topBannerWidth,
+                                bannerHeight = topBannerHeight,
+                                isCompact = !isWide,
+                                modifier = Modifier.align(if (centerTopBanner) Alignment.Center else Alignment.CenterStart)
                             )
 
                             Row(
@@ -1106,4 +1124,53 @@ private fun LuxuryPortraitTile(
         }
     }
 }
+
+@Composable
+private fun RoyalTopBrandBanner(
+    title: String,
+    bannerWidth: Dp,
+    bannerHeight: Dp,
+    isCompact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val fontSize = remember(bannerWidth) {
+        (bannerWidth.value * 0.052f).coerceIn(8.5f, 17.5f).sp
+    }
+    val letterSpacing = remember(bannerWidth) {
+        (bannerWidth.value * 0.0028f).coerceIn(0.3f, 1.0f).sp
+    }
+    val depthDp = remember(isCompact) {
+        if (isCompact) 1.4.dp else 2.0.dp
+    }
+
+    Box(
+        modifier = modifier
+            .width(bannerWidth)
+            .height(bannerHeight)
+            .testTag("dashboard_brand_banner"),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_top_royal_banner),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.76f)
+                .fillMaxHeight(0.46f),
+            contentAlignment = Alignment.Center
+        ) {
+            Luxury3DGoldText(
+                text = title,
+                fontSize = fontSize,
+                letterSpacing = letterSpacing,
+                depthDp = depthDp,
+                testTag = "dashboard_brand_title"
+            )
+        }
+    }
+}
+
 

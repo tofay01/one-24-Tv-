@@ -4,7 +4,7 @@
     <!-- Brand & Login -->
     <string name="brand_subtitle">TV en direct, Films et Séries</string>
     <string name="login_title">Connexion</string>
-    <string name="login_desc">Entrez votre nom d\'utilisateur et mot de passe pour accéder à ONE 24 Tv GOLD</string>
+    <string name="login_desc">Entrez votre nom d\'utilisateur et mot de passe pour accéder à ONE 24 TV ROYAL</string>
     <string name="profile_name_label">Nom du profil (optionnel)</string>
     <string name="profile_name_hint">Ex : Abonnement principal</string>
     <string name="host_url_label">URL du serveur</string>

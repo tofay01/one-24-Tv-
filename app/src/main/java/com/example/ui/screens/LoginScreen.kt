@@ -119,6 +119,7 @@ import com.example.ui.components.LoginBgWarm
 import com.example.ui.components.LoginGoldBronze
 import com.example.ui.components.LoginGoldHighlight
 import com.example.ui.components.LoginGoldPrimary
+import com.example.ui.components.Luxury3DGoldText
 import com.example.ui.components.resolveAppLanguageCode
 import com.example.ui.viewmodel.AuthUiState
 import java.util.concurrent.atomic.AtomicBoolean
@@ -380,8 +381,22 @@ fun LoginScreen(
                                 GoldenBrandColumn(compact = true)
                                 Spacer(modifier = Modifier.height(10.dp))
                             } else {
-                                GoldenOne24Medallion(size = 58.dp)
-                                Spacer(modifier = Modifier.height(6.dp))
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        GoldenOne24Medallion(size = 38.dp)
+                                        Luxury3DGoldText(
+                                            text = "ONE 24 TV ROYAL",
+                                            fontSize = 15.sp,
+                                            letterSpacing = 0.7.sp,
+                                            depthDp = 1.4.dp,
+                                            testTag = "login_brand_title"
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                             }
                             GoldenLoginFormCard(
                                 compact = true,
