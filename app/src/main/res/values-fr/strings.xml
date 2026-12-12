@@ -102,7 +102,6 @@
     <string name="audio_tracks">Pistes audio</string>
     <string name="subtitle_tracks">Sous-titres</string>
     <string name="track_off">Désactivé</string>
-    <string name="live_badge">DIRECT</string>
 
     <!-- Account & Settings -->
     <string name="account_status">Statut du compte</string>

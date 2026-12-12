@@ -60,20 +60,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -112,6 +108,7 @@ private val GoldPrimary = Color(0xFFF5B951)
 private val GoldBronze = Color(0xFFC87B24)
 private val GoldDeep = Color(0xFF5C2F08)
 private val BronzeCardSurface = Color(0xFF211206)
+private val FocusEmerald = Color(0xFF00E676)
 
 @Composable
 fun DashboardScreen(
@@ -568,7 +565,6 @@ fun DashboardScreen(
                                     title = liveTitle,
                                     drawableRes = R.drawable.img_dz_star_live,
                                     isCompact = !isWide,
-                                    isSelected = selectedTileIndex == 0,
                                     focusRequester = tileFocusRequesters[0],
                                     onFocused = { announceTileFocus(0, playAudio = initialFocusGranted) },
                                     testTag = "card_live_tv",
@@ -583,7 +579,6 @@ fun DashboardScreen(
                                     title = moviesTitle,
                                     drawableRes = R.drawable.img_dz_star_movies,
                                     isCompact = !isWide,
-                                    isSelected = selectedTileIndex == 1,
                                     focusRequester = tileFocusRequesters[1],
                                     onFocused = { announceTileFocus(1, playAudio = initialFocusGranted) },
                                     testTag = "card_movies",
@@ -598,7 +593,6 @@ fun DashboardScreen(
                                     title = seriesTitle,
                                     drawableRes = R.drawable.img_dz_star_series,
                                     isCompact = !isWide,
-                                    isSelected = selectedTileIndex == 2,
                                     focusRequester = tileFocusRequesters[2],
                                     onFocused = { announceTileFocus(2, playAudio = initialFocusGranted) },
                                     testTag = "card_series",
@@ -958,7 +952,6 @@ private fun LuxuryPortraitTile(
     title: String,
     drawableRes: Int,
     isCompact: Boolean,
-    isSelected: Boolean,
     focusRequester: FocusRequester,
     onFocused: () -> Unit,
     testTag: String,
@@ -970,11 +963,12 @@ private fun LuxuryPortraitTile(
     val isFocused by interactionSource.collectIsFocusedAsState()
     var wasFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.09f else 1f,
+        targetValue = if (isFocused) 1.10f else 1f,
         label = "star_medallion_scale"
     )
     val cornerDp = if (isCompact) 10.dp else 14.dp
     val tileBoxShape = RoundedCornerShape(cornerDp)
+    val focusedBorderWidth = if (isCompact) 3.dp else 4.dp
 
     Box(
         modifier = Modifier
@@ -983,61 +977,10 @@ private fun LuxuryPortraitTile(
             .height(tileHeight)
             .scale(scale)
             .semantics { contentDescription = title }
-            .drawBehind {
-                if (isFocused || isSelected) {
-                    val glowRadius = size.maxDimension * (if (isFocused) 0.74f else 0.56f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFFFFCE0).copy(alpha = if (isFocused) 0.88f else 0.22f),
-                                GoldPrimary.copy(alpha = if (isFocused) 0.45f else 0.08f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = glowRadius
-                        ),
-                        radius = glowRadius,
-                        center = center
-                    )
-                }
-                if (isFocused) {
-                    val outset = 4.dp.toPx()
-                    val outerRadius = (cornerDp + 4.dp).toPx()
-                    drawRoundRect(
-                        color = Color(0xFFFFFCE6).copy(alpha = 0.94f),
-                        topLeft = Offset(-outset, -outset),
-                        size = Size(size.width + outset * 2f, size.height + outset * 2f),
-                        cornerRadius = CornerRadius(outerRadius, outerRadius),
-                        style = Stroke(width = 2.6.dp.toPx())
-                    )
-                }
-            }
-            .shadow(
-                elevation = if (isFocused) 24.dp else 8.dp,
-                shape = tileBoxShape,
-                ambientColor = if (isFocused) Color(0xFF02091E) else Color(0xFF041432),
-                spotColor = if (isFocused) Color(0xFFFFF5B8) else GoldPrimary
-            )
             .clip(tileBoxShape)
             .border(
-                width = if (isFocused) 3.4.dp else 1.2.dp,
-                brush = if (isFocused) {
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White,
-                            GoldHighlight,
-                            Color(0xFFFFD15C),
-                            Color.White
-                        )
-                    )
-                } else {
-                    Brush.linearGradient(
-                        colors = listOf(
-                            GoldPrimary.copy(alpha = if (isSelected) 0.72f else 0.48f),
-                            GoldBronze.copy(alpha = if (isSelected) 0.72f else 0.48f)
-                        )
-                    )
-                },
+                width = if (isFocused) focusedBorderWidth else 1.2.dp,
+                color = if (isFocused) FocusEmerald else GoldBronze,
                 shape = tileBoxShape
             )
             .focusRequester(focusRequester)
@@ -1067,10 +1010,11 @@ private fun LuxuryPortraitTile(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(focusedBorderWidth)
                     .border(
-                        width = 1.4.dp,
-                        color = Color(0xFF050F2B).copy(alpha = 0.85f),
-                        shape = tileBoxShape
+                        width = 1.2.dp,
+                        color = Color(0xFF042212),
+                        shape = RoundedCornerShape((cornerDp - 3.dp).coerceAtLeast(4.dp))
                     )
             )
         }

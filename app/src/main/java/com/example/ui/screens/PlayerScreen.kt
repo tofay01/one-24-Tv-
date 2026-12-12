@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -100,6 +103,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -120,9 +124,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -1175,8 +1181,7 @@ fun PlayerScreen(
                 }
                 LiveZapMiniBanner(
                     channelNumber = if (curIdx >= 0) curIdx + 1 else 0,
-                    title = activeMedia.title,
-                    icon = activeMedia.icon
+                    title = activeMedia.title
                 )
             }
 
@@ -1204,6 +1209,7 @@ fun PlayerScreen(
                     showLiveSearchBar = false
                     if (liveSearchQuery.isNotEmpty()) onLiveSearchChange("")
                     liveOverlayMode = LiveOverlayMode.HIDDEN
+                    zapBannerSeq++
                 },
                 onSearchChange = onLiveSearchChange,
                 onToggleSearch = {
@@ -2257,94 +2263,94 @@ private fun LiveQuickMenuRow(
 @Composable
 private fun LiveZapMiniBanner(
     channelNumber: Int,
-    title: String,
-    icon: String
+    title: String
 ) {
-    val context = LocalContext.current
-    val imageModel = remember(icon, context) {
-        if (icon.isBlank()) null
-        else ImageRequest.Builder(context)
-            .data(icon)
-            .memoryCacheKey(icon)
-            .size(72, 72)
-            .crossfade(false)
-            .build()
-    }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(LiveGlassFillBrush)
-            .border(1.2.dp, LiveGoldBorderBrush, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("player_zap_banner")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+    val bannerAspect = 662f / 187f
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("player_zap_banner"),
+            contentAlignment = Alignment.Center
         ) {
-            if (channelNumber > 0) {
+            val bannerWidth = minOf(maxWidth, 430.dp).coerceAtLeast(240.dp)
+            val bannerHeight = bannerWidth / bannerAspect
+            val numberFontSize = remember(bannerHeight) {
+                (bannerHeight.value * 0.25f).coerceIn(16f, 30f).sp
+            }
+            val titleFontSize = remember(bannerHeight) {
+                (bannerHeight.value * 0.145f).coerceIn(12f, 18.5f).sp
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(bannerWidth)
+                    .height(bannerHeight)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.bg_zap_channel_banner),
+                    contentDescription = title,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Left black & gold circle: channel number
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(LiveChannelFocusedFill)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .align(Alignment.CenterStart)
+                        .padding(
+                            start = bannerWidth * 0.022f,
+                            top = bannerHeight * 0.08f,
+                            bottom = bannerHeight * 0.08f
+                        )
+                        .width(bannerWidth * 0.232f)
+                        .fillMaxHeight()
+                        .testTag("player_zap_banner_number"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = channelNumber.toString().padStart(3, '0'),
+                        text = if (channelNumber > 0) channelNumber.toString().padStart(3, '0') else "•",
                         fontFamily = OutfitFontFamily,
-                        fontSize = 14.sp,
+                        fontSize = numberFontSize,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFFFD86B),
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(
+                            shadow = Shadow(
+                                color = Color(0xCC000000),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 4f
+                            )
+                        )
+                    )
+                }
+
+                // Center of black & gold ribbon: channel name
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = bannerWidth * 0.305f,
+                            end = bannerWidth * 0.085f,
+                            top = bannerHeight * 0.455f,
+                            bottom = bannerHeight * 0.215f
+                        )
+                        .testTag("player_zap_banner_title"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = titleFontSize,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1308)
+                        color = Color(0xFFFFF8E1),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.2.dp, Color(0xFFD9B467), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (imageModel != null) {
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(3.dp)
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.LiveTv,
-                        contentDescription = title,
-                        tint = Color(0xFF3A2A14),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = LiveIvoryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(CrimsonPrimary)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.live_badge),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
             }
         }
     }

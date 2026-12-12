@@ -102,7 +102,6 @@
     <string name="audio_tracks">مسارات الصوت</string>
     <string name="subtitle_tracks">الترجمة</string>
     <string name="track_off">إيقاف</string>
-    <string name="live_badge">مباشر</string>
 
     <!-- Account & Settings -->
     <string name="account_status">حالة الحساب</string>

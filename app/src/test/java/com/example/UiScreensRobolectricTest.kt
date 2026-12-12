@@ -501,13 +501,18 @@ class UiScreensRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        // Down -> switches from 101 to 102 and shows zap banner (without opening full overlay)
+        // Down -> switches from 101 to 102 and shows new lower-third zap banner (without DIRECT badge)
         composeRule.onNodeWithTag("player_root").performKeyInput {
             pressKey(Key.DirectionDown)
         }
         composeRule.waitForIdle()
         org.junit.Assert.assertEquals(listOf("102"), switchedIds)
         composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_zap_banner_number", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_zap_banner_title", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("002").assertIsDisplayed()
+        composeRule.onNodeWithText("Channel Two").assertIsDisplayed()
+        composeRule.onNodeWithText("DIRECT").assertDoesNotExist()
         composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
 
         // Up twice -> 102 -> 101 -> wraps to 103
@@ -521,13 +526,21 @@ class UiScreensRobolectricTest {
         composeRule.waitForIdle()
         org.junit.Assert.assertEquals(listOf("102", "101", "103"), switchedIds)
         composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("003").assertIsDisplayed()
+        composeRule.onNodeWithText("Channel Three").assertIsDisplayed()
 
-        // Center/OK still opens the channel list overlay
+        // Center/OK still opens the channel list overlay; picking a channel shows fullscreen + banner
         composeRule.onNodeWithTag("player_root").performKeyInput {
             pressKey(Key.DirectionCenter)
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_channels_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_channel_row_101").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_channels_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("player_zap_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("001").assertIsDisplayed()
+        composeRule.onNodeWithText("Channel One").assertIsDisplayed()
     }
 
     @Test

@@ -102,7 +102,6 @@
     <string name="audio_tracks">Audio Tracks</string>
     <string name="subtitle_tracks">Subtitles</string>
     <string name="track_off">Off</string>
-    <string name="live_badge">LIVE</string>
 
     <!-- Account & Settings -->
     <string name="account_status">Account Status</string>
