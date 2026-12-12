@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -342,21 +343,21 @@ fun DashboardScreen(
                 .background(LuxuryBgDeep)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.bg_algerian_zellij_soft),
+                painter = painterResource(id = R.drawable.bg_dashboard_golden_rays),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Soft edge scrim so top header and bottom controls remain legible without harsh glare
+            // Soft edge scrim so top header and bottom controls remain legible without dimming the golden glow
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color(0xFF0E0602).copy(alpha = 0.40f),
-                            0.20f to Color.Transparent,
-                            0.80f to Color.Transparent,
-                            1.0f to Color(0xFF0B0501).copy(alpha = 0.45f)
+                            0.0f to Color(0xFF120802).copy(alpha = 0.38f),
+                            0.22f to Color.Transparent,
+                            0.78f to Color.Transparent,
+                            1.0f to Color(0xFF100701).copy(alpha = 0.44f)
                         )
                     )
             )
@@ -369,20 +370,27 @@ fun DashboardScreen(
                 val containerHeight = maxHeight
                 val isWide = maxWidth >= 520.dp
                 val arrowSize = if (isWide) 40.dp else 26.dp
-                val tileSpacing = if (isWide) 10.dp else 4.dp
-                val starAspect = 580f / 540f
+                val tileSpacing = if (isWide) 14.dp else 4.dp
+                val cardAspect = 736f / 1030f
                 val tileHeight: Dp
                 val tileWidth: Dp
                 if (isWide) {
-                    val maxRowWidthForTiles = (maxWidth - arrowSize * 2 - tileSpacing * 4 - 36.dp).coerceAtLeast(290.dp)
+                    val maxRowWidthForTiles = (maxWidth - arrowSize * 2 - tileSpacing * 4 - 44.dp).coerceAtLeast(280.dp)
                     val maxWidthPerTile = maxRowWidthForTiles / 3f
-                    val desiredHeight = (containerHeight * 0.56f).coerceIn(180.dp, 340.dp)
-                    val candidateWidth = desiredHeight * starAspect
-                    tileWidth = minOf(candidateWidth, maxWidthPerTile).coerceAtLeast(98.dp)
-                    tileHeight = (tileWidth / starAspect).coerceAtMost(containerHeight * 0.60f)
+                    val desiredHeight = (containerHeight * 0.59f).coerceIn(185.dp, 360.dp)
+                    val maxAllowedHeight = (containerHeight * 0.61f).coerceAtLeast(150.dp)
+                    val candidateWidth = desiredHeight * cardAspect
+                    val maxWidthForHeight = maxAllowedHeight * cardAspect
+                    tileWidth = minOf(candidateWidth, maxWidthPerTile, maxWidthForHeight).coerceAtLeast(90.dp)
+                    tileHeight = tileWidth / cardAspect
                 } else {
-                    tileWidth = ((maxWidth - 86.dp) / 3f).coerceIn(84.dp, 134.dp)
-                    tileHeight = tileWidth / starAspect
+                    val maxAllowedHeight = (containerHeight * 0.56f).coerceAtLeast(110.dp)
+                    val availableCompactWidth = (maxWidth - 80.dp).coerceAtLeast(210.dp)
+                    tileWidth = minOf(
+                        (availableCompactWidth / 3f).coerceIn(70.dp, 134.dp),
+                        maxAllowedHeight * cardAspect
+                    ).coerceAtLeast(70.dp)
+                    tileHeight = tileWidth / cardAspect
                 }
 
                 Column(
@@ -659,9 +667,16 @@ fun DashboardScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "${stringResource(R.string.expire_prefix)} $expDateFormatted",
-                                        fontSize = if (isWide) 14.sp else 12.sp,
-                                        color = Color.White.copy(alpha = 0.96f),
-                                        fontWeight = FontWeight.Medium,
+                                        style = TextStyle(
+                                            fontSize = if (isWide) 14.sp else 12.sp,
+                                            color = Color.White.copy(alpha = 0.97f),
+                                            fontWeight = FontWeight.SemiBold,
+                                            shadow = Shadow(
+                                                color = Color(0xDD140802),
+                                                offset = Offset(0f, 1.5f),
+                                                blurRadius = 6f
+                                            )
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -954,11 +969,7 @@ private fun LuxuryPortraitTile(
         targetValue = if (isFocused) 1.07f else if (isSelected) 1.025f else 1f,
         label = "star_medallion_scale"
     )
-    val labelFontSp = remember(tileWidth, isCompact) {
-        val raw = tileWidth.value * (if (isCompact) 0.084f else 0.068f)
-        raw.coerceIn(7.5f, 15.5f).sp
-    }
-    val tileBoxShape = RoundedCornerShape(12.dp)
+    val tileBoxShape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp)
 
     Box(
         modifier = Modifier
@@ -984,6 +995,18 @@ private fun LuxuryPortraitTile(
                     )
                 }
             }
+            .shadow(
+                elevation = if (isFocused) 18.dp else if (isSelected) 12.dp else 8.dp,
+                shape = tileBoxShape,
+                ambientColor = Color(0xFF041432),
+                spotColor = if (isFocused) GoldHighlight else GoldPrimary
+            )
+            .clip(tileBoxShape)
+            .border(
+                width = if (isFocused) 2.4.dp else if (isSelected) 1.6.dp else 1.1.dp,
+                color = if (isFocused) GoldHighlight else GoldPrimary.copy(alpha = if (isSelected) 0.92f else 0.65f),
+                shape = tileBoxShape
+            )
             .focusRequester(focusRequester)
             .onFocusChanged { focusState ->
                 val nowFocused = focusState.isFocused
@@ -999,56 +1022,87 @@ private fun LuxuryPortraitTile(
             )
             .testTag(testTag)
     ) {
-        if (overlayAlpha > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(tileBoxShape)
-                    .background(overlayColor.copy(alpha = overlayAlpha))
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = (0.16f + overlayAlpha * 0.28f).coerceIn(0.16f, 0.44f)),
-                        shape = tileBoxShape
-                    )
-                    .testTag("${testTag}_overlay")
-            )
-        }
-
+        // Ornate royal-blue & gold mandala outer card frame (736x1030)
         Image(
-            painter = painterResource(id = drawableRes),
-            contentDescription = title,
-            contentScale = ContentScale.Fit,
+            painter = painterResource(id = R.drawable.bg_card_mandala_frame),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Crisp localized golden title centered cleanly inside the dark emerald plaque
+        // Inner gold-bordered rectangle bounds measured from bg_card_mandala_frame:
+        // Left ~13.6%, Right ~14.1%, Top ~13.8%, Bottom ~13.8%, plus clean breathing inset
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = tileHeight * 0.198f)
-                .width(tileWidth * 0.50f)
-                .height(tileHeight * 0.122f),
+                .fillMaxSize()
+                .padding(
+                    start = tileWidth * 0.146f,
+                    end = tileWidth * 0.150f,
+                    top = tileHeight * 0.148f,
+                    bottom = tileHeight * 0.148f
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = title,
-                fontSize = labelFontSp,
-                lineHeight = labelFontSp * 1.15f,
-                color = if (isFocused) Color(0xFFFFF5CC) else GoldHighlight,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = if (isCompact) (-0.1).sp else 0.3.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    shadow = Shadow(
-                        color = Color(0xFF020C03),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 4f
+            if (overlayAlpha > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(overlayColor.copy(alpha = (overlayAlpha * 0.48f).coerceIn(0f, 0.65f)))
+                        .testTag("${testTag}_overlay")
+                )
+            }
+
+            // Star medallion centered proportionally inside the inner gold rectangle
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .aspectRatio(580f / 540f),
+                contentAlignment = Alignment.Center
+            ) {
+                val emblemWidth = maxWidth
+                val emblemHeight = maxHeight
+                val labelFontSp = remember(emblemWidth, isCompact) {
+                    val raw = emblemWidth.value * (if (isCompact) 0.095f else 0.082f)
+                    raw.coerceIn(6.5f, 13.5f).sp
+                }
+
+                Image(
+                    painter = painterResource(id = drawableRes),
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Crisp localized golden title centered cleanly inside the dark emerald plaque
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = emblemHeight * 0.198f)
+                        .width(emblemWidth * 0.50f)
+                        .height(emblemHeight * 0.122f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = labelFontSp,
+                        lineHeight = labelFontSp * 1.15f,
+                        color = if (isFocused) Color(0xFFFFF5CC) else GoldHighlight,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = if (isCompact) (-0.1).sp else 0.3.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            shadow = Shadow(
+                                color = Color(0xFF020C03),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 4f
+                            )
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+                }
+            }
         }
     }
 }

@@ -92,6 +92,19 @@ class UiScreensRobolectricTest {
         composeRule.onNodeWithTag("card_live_tv").assertIsDisplayed()
         composeRule.onNodeWithTag("card_movies").assertIsDisplayed()
         composeRule.onNodeWithTag("card_series").assertIsDisplayed()
+        val liveBounds = composeRule.onNodeWithTag("card_live_tv").fetchSemanticsNode().boundsInRoot
+        val moviesBounds = composeRule.onNodeWithTag("card_movies").fetchSemanticsNode().boundsInRoot
+        val seriesBounds = composeRule.onNodeWithTag("card_series").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(moviesBounds.width, seriesBounds.width, 1.5f)
+        org.junit.Assert.assertEquals(moviesBounds.height, seriesBounds.height, 1.5f)
+        org.junit.Assert.assertTrue(
+            "Expected focused Live card width (${liveBounds.width}) to match or gently zoom over unfocused (${moviesBounds.width})",
+            liveBounds.width >= moviesBounds.width - 1.5f && liveBounds.width <= moviesBounds.width * 1.09f
+        )
+        org.junit.Assert.assertTrue(
+            "Expected portrait card height > width for mandala frame, got $moviesBounds",
+            moviesBounds.height > moviesBounds.width
+        )
         composeRule.onNodeWithText("التلفزيون").assertIsDisplayed()
         composeRule.onNodeWithText("مكتبة الأفلام").assertIsDisplayed()
         composeRule.onNodeWithText("مكتبة المسلسلات").assertIsDisplayed()
