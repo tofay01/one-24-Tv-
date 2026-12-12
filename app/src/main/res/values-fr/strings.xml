@@ -127,11 +127,6 @@
     <string name="setting_change_pin">Modifier le code PIN</string>
     <string name="setting_edit_server">Changer de compte / Déconnexion</string>
     <string name="setting_clear_cache">Vider le cache et recharger</string>
-    <string name="setting_star_overlay_title">Ombre des cartes étoilées</string>
-    <string name="setting_star_overlay_opacity">Opacité de la couche carrée</string>
-    <string name="setting_star_overlay_decrease">Diminuer l\'ombre</string>
-    <string name="setting_star_overlay_increase">Augmenter l\'ombre</string>
-    <string name="setting_star_overlay_color">Couleur de la couche</string>
     <string name="setting_bouquets">Sélection des bouquets</string>
     <string name="setting_bouquets_desc">Afficher ou masquer les bouquets TV (protégé par code)</string>
     <string name="bouquets_header">BOUQUETS</string>

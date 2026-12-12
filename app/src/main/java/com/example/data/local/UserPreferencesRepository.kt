@@ -5,7 +5,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -34,25 +33,8 @@ data class UserSettings(
     val lastContentUpdateMs: Long = 0L,
     val appLanguage: String = "system",
     val posterCacheVersion: Int = 0,
-    val starCardOverlayAlpha: Float = 0.50f,
-    val starCardOverlayColorArgb: Long = DEFAULT_STAR_OVERLAY_COLOR_ARGB,
     val githubUpdateRepo: String = AppUpdateManager.DEFAULT_GITHUB_REPO
 )
-
-object StarOverlayPresets {
-    const val DEFAULT_COLOR_ARGB: Long = 0xFF000000L
-    val COLOR_OPTIONS_ARGB: List<Long> = listOf(
-        0xFF000000L, // Classic Black
-        0xFFC87B24L, // Luxury Gold
-        0xFF0E5A36L, // Royal Emerald
-        0xFF8A1822L, // Deep Crimson
-        0xFF123C7AL, // Sapphire Blue
-        0xFF4A1D6EL, // Royal Purple
-        0xFFE6DEC8L  // Warm Pearl
-    )
-}
-
-private const val DEFAULT_STAR_OVERLAY_COLOR_ARGB: Long = StarOverlayPresets.DEFAULT_COLOR_ARGB
 
 class UserPreferencesRepository(private val context: Context) {
 
@@ -84,8 +66,6 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_UPDATE_MS = longPreferencesKey("last_content_update_ms")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val POSTER_CACHE_VERSION = intPreferencesKey("poster_cache_version")
-        val STAR_CARD_OVERLAY_ALPHA = floatPreferencesKey("star_card_overlay_alpha")
-        val STAR_CARD_OVERLAY_COLOR = longPreferencesKey("star_card_overlay_color")
         val GITHUB_UPDATE_REPO = stringPreferencesKey("github_update_repo")
     }
 
@@ -134,8 +114,6 @@ class UserPreferencesRepository(private val context: Context) {
             lastContentUpdateMs = prefs[Keys.LAST_UPDATE_MS] ?: 0L,
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
             posterCacheVersion = prefs[Keys.POSTER_CACHE_VERSION] ?: 0,
-            starCardOverlayAlpha = (prefs[Keys.STAR_CARD_OVERLAY_ALPHA] ?: 0.50f).coerceIn(0f, 1f),
-            starCardOverlayColorArgb = prefs[Keys.STAR_CARD_OVERLAY_COLOR] ?: StarOverlayPresets.DEFAULT_COLOR_ARGB,
             githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO]?.takeIf { it.isNotBlank() } ?: AppUpdateManager.DEFAULT_GITHUB_REPO
         )
     }
@@ -236,18 +214,6 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setHostUrl(hostUrl: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.HOST_URL] = hostUrl
-        }
-    }
-
-    suspend fun setStarCardOverlayAlpha(alpha: Float) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.STAR_CARD_OVERLAY_ALPHA] = alpha.coerceIn(0f, 1f)
-        }
-    }
-
-    suspend fun setStarCardOverlayColor(colorArgb: Long) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.STAR_CARD_OVERLAY_COLOR] = colorArgb
         }
     }
 

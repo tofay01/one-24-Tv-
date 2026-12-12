@@ -771,8 +771,6 @@ private fun One24TvApp(container: AppContainer) {
                     onUpdateHostUrl = { newHost ->
                         mainViewModel.updateHostAndRefresh(newHost, refreshSuccessText, refreshErrorText)
                     },
-                    onStarOverlayAlphaChange = { mainViewModel.setStarCardOverlayAlpha(it) },
-                    onStarOverlayColorChange = { mainViewModel.setStarCardOverlayColor(it) },
                     refreshMessage = refreshMessage,
                     onConsumeRefreshMessage = { mainViewModel.consumeRefreshMessage() },
                     onClearCacheRefresh = {

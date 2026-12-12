@@ -1895,8 +1895,6 @@ class IptvRepository(
     suspend fun setParentalEnabled(enabled: Boolean) = prefs.setParentalEnabled(enabled)
     suspend fun setParentalPin(pin: String) = prefs.setParentalPin(pin)
     suspend fun setAppLanguage(languageCode: String) = prefs.setAppLanguage(languageCode)
-    suspend fun setStarCardOverlayAlpha(alpha: Float) = prefs.setStarCardOverlayAlpha(alpha)
-    suspend fun setStarCardOverlayColor(colorArgb: Long) = prefs.setStarCardOverlayColor(colorArgb)
     suspend fun setGithubUpdateRepo(repo: String) = prefs.setGithubUpdateRepo(repo)
 
     suspend fun setHostUrl(rawHostUrl: String) {

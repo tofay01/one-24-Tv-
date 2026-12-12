@@ -127,11 +127,6 @@
     <string name="setting_change_pin">Change PIN</string>
     <string name="setting_edit_server">Switch Account / Sign Out</string>
     <string name="setting_clear_cache">Clear Cache &amp; Reload</string>
-    <string name="setting_star_overlay_title">Star Cards Shading Overlay</string>
-    <string name="setting_star_overlay_opacity">Square Layer Opacity</string>
-    <string name="setting_star_overlay_decrease">Decrease shading</string>
-    <string name="setting_star_overlay_increase">Increase shading</string>
-    <string name="setting_star_overlay_color">Overlay Color</string>
     <string name="setting_bouquets">Select Bouquets</string>
     <string name="setting_bouquets_desc">Show or hide Live TV bouquets (passcode protected)</string>
     <string name="bouquets_header">BOUQUETS</string>

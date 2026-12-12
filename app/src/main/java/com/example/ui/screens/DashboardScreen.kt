@@ -63,13 +63,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -560,8 +564,6 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(tileSpacing, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val starOverlayColor = Color(settings.starCardOverlayColorArgb)
-                                val starOverlayAlpha = settings.starCardOverlayAlpha.coerceIn(0f, 1f)
                                 LuxuryPortraitTile(
                                     title = liveTitle,
                                     drawableRes = R.drawable.img_dz_star_live,
@@ -575,9 +577,7 @@ fun DashboardScreen(
                                         onOpenCatalog(MediaContentType.LIVE)
                                     },
                                     tileWidth = tileWidth,
-                                    tileHeight = tileHeight,
-                                    overlayColor = starOverlayColor,
-                                    overlayAlpha = starOverlayAlpha
+                                    tileHeight = tileHeight
                                 )
                                 LuxuryPortraitTile(
                                     title = moviesTitle,
@@ -592,9 +592,7 @@ fun DashboardScreen(
                                         onOpenCatalog(MediaContentType.VOD)
                                     },
                                     tileWidth = tileWidth,
-                                    tileHeight = tileHeight,
-                                    overlayColor = starOverlayColor,
-                                    overlayAlpha = starOverlayAlpha
+                                    tileHeight = tileHeight
                                 )
                                 LuxuryPortraitTile(
                                     title = seriesTitle,
@@ -609,9 +607,7 @@ fun DashboardScreen(
                                         onOpenCatalog(MediaContentType.SERIES)
                                     },
                                     tileWidth = tileWidth,
-                                    tileHeight = tileHeight,
-                                    overlayColor = starOverlayColor,
-                                    overlayAlpha = starOverlayAlpha
+                                    tileHeight = tileHeight
                                 )
                             }
 
@@ -968,34 +964,33 @@ private fun LuxuryPortraitTile(
     testTag: String,
     onClick: () -> Unit,
     tileWidth: Dp,
-    tileHeight: Dp,
-    overlayColor: Color = Color(0xFF000000L),
-    overlayAlpha: Float = 0.50f
+    tileHeight: Dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     var wasFocused by remember { mutableStateOf(false) }
-    val activeGlow = isFocused || isSelected
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.07f else if (isSelected) 1.025f else 1f,
+        targetValue = if (isFocused) 1.09f else 1f,
         label = "star_medallion_scale"
     )
-    val tileBoxShape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp)
+    val cornerDp = if (isCompact) 10.dp else 14.dp
+    val tileBoxShape = RoundedCornerShape(cornerDp)
 
     Box(
         modifier = Modifier
+            .zIndex(if (isFocused) 2f else 0f)
             .width(tileWidth)
             .height(tileHeight)
             .scale(scale)
             .semantics { contentDescription = title }
             .drawBehind {
-                if (activeGlow) {
-                    val glowRadius = size.maxDimension * 0.62f
+                if (isFocused || isSelected) {
+                    val glowRadius = size.maxDimension * (if (isFocused) 0.74f else 0.56f)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                GoldHighlight.copy(alpha = if (isFocused) 0.55f else 0.28f),
-                                GoldPrimary.copy(alpha = if (isFocused) 0.28f else 0.12f),
+                                Color(0xFFFFFCE0).copy(alpha = if (isFocused) 0.88f else 0.22f),
+                                GoldPrimary.copy(alpha = if (isFocused) 0.45f else 0.08f),
                                 Color.Transparent
                             ),
                             center = center,
@@ -1005,17 +1000,44 @@ private fun LuxuryPortraitTile(
                         center = center
                     )
                 }
+                if (isFocused) {
+                    val outset = 4.dp.toPx()
+                    val outerRadius = (cornerDp + 4.dp).toPx()
+                    drawRoundRect(
+                        color = Color(0xFFFFFCE6).copy(alpha = 0.94f),
+                        topLeft = Offset(-outset, -outset),
+                        size = Size(size.width + outset * 2f, size.height + outset * 2f),
+                        cornerRadius = CornerRadius(outerRadius, outerRadius),
+                        style = Stroke(width = 2.6.dp.toPx())
+                    )
+                }
             }
             .shadow(
-                elevation = if (isFocused) 18.dp else if (isSelected) 12.dp else 8.dp,
+                elevation = if (isFocused) 24.dp else 8.dp,
                 shape = tileBoxShape,
-                ambientColor = Color(0xFF041432),
-                spotColor = if (isFocused) GoldHighlight else GoldPrimary
+                ambientColor = if (isFocused) Color(0xFF02091E) else Color(0xFF041432),
+                spotColor = if (isFocused) Color(0xFFFFF5B8) else GoldPrimary
             )
             .clip(tileBoxShape)
             .border(
-                width = if (isFocused) 2.4.dp else if (isSelected) 1.6.dp else 1.1.dp,
-                color = if (isFocused) GoldHighlight else GoldPrimary.copy(alpha = if (isSelected) 0.92f else 0.65f),
+                width = if (isFocused) 3.4.dp else 1.2.dp,
+                brush = if (isFocused) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White,
+                            GoldHighlight,
+                            Color(0xFFFFD15C),
+                            Color.White
+                        )
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            GoldPrimary.copy(alpha = if (isSelected) 0.72f else 0.48f),
+                            GoldBronze.copy(alpha = if (isSelected) 0.72f else 0.48f)
+                        )
+                    )
+                },
                 shape = tileBoxShape
             )
             .focusRequester(focusRequester)
@@ -1041,6 +1063,18 @@ private fun LuxuryPortraitTile(
             modifier = Modifier.fillMaxSize()
         )
 
+        if (isFocused) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = 1.4.dp,
+                        color = Color(0xFF050F2B).copy(alpha = 0.85f),
+                        shape = tileBoxShape
+                    )
+            )
+        }
+
         // Inner gold-bordered rectangle bounds measured from bg_card_mandala_frame:
         // Left ~13.6%, Right ~14.1%, Top ~13.8%, Bottom ~13.8%, plus clean breathing inset
         Box(
@@ -1054,15 +1088,6 @@ private fun LuxuryPortraitTile(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (overlayAlpha > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(overlayColor.copy(alpha = (overlayAlpha * 0.48f).coerceIn(0f, 0.65f)))
-                        .testTag("${testTag}_overlay")
-                )
-            }
-
             // Star medallion centered proportionally inside the inner gold rectangle
             BoxWithConstraints(
                 modifier = Modifier
@@ -1097,7 +1122,7 @@ private fun LuxuryPortraitTile(
                         text = title,
                         fontSize = labelFontSp,
                         lineHeight = labelFontSp * 1.15f,
-                        color = if (isFocused) Color(0xFFFFF5CC) else GoldHighlight,
+                        color = if (isFocused) Color.White else GoldHighlight,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = if (isCompact) (-0.1).sp else 0.3.sp,
                         maxLines = 1,
@@ -1105,9 +1130,9 @@ private fun LuxuryPortraitTile(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelLarge.copy(
                             shadow = Shadow(
-                                color = Color(0xFF020C03),
+                                color = if (isFocused) Color(0xFF000000) else Color(0xFF020C03),
                                 offset = Offset(0f, 2f),
-                                blurRadius = 4f
+                                blurRadius = if (isFocused) 7f else 4f
                             )
                         ),
                         modifier = Modifier.fillMaxWidth()

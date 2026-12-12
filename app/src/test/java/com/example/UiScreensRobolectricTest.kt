@@ -105,8 +105,8 @@ class UiScreensRobolectricTest {
         org.junit.Assert.assertEquals(moviesBounds.width, seriesBounds.width, 1.5f)
         org.junit.Assert.assertEquals(moviesBounds.height, seriesBounds.height, 1.5f)
         org.junit.Assert.assertTrue(
-            "Expected focused Live card width (${liveBounds.width}) to match or gently zoom over unfocused (${moviesBounds.width})",
-            liveBounds.width >= moviesBounds.width - 1.5f && liveBounds.width <= moviesBounds.width * 1.09f
+            "Expected focused Live card width (${liveBounds.width}) to match or zoom over unfocused (${moviesBounds.width})",
+            liveBounds.width >= moviesBounds.width - 1.5f && liveBounds.width <= moviesBounds.width * 1.12f
         )
         org.junit.Assert.assertTrue(
             "Expected portrait card height > width for mandala frame, got $moviesBounds",
@@ -1394,22 +1394,12 @@ class UiScreensRobolectricTest {
         }
 
     @Test
-    fun settingsScreen_starOverlayControls_adjustAlphaAndColor() {
-        val defaults = UserSettings()
-        org.junit.Assert.assertEquals(0.50f, defaults.starCardOverlayAlpha, 0.001f)
-        org.junit.Assert.assertEquals(0xFF000000L, defaults.starCardOverlayColorArgb)
-        var alpha by mutableStateOf(defaults.starCardOverlayAlpha)
-        var colorArgb by mutableStateOf(com.example.data.local.StarOverlayPresets.DEFAULT_COLOR_ARGB)
-
+    fun settingsScreen_doesNotShowRemovedStarOverlayControls() {
         composeRule.setContent {
             One24TvTheme {
                 com.example.ui.components.ProvideAppLocale(languageCode = "en") {
                     com.example.ui.screens.SettingsScreen(
-                        settings = UserSettings(
-                            appLanguage = "en",
-                            starCardOverlayAlpha = alpha,
-                            starCardOverlayColorArgb = colorArgb
-                        ),
+                        settings = UserSettings(appLanguage = "en"),
                         liveCategories = emptyList(),
                         isRefreshing = false,
                         onBack = {},
@@ -1419,8 +1409,6 @@ class UiScreensRobolectricTest {
                         onParentalEnabledChange = {},
                         onParentalPinChange = {},
                         onToggleCategoryLock = {},
-                        onStarOverlayAlphaChange = { alpha = it },
-                        onStarOverlayColorChange = { colorArgb = it },
                         onClearCacheRefresh = {},
                         onLogoutConfirm = {}
                     )
@@ -1428,39 +1416,20 @@ class UiScreensRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("star_overlay_alpha_text").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("50%").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("star_overlay_increase_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("60%").assertIsDisplayed()
-        org.junit.Assert.assertEquals(0.60f, alpha, 0.001f)
-
-        composeRule.onNodeWithTag("star_overlay_decrease_btn").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("50%").assertIsDisplayed()
-        org.junit.Assert.assertEquals(0.50f, alpha, 0.001f)
-
-        composeRule.onNodeWithTag("star_overlay_color_row").performScrollTo()
-        composeRule.onNodeWithTag("star_overlay_color_1").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        org.junit.Assert.assertEquals(
-            com.example.data.local.StarOverlayPresets.COLOR_OPTIONS_ARGB[1],
-            colorArgb
-        )
+        composeRule.onNodeWithTag("star_overlay_alpha_text").assertDoesNotExist()
+        composeRule.onNodeWithTag("star_overlay_increase_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("star_overlay_decrease_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("star_overlay_color_row").assertDoesNotExist()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
-    fun dashboardScreen_starOverlayLayer_hidesAtZeroAlpha_andRendersAtPositiveAlpha() {
-        var alpha by mutableStateOf(0.40f)
-
+    fun dashboardScreen_noCardOverlay_andRemoteFocusHighlightsActiveCardOnly() {
         composeRule.setContent {
             One24TvTheme {
                 DashboardScreen(
-                    settings = UserSettings(
-                        starCardOverlayAlpha = alpha,
-                        starCardOverlayColorArgb = com.example.data.local.StarOverlayPresets.COLOR_OPTIONS_ARGB[2]
-                    ),
+                    settings = UserSettings(),
                     liveCount = 10,
                     vodCount = 10,
                     seriesCount = 10,
@@ -1480,19 +1449,30 @@ class UiScreensRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("card_live_tv").assertIsDisplayed()
-        composeRule.onNodeWithTag("card_live_tv_overlay", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag("card_movies_overlay", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag("card_series_overlay", useUnmergedTree = true).assertExists()
-        val overlayBounds = composeRule.onNodeWithTag("card_live_tv_overlay", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("Expected non-empty overlay bounds, got $overlayBounds", overlayBounds.width > 0f && overlayBounds.height > 0f)
-
-        alpha = 0f
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("card_live_tv_overlay", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("card_movies_overlay", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("card_series_overlay", useUnmergedTree = true).assertDoesNotExist()
+
+        composeRule.onNodeWithTag("card_live_tv").assertIsFocused()
+
+        // Move remote focus to Movies via carousel next button and confirm focus & highlight shift cleanly
+        composeRule.onNodeWithTag("dashboard_next_tile_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_movies").assertIsFocused()
+
+        val focusedMoviesBounds = composeRule.onNodeWithTag("card_movies").fetchSemanticsNode().boundsInRoot
+        val restingSeriesBounds = composeRule.onNodeWithTag("card_series").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Expected focused card (${focusedMoviesBounds.width}) to scale prominently above resting card (${restingSeriesBounds.width})",
+            focusedMoviesBounds.width > restingSeriesBounds.width + 2f
+        )
+
+        // Move to Series via D-pad Right
+        composeRule.onNodeWithTag("card_movies").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_series").assertIsFocused()
     }
 
     @Test

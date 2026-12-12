@@ -414,14 +414,6 @@ class MainViewModel(
         }
     }
 
-    fun setStarCardOverlayAlpha(alpha: Float) {
-        viewModelScope.launch { repository.setStarCardOverlayAlpha(alpha) }
-    }
-
-    fun setStarCardOverlayColor(colorArgb: Long) {
-        viewModelScope.launch { repository.setStarCardOverlayColor(colorArgb) }
-    }
-
     fun saveAndCheckForAppUpdate(repoInput: String = "") {
         val currentState = _updateUiState.value
         if (currentState is AppUpdateUiState.Checking || currentState is AppUpdateUiState.Downloading) return
